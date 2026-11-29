@@ -159,6 +159,39 @@ public class ItemPinTests
         Assert.Null(service.GetPins(FactionKey.TheEmpire, "Karl Franz"));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not json")]
+    public async Task Service_AfterAMissingOrMalformedFile_DoesNotAskAgain(string? body)
+    {
+        var handler = new StubHandler(body);
+        var service = new ItemPinService(Client(handler));
+
+        await service.EnsureLoadedAsync();
+        await service.EnsureLoadedAsync();
+
+        Assert.Equal(1, handler.Requests);
+    }
+
+    [Theory]
+    [InlineData(FlakyHandler.Failure.ServerError)]
+    [InlineData(FlakyHandler.Failure.Unreachable)]
+    [InlineData(FlakyHandler.Failure.Timeout)]
+    public async Task Service_AfterATransientFailure_TriesAgainOnTheNextCall(FlakyHandler.Failure failure)
+    {
+        var handler = new FlakyHandler(failure, Sample);
+        var service = new ItemPinService(Client(handler));
+
+        await service.EnsureLoadedAsync();
+        Assert.Null(service.GetPins(FactionKey.TheEmpire, "Karl Franz"));
+
+        await service.EnsureLoadedAsync();
+        Assert.Equal(new CardPoint(97, 350), service.GetPins(FactionKey.TheEmpire, "Karl Franz")?.Points[ArmourySlot.Weapon]);
+
+        await service.EnsureLoadedAsync();
+        Assert.Equal(2, handler.Requests);
+    }
+
     private static HttpClient Client(HttpMessageHandler handler) =>
         new(handler) { BaseAddress = new Uri("http://localhost/") };
 
@@ -175,6 +208,28 @@ public class ItemPinTests
             return Task.FromResult(body is null
                 ? new HttpResponseMessage(HttpStatusCode.NotFound)
                 : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+        }
+    }
+
+    /// <summary>Fails the first request the way <c>failure</c> names, then serves <c>body</c>, and counts the requests.</summary>
+    public sealed class FlakyHandler(FlakyHandler.Failure failure, string body) : HttpMessageHandler
+    {
+        /// <summary>How the first request fails: a 503, no connection (no status), or a timeout.</summary>
+        public enum Failure { ServerError, Unreachable, Timeout }
+
+        public int Requests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (++Requests > 1)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+
+            return failure switch
+            {
+                Failure.ServerError => Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)),
+                Failure.Unreachable => throw new HttpRequestException("No connection could be made."),
+                _ => throw new TaskCanceledException("The request timed out."),
+            };
         }
     }
 }

@@ -29,68 +29,72 @@
     </header>
 
     <section class="armoury-stage" aria-label="The model and its item slots">
-        <div class="armoury-figure">
-            @if (_hasCard)
-            {
-                <img class="armoury-card" src="@Portraits.GetPortraitUrl(Unit.Faction, Unit.Name)"
-                     alt="@($"{Unit.Name}, unit card")" style="@CardStyle" />
-            }
-            else
-            {
-                <ArmouryPlaceholder Style="@CardStyle" />
-            }
-
-            <svg class="armoury-leads" viewBox="0 0 528 792" aria-hidden="true">
-                <path class="armoury-lead-faint" d="@FaintLeads" />
-                @if (ActiveBox?.LeaderPath is { } lead)
+        @* Empty until the card and its spots are known, so the drawn figure never flashes first. *@
+        @if (_loaded)
+        {
+            <div class="armoury-figure">
+                @if (_hasCard)
                 {
-                    <path class="armoury-lead" d="@lead" />
+                    <img class="armoury-card" src="@Portraits.GetPortraitUrl(Unit.Faction, Unit.Name)"
+                         alt="@($"{Unit.Name}, unit card")" style="@CardStyle" />
                 }
+                else
+                {
+                    <ArmouryPlaceholder Style="@CardStyle" />
+                }
+
+                <svg class="armoury-leads" viewBox="0 0 528 792" aria-hidden="true">
+                    <path class="armoury-lead-faint" d="@FaintLeads" />
+                    @if (ActiveBox?.LeaderPath is { } lead)
+                    {
+                        <path class="armoury-lead" d="@lead" />
+                    }
+                    @foreach (var box in _plan.Boxes)
+                    {
+                        if (box.PinX is not double px || box.PinY is not double py) continue;
+                        var active = box.Slot == _active;
+                        var icon = active ? 18 : 14;
+                        <g class="armoury-pin @StatusClass(StateOf(box.Slot)) @(active ? "is-active" : null)">
+                            <circle cx="@Num(px)" cy="@Num(py)" r="@(active ? 17 : 13)" />
+                            <path d="@Glyph(box.Slot)"
+                                  transform="translate(@Num(px - icon / 2.0) @Num(py - icon / 2.0)) scale(@Num(icon / 24.0))" />
+                        </g>
+                    }
+                </svg>
+            </div>
+
+            <div class="armoury-slots" role="group" aria-label="Item slots">
                 @foreach (var box in _plan.Boxes)
                 {
-                    if (box.PinX is not double px || box.PinY is not double py) continue;
+                    var state = StateOf(box.Slot);
                     var active = box.Slot == _active;
-                    var icon = active ? 18 : 14;
-                    <g class="armoury-pin @StatusClass(StateOf(box.Slot)) @(active ? "is-active" : null)">
-                        <circle cx="@Num(px)" cy="@Num(py)" r="@(active ? 17 : 13)" />
-                        <path d="@Glyph(box.Slot)"
-                              transform="translate(@Num(px - icon / 2.0) @Num(py - icon / 2.0)) scale(@Num(icon / 24.0))" />
-                    </g>
+                    <button type="button"
+                            class="armoury-slot @StatusClass(state) @(active ? "is-active" : null)"
+                            style="--x:@Pct(box.CentreX - RailsLayout.Tile / 2, RailsLayout.StageWidth); --y:@Pct(box.CentreY - RailsLayout.Tile / 2, RailsLayout.StageHeight)"
+                            aria-pressed="@(active ? "true" : "false")"
+                            aria-label="@SlotLabel(state)"
+                            @onclick="() => Select(box.Slot)">
+                        <span class="armoury-slot-frame">
+                            <span class="armoury-slot-face">
+                                <svg class="armoury-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="@Glyph(box.Slot)" /></svg>
+                                <span class="armoury-slot-cap">@Cap(box.Slot)</span>
+                                <span class="armoury-slot-name">@ShortText(state)</span>
+                            </span>
+                        </span>
+                        @if (state.Item is { } item)
+                        {
+                            <span class="armoury-badge" aria-hidden="true">@Pts(item.PointsCost)</span>
+                        }
+                        else if (state.IsLocked)
+                        {
+                            <span class="armoury-lock-badge" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><path d="@LockGlyph" /></svg>
+                            </span>
+                        }
+                    </button>
                 }
-            </svg>
-        </div>
-
-        <div class="armoury-slots" role="group" aria-label="Item slots">
-            @foreach (var box in _plan.Boxes)
-            {
-                var state = StateOf(box.Slot);
-                var active = box.Slot == _active;
-                <button type="button"
-                        class="armoury-slot @StatusClass(state) @(active ? "is-active" : null)"
-                        style="--x:@Pct(box.CentreX - RailsLayout.Tile / 2, RailsLayout.StageWidth); --y:@Pct(box.CentreY - RailsLayout.Tile / 2, RailsLayout.StageHeight)"
-                        aria-pressed="@(active ? "true" : "false")"
-                        aria-label="@SlotLabel(state)"
-                        @onclick="() => Select(box.Slot)">
-                    <span class="armoury-slot-frame">
-                        <span class="armoury-slot-face">
-                            <svg class="armoury-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="@Glyph(box.Slot)" /></svg>
-                            <span class="armoury-slot-cap">@Cap(box.Slot)</span>
-                            <span class="armoury-slot-name">@ShortText(state)</span>
-                        </span>
-                    </span>
-                    @if (state.Item is { } item)
-                    {
-                        <span class="armoury-badge" aria-hidden="true">@Pts(item.PointsCost)</span>
-                    }
-                    else if (state.IsLocked)
-                    {
-                        <span class="armoury-lock-badge" aria-hidden="true">
-                            <svg viewBox="0 0 24 24"><path d="@LockGlyph" /></svg>
-                        </span>
-                    }
-                </button>
-            }
-        </div>
+            </div>
+        }
     </section>
 
     <section class="armoury-list" aria-labelledby="armoury-list-title">
@@ -108,11 +112,11 @@
                 <div class="armoury-locked-text">
                     <strong>@LockTitle(_active)</strong>
                     <span>@ActiveState.LockReason</span>
-                    @if (ActiveState.Item is { } carried)
+                    @foreach (var carried in HeldBy(ActiveState))
                     {
                         <span>
                             @carried.Name is carried from a saved list.
-                            <button type="button" class="armoury-link" @onclick="() => ClearAsync(_active)">Take it off</button>
+                            <button type="button" class="armoury-link" @onclick="() => RemoveAsync(carried)">Take it off</button>
                         </span>
                     }
                 </div>
@@ -120,11 +124,23 @@
         }
         else
         {
+            @foreach (var carried in HeldBy(ActiveState))
+            {
+                if (Armoury.NotAllowedReason(Configuration, ActiveState, carried) is not { } why) continue;
+                <div class="armoury-notice" role="note">
+                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="@WarnGlyph" /></svg>
+                    <span>
+                        @carried.Name (@Pts(carried.PointsCost) pts) is carried from a saved list but not allowed: @why
+                        <button type="button" class="armoury-link" @onclick="() => RemoveAsync(carried)">Take it off</button>
+                    </span>
+                </div>
+            }
             <div class="armoury-search">
                 <label for="armoury-q" class="visually-hidden">Search @Noun(_active)</label>
                 <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M21 21l-4.3-4.3" /></svg>
                 <input id="armoury-q" type="search" placeholder="Search @Noun(_active)" autocomplete="off"
-                       value="@_query" @oninput="e => _query = e.Value?.ToString() ?? string.Empty" />
+                       value="@_query" @oninput="e => _query = e.Value?.ToString() ?? string.Empty"
+                       @onkeydown="OnSearchKeyDown" @onkeydown:stopPropagation="true" />
             </div>
 
             <div class="armoury-rows">
@@ -168,7 +184,7 @@
                             }
                             else if (current is not null)
                             {
-                                <span class="armoury-row-state">Swaps out @current.Name · @SwapCost(choice.Cost - current.PointsCost)</span>
+                                <span class="armoury-row-state">Swaps out @HeldNames · @SwapCost(choice.Cost - HeldCost)</span>
                             }
                         </span>
                         <span class="armoury-row-pts">
@@ -231,7 +247,14 @@
                             <span class="armoury-ledger-text">
                                 <span class="armoury-ledger-cap">@Cap(slot)</span>
                                 <span class="armoury-ledger-name @(item is null ? "is-empty" : null)">@ShortText(state)</span>
-                                @if (item is not null && slot != ArmourySlot.Banner)
+                                @if (item is not null && Armoury.NotAllowedReason(Configuration, state, item) is { } why)
+                                {
+                                    <span class="armoury-ledger-unset is-error">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="@WarnGlyph" /></svg>
+                                        Not allowed: @why
+                                    </span>
+                                }
+                                else if (item is not null && slot != ArmourySlot.Banner)
                                 {
                                     if (effect is not null)
                                     {
@@ -251,7 +274,7 @@
                         {
                             <span class="armoury-ledger-pts">@Pts(item.PointsCost)</span>
                             <button type="button" class="armoury-icon-btn is-small" aria-label="Take off @item.Name"
-                                    @onclick="() => ClearAsync(slot)">
+                                    @onclick="() => RemoveAsync(item)">
                                 <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
                             </button>
                         }
@@ -267,6 +290,23 @@
                                 <ModifierEditor Value="@item.Modifier" ValueChanged="m => OnModifierChanged(slot, m)" />
                             </div>
                         }
+                    }
+                    @foreach (var extra in state.Extras)
+                    {
+                        <div class="armoury-ledger-row is-extra">
+                            <span class="armoury-ledger-text">
+                                <span class="armoury-ledger-name">@extra.Name</span>
+                                <span class="armoury-ledger-unset is-error">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="@WarnGlyph" /></svg>
+                                    Not allowed: @Armoury.NotAllowedReason(Configuration, state, extra)
+                                </span>
+                            </span>
+                            <span class="armoury-ledger-pts">@Pts(extra.PointsCost)</span>
+                            <button type="button" class="armoury-icon-btn is-small" aria-label="Take off @extra.Name"
+                                    @onclick="() => RemoveAsync(extra)">
+                                <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                            </button>
+                        </div>
                     }
                 </li>
             }
@@ -329,6 +369,7 @@
     private string _query = string.Empty;
     private bool _hasCard;
     private bool _refocus;
+    private bool _loaded;
     private RailsPlan _plan = RailsLayout.Compute(ItemPinSet.Placeholder);
     private IReadOnlyList<ArmourySlotState> _slots = [];
 
@@ -400,6 +441,7 @@
         _hasCard = Portraits.HasPortrait(Unit.Faction, Unit.Name);
         // A card without circle spots yet shows its boxes without leaders; the drawn figure always has them.
         _plan = RailsLayout.Compute(_hasCard ? ItemPins.GetPins(Unit.Faction, Unit.Name) : ItemPinSet.Placeholder);
+        _loaded = true;
     }
 
     protected override void OnParametersSet() => _slots = Armoury.Slots(Configuration);
@@ -440,6 +482,21 @@
         await NotifyAsync();
     }
 
+    private async Task RemoveAsync(SelectedMagicItem item)
+    {
+        if (!Armoury.Remove(Configuration, item)) return;
+        if (_editing is { } editing && Armoury.Slot(Configuration, editing).Item is null) _editing = null;
+        _refocus = true;
+        await NotifyAsync();
+    }
+
+    // Everything the active slot holds, which equipping a new item replaces.
+    private double HeldCost => HeldBy(ActiveState).Sum(i => i.PointsCost);
+    private string HeldNames => string.Join(" and ", HeldBy(ActiveState).Select(i => i.Name));
+
+    private static IEnumerable<SelectedMagicItem> HeldBy(ArmourySlotState state) =>
+        state.Item is null ? state.Extras : state.Extras.Prepend(state.Item);
+
     private async Task ClearAllAsync()
     {
         var changed = false;
@@ -466,6 +523,15 @@
         await ConfigurationChanged.InvokeAsync(Configuration);
     }
 
+    // The search box keeps its own keys: Escape clears a filled box, and closes the window only once it is empty.
+    // Decided here rather than by a render-time flag, which lags a quick type-then-Escape.
+    private async Task OnSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key != "Escape") return;
+        if (_query.Length > 0) _query = string.Empty;
+        else await CloseAsync();
+    }
+
     private async Task OnKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Escape") await CloseAsync();
@@ -480,7 +546,7 @@
     {
         if (_active == ArmourySlot.Banner)
             return Configuration.BannerBudget is int cap ? $"Over the {cap} pts standard allowance" : "Over the standard allowance";
-        var freed = ActiveState.Item?.PointsCost ?? 0;
+        var freed = HeldCost;
         return $"Needs {Pts(choice.Cost - (Remaining + freed))} more pts than you have left";
     }
 
@@ -497,8 +563,9 @@
     private static string SlotLabel(ArmourySlotState state)
     {
         var label = ArmourySlots.Label(state.Slot);
+        var more = state.Extras.Count == 0 ? "" : $", and {state.Extras.Count} more not allowed";
         if (state.Item is { } item)
-            return $"{label}: {item.Name}, {Pts(item.PointsCost)} points{(state.IsLocked ? ", not allowed" : "")}";
+            return $"{label}: {item.Name}, {Pts(item.PointsCost)} points{(state.IsLocked ? ", not allowed" : "")}{more}";
         return state.IsLocked ? $"{label}: locked. {state.LockReason}" : $"{label}: empty";
     }
 
