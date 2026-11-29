@@ -1,3 +1,4 @@
+using System.Net;
 using Warhammer.Models.Domain;
 using Warhammer.Models.Enums;
 
@@ -16,17 +17,35 @@ public sealed class ItemPinService
 
     public ItemPinService(HttpClient http) => _http = http;
 
-    /// <summary>Load <c>/data/item-pins.json</c>. Safe to call repeatedly.</summary>
+    /// <summary>Load <c>/data/item-pins.json</c>; a fetch that fails other than by 404 is tried again on the next call.</summary>
     public async Task EnsureLoadedAsync()
     {
         if (_loaded) return;
+
+        string json;
         try
         {
-            _pinsByFaction = ItemPins.Parse(await _http.GetStringAsync("data/item-pins.json"));
+            json = await _http.GetStringAsync("data/item-pins.json");
+        }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound)
+        {
+            // No file — behave as "no card has pins" for the session.
+            _loaded = true;
+            return;
         }
         catch
         {
-            // File missing or malformed — behave as "no card has pins".
+            // Offline, a server error or a timeout — not cached, so the next call tries again.
+            return;
+        }
+
+        try
+        {
+            _pinsByFaction = ItemPins.Parse(json);
+        }
+        catch
+        {
+            // Malformed — a broken file stays broken, so behave as "no card has pins".
         }
         _loaded = true;
     }

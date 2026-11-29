@@ -77,7 +77,10 @@
 
     @if (UsesArmoury)
     {
-        var carried = Armoury.Slots(Configuration).Where(s => s.Item is not null).ToList();
+        var carried = Armoury.Slots(Configuration)
+            .SelectMany(s => (s.Item is null ? s.Extras : s.Extras.Prepend(s.Item))
+                .Select(item => (State: s, Item: item, Why: Armoury.NotAllowedReason(Configuration, s, item))))
+            .ToList();
         <div class="mb-2">
             <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
                 <span class="small text-body-secondary">
@@ -89,14 +92,14 @@
             @if (carried.Count > 0)
             {
                 <ul class="armoury-summary-list small">
-                    @foreach (var state in carried)
+                    @foreach (var (state, item, why) in carried)
                     {
                         <li>
                             <span class="text-body-secondary">@ArmourySlots.Label(state.Slot):</span>
-                            @state.Item!.Name (@state.Item.PointsCost.ToString("F0") pts)
-                            @if (state.IsLocked)
+                            @item.Name (@item.PointsCost.ToString("F0") pts)
+                            @if (why is not null)
                             {
-                                <span class="text-danger-emphasis"><StatusIcon Severity="ValidationSeverity.Error" Size="12" /> not allowed</span>
+                                <span class="text-danger-emphasis" title="@why"><StatusIcon Severity="ValidationSeverity.Error" Size="12" /> not allowed</span>
                             }
                         </li>
                     }

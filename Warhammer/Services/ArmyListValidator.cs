@@ -163,6 +163,7 @@ public class ArmyListValidator
     /// printed categories. Dwarf runes are exempt from that limit — up to three go on a single
     /// item — but no master rune may be repeated across the army. Other duplicates are only a
     /// warning: the books exempt some items, and the extracted item lists don't record which.
+    /// Arcane items need a wizard and magic standards the banner slot, as the Armoury locks them.
     /// </summary>
     private static void CheckMagicItems(List<ValidationIssue> issues, ArmyList list)
     {
@@ -202,12 +203,35 @@ public class ArmyListValidator
                     unit));
             }
 
+            if (!unit.CanCarryArcaneItems)
+            {
+                foreach (var item in unit.SelectedMagicItems.Where(i => i.Category == MagicItemCategories.ArcaneItem))
+                {
+                    issues.Add(new(ValidationSeverity.Error, "ARCANE_ITEM_NOT_ALLOWED",
+                        $"{name} carries {item.Name} but only a Wizard may carry an arcane item",
+                        unit));
+                }
+            }
+
+            foreach (var item in unit.SelectedMagicItems.Where(i => i.Category == MagicItemCategories.MagicStandard))
+            {
+                issues.Add(new(ValidationSeverity.Error, "MAGIC_STANDARD_AS_ITEM",
+                    $"{name} carries {item.Name} as a magic item; a magic standard is taken in the banner slot",
+                    unit));
+            }
+
             if (unit.Loadout.SelectedBanner is { } banner)
             {
                 if (unit.BannerBudget is not int bannerCap)
                 {
                     issues.Add(new(ValidationSeverity.Error, "BANNER_NOT_ALLOWED",
                         $"{name} carries {banner.Name} but cannot take a magic standard",
+                        unit));
+                }
+                else if (!unit.HasStandardBearer)
+                {
+                    issues.Add(new(ValidationSeverity.Error, "BANNER_NOT_ALLOWED",
+                        $"{name} carries {banner.Name} but has no Standard Bearer",
                         unit));
                 }
                 else if (banner.PointsCost > bannerCap)
