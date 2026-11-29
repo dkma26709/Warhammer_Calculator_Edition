@@ -1,6 +1,9 @@
+using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Warhammer.Models.Domain;
 using Warhammer.Models.Enums;
 using Warhammer.Services;
@@ -94,6 +97,43 @@ public class ItemPinTests
         }, ItemPinSet.Placeholder.Points);
     }
 
+    [Theory]
+    [InlineData(320, 480, true)]
+    [InlineData(640, 960, true)]
+    [InlineData(60, 130, false)]
+    [InlineData(120, 260, false)]
+    [InlineData(64, 152, false)]
+    [InlineData(480, 320, false)]
+    [InlineData(0, 0, false)]
+    public void IsCardShaped_AcceptsOnlyTheCardsTwoByThreeShape(int width, int height, bool expected)
+    {
+        Assert.Equal(expected, ItemPinSet.IsCardShaped(width, height));
+    }
+
+    [Theory]
+    [InlineData("the-empire/captain.webp", 320, 480)]
+    [InlineData("the-empire/warrior-priest-of-sigmar.webp", 60, 130)]
+    [InlineData("beastmen/bestigor.webp", 120, 260)]
+    public void WebPSize_ReadsTheShippedImages(string file, int width, int height)
+    {
+        Assert.Equal((width, height), WebPSize(Path.Combine(Wwwroot, "images", "units", file)));
+    }
+
+    /// <summary>The pixel size in a WebP file's header (lossy VP8, lossless VP8L or extended VP8X).</summary>
+    private static (int Width, int Height) WebPSize(string path)
+    {
+        var b = new byte[30];
+        using (var stream = File.OpenRead(path)) stream.ReadExactly(b);
+        var chunk = System.Text.Encoding.ASCII.GetString(b, 12, 4);
+        return chunk switch
+        {
+            "VP8 " => (BitConverter.ToUInt16(b, 26) & 0x3FFF, BitConverter.ToUInt16(b, 28) & 0x3FFF),
+            "VP8L" => ((int)(BitConverter.ToUInt32(b, 21) & 0x3FFF) + 1, (int)((BitConverter.ToUInt32(b, 21) >> 14) & 0x3FFF) + 1),
+            "VP8X" => ((b[24] | b[25] << 8 | b[26] << 16) + 1, (b[27] | b[28] << 8 | b[29] << 16) + 1),
+            _ => throw new InvalidDataException($"{path}: unknown WebP chunk '{chunk}'"),
+        };
+    }
+
     [Fact]
     public void ShippedFile_PinsRealCardsWithinTheCard()
     {
@@ -106,8 +146,11 @@ public class ItemPinTests
                 problems.Add($"{faction}: not a faction key");
             foreach (var (slug, set) in cards)
             {
-                if (!File.Exists(Path.Combine(Wwwroot, "images", "units", faction, $"{slug}.webp")))
+                var image = Path.Combine(Wwwroot, "images", "units", faction, $"{slug}.webp");
+                if (!File.Exists(image))
                     problems.Add($"{faction}/{slug}: no card images/units/{faction}/{slug}.webp");
+                else if (WebPSize(image) is var (w, h) && !ItemPinSet.IsCardShaped(w, h))
+                    problems.Add($"{faction}/{slug}: {w}×{h} is not a 2:3 card, so the window draws the figure and hides these spots");
                 foreach (var (slot, p) in set.Points)
                     if (p.X is < 0 or > ItemPinSet.CardWidth || p.Y is < 0 or > ItemPinSet.CardHeight)
                         problems.Add($"{faction}/{slug}: {slot} ({p.X}, {p.Y}) is off the 320×480 card");
@@ -115,6 +158,106 @@ public class ItemPinTests
         }
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
+    public void ShippedFile_GivesByteIdenticalCardsTheSameSpots()
+    {
+        // One painting is often filed under each system's name (wizard-lord, battle-wizard-lord);
+        // a spot fixed on one copy and not the other would differ between game systems.
+        var pins = ItemPins.Parse(File.ReadAllText(Path.Combine(Wwwroot, "data", "item-pins.json")));
+        var problems = new List<string>();
+
+        foreach (var (faction, cards) in pins)
+        {
+            var folder = Path.Combine(Wwwroot, "images", "units", faction);
+            if (!Directory.Exists(folder)) continue; // reported by the card check
+            var twinGroups = Directory.GetFiles(folder, "*.webp")
+                .GroupBy(file => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))))
+                .Select(g => g.Select(Path.GetFileNameWithoutExtension).OfType<string>().Order().ToList())
+                .Where(slugs => slugs.Count > 1 && slugs.Any(cards.ContainsKey));
+
+            foreach (var slugs in twinGroups)
+            {
+                var first = slugs.First(cards.ContainsKey);
+                foreach (var slug in slugs.Where(s => s != first))
+                {
+                    if (!cards.TryGetValue(slug, out var set))
+                        problems.Add($"{faction}/{slug}: the same painting as {first}, but without its spots");
+                    else if (!SameSpots(cards[first], set))
+                        problems.Add($"{faction}/{slug}: the same painting as {first}, but with other spots");
+                }
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    // The window's circles in stage pixels: 13 at rest, 17 for the selected slot, each with a
+    // stroke of about 2. A circle must clear every box, every other item's leader and every other circle.
+    private const double ActivePin = 17, RestingPin = 13;
+
+    [Fact]
+    public void ShippedFileAndPlaceholder_KeepEveryCircleClearOfTheBoxesLeadersAndOtherCircles()
+    {
+        var pins = ItemPins.Parse(File.ReadAllText(Path.Combine(Wwwroot, "data", "item-pins.json")));
+        var sets = pins
+            .SelectMany(f => f.Value.Select(c => (Name: $"{f.Key}/{c.Key}", Set: c.Value)))
+            .Append((Name: "placeholder", Set: ItemPinSet.Placeholder));
+        var problems = new List<string>();
+
+        foreach (var (name, set) in sets)
+        {
+            var plan = RailsLayout.Compute(set);
+            var pinned = plan.Boxes.Where(b => b.PinX is not null).ToList();
+            foreach (var box in pinned)
+            {
+                var pin = (X: box.PinX!.Value, Y: box.PinY!.Value);
+                foreach (var other in plan.Boxes)
+                    if (DistanceToBox(pin, other) is var d && d < ActivePin + 1)
+                        problems.Add($"{name}: the {box.Slot} circle is {d:F0}px from the {other.Slot} box");
+
+                foreach (var other in pinned.Where(o => o.Slot != box.Slot))
+                {
+                    var otherPin = (X: other.PinX!.Value, Y: other.PinY!.Value);
+                    if (DistanceToLeader(otherPin, box) is var d && d < ActivePin + 3)
+                        problems.Add($"{name}: the {box.Slot} leader passes {d:F0}px from the {other.Slot} circle");
+                    if (other.Slot > box.Slot && double.Hypot(pin.X - otherPin.X, pin.Y - otherPin.Y) is var gap
+                        && gap < ActivePin + RestingPin + 2)
+                        problems.Add($"{name}: the {box.Slot} and {other.Slot} circles are {gap:F0}px apart");
+                }
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    private static bool SameSpots(ItemPinSet a, ItemPinSet b) =>
+        a.Points.Count == b.Points.Count
+        && a.Points.All(kv => b.Points.TryGetValue(kv.Key, out var p) && p == kv.Value);
+
+    private static double DistanceToBox((double X, double Y) p, RailsBox box)
+    {
+        var dx = Math.Max(Math.Abs(p.X - box.CentreX) - RailsLayout.Tile / 2, 0);
+        var dy = Math.Max(Math.Abs(p.Y - box.CentreY) - RailsLayout.Tile / 2, 0);
+        return double.Hypot(dx, dy);
+    }
+
+    // A leader is "M{edge} {y} H{elbow} L{pinX} {pinY}": a stub out of the box, then a line to the pin.
+    private static double DistanceToLeader((double X, double Y) p, RailsBox box)
+    {
+        var n = Regex.Matches(box.LeaderPath!, @"-?\d+(\.\d+)?")
+            .Select(m => double.Parse(m.Value, CultureInfo.InvariantCulture)).ToArray();
+        var (edge, y, elbow, pinX, pinY) = (n[0], n[1], n[2], n[3], n[4]);
+        return Math.Min(DistanceToSegment(p, (edge, y), (elbow, y)), DistanceToSegment(p, (elbow, y), (pinX, pinY)));
+    }
+
+    private static double DistanceToSegment((double X, double Y) p, (double X, double Y) a, (double X, double Y) b)
+    {
+        var (dx, dy) = (b.X - a.X, b.Y - a.Y);
+        var length2 = dx * dx + dy * dy;
+        var t = length2 == 0 ? 0 : Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / length2, 0, 1);
+        return double.Hypot(p.X - a.X - t * dx, p.Y - a.Y - t * dy);
     }
 
     [Fact]

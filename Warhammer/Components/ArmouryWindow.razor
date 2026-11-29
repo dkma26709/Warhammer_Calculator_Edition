@@ -6,6 +6,7 @@
 
 @inject PortraitService Portraits
 @inject ItemPinService ItemPins
+@inject IJSRuntime JS
 
 @* The magic item window: the unit card in the middle, the six slots in two rails beside it, each
    tied by a leader line to the spot on the painting where its item sits (Warhammer/docs/06-army-builder.md). *@
@@ -438,10 +439,24 @@
     {
         _slots = Armoury.Slots(Configuration);
         await Task.WhenAll(Portraits.EnsureLoadedAsync(), ItemPins.EnsureLoadedAsync());
-        _hasCard = Portraits.HasPortrait(Unit.Faction, Unit.Name);
+        _hasCard = Portraits.HasPortrait(Unit.Faction, Unit.Name) && await IsCardAsync();
         // A card without circle spots yet shows its boxes without leaders; the drawn figure always has them.
         _plan = RailsLayout.Compute(_hasCard ? ItemPins.GetPins(Unit.Faction, Unit.Name) : ItemPinSet.Placeholder);
         _loaded = true;
+    }
+
+    // Most portraits are small wiki images, not 2:3 cards; those would stretch, so they get the figure.
+    private async Task<bool> IsCardAsync()
+    {
+        try
+        {
+            var size = await JS.InvokeAsync<int[]?>("armyBuilder.imageSize", Portraits.GetPortraitUrl(Unit.Faction, Unit.Name));
+            return size is [var width, var height] && ItemPinSet.IsCardShaped(width, height);
+        }
+        catch (JSException)
+        {
+            return false;
+        }
     }
 
     protected override void OnParametersSet() => _slots = Armoury.Slots(Configuration);
