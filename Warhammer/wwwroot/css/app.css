@@ -1210,7 +1210,7 @@ body {
     padding: 0.6rem 1.25rem 0.7rem 1.25rem;
     position: fixed;
     width: 100%;
-    z-index: 1000;
+    z-index: 1100; /* above the Armoury window (1056), so an error is never hidden behind it */
     color: #333;
 }
 
@@ -1624,6 +1624,20 @@ body {
 .armoury-ledger-effect { font-size: 13px; color: var(--wr-brass); }
 .armoury-ledger-unset { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--wr-warning); }
 .armoury-ledger-unset svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.armoury-ledger-unset.is-error { align-items: flex-start; color: var(--wr-error); white-space: normal; }
+.armoury-ledger-unset.is-error svg { flex: none; margin-top: 3px; }
+.armoury-ledger-row.is-extra { padding: 4px 0 6px 30px; }
+.armoury-notice {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 10px 12px;
+    border: 1px solid var(--wr-error);
+    border-radius: 3px;
+    font-size: 14px;
+    color: var(--wr-text-2);
+}
+.armoury-notice svg { flex: none; margin-top: 2px; fill: none; stroke: var(--wr-error); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .armoury-ledger-pts { font-size: 15px; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
 .armoury-ledger .armoury-link { display: block; margin: 0 0 6px 30px; font-size: 13px; }
 .armoury-effect-editor { margin: 4px 0 8px; }

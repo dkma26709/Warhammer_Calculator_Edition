@@ -192,15 +192,25 @@ Item effects are **not** derived from the item's description text. Each selectio
 
 The Armoury window lays a character's items out as six slots, one per printed category
 (`Armoury` and `ArmourySlot` in `Models/Domain/Armoury.cs`). A slot holds one item: equipping
-into a filled slot replaces its item, whose points count as freed, so the window cannot raise
-`MAGIC_ITEM_CATEGORY_REPEATED`. The arcane slot is locked unless `CanCarryArcaneItems` — a
-`wizard_upgrade` option or a `magic` line, since innate wizards (Slann, Grey Seer) have the line
-but no upgrade. The banner slot opens where the banner picker always did, a standard bearer
-taken with a banner allowance; otherwise it is locked with the reason: the builder can't give
-the Battle Standard Bearer a magic standard yet, only the BSB may carry one, or the character
-can't carry one at all. A locked slot still shows an item a loaded list carries, so it can be
-removed. A list holding runes (Dwarfs) keeps the old dropdown picker, since runes combine on
-one model — see Dwarf runes below.
+into a filled slot replaces everything it holds, whose points count as freed, so the window
+cannot raise `MAGIC_ITEM_CATEGORY_REPEATED`. A list saved by the old pickers may hold more: a
+second item of one category, or a magic standard bought as an item. `Armoury.Slot` reports the
+first as `Item` and the rest as `Extras` (the banner slot counts those stray standards after
+`SelectedBanner`); `Clear` and `Equip` remove them all and `Remove` takes off a single one.
+Items are matched by name and price, since one name can sit in two lists at two prices
+(Warriors of Chaos: Berserker Sword at 10 and 30). The arcane slot is locked unless
+`CanCarryArcaneItems`: a `wizard_upgrade` option, a `magic` line stating a fixed level ("A Lord
+of Change is a Level 2 Wizard", as innate wizards without an upgrade have), options whose lowest
+level offered is 2 or more (wap-v3 "A Skink Priest may be upgraded to Level 2 Wizard": the
+Priest is already Level 1), or a taken option that buys a level ("Level 1 Wizard +35 points").
+A line for a model "who is a Wizard" (Daemon Prince, von Carstein Vampire), offered Level 1,
+opens the slot only once the level is bought. The banner slot
+opens where the banner picker always did, a standard bearer taken with a banner allowance;
+otherwise it is locked with the reason: take the Standard Bearer (the allowance is there but the
+model is not), the builder can't give the Battle Standard Bearer a magic standard yet, only the
+BSB may carry one, or the character can't carry one at all. A locked slot still shows an item a
+loaded list carries, so it can be removed, and the validator flags it. A list holding runes
+(Dwarfs) keeps the old dropdown picker, since runes combine on one model — see Dwarf runes below.
 
 Validated by `ArmyListValidator`:
 
@@ -210,7 +220,9 @@ Validated by `ArmyListValidator`:
 | `MAGIC_ITEMS_OVER_BUDGET` | Error | Spend above the entry's allowance |
 | `FACTION_UPGRADES_OVER_LIMIT` | Error | Upgrades above an option's own points limit (engineering runes) |
 | `MAGIC_ITEM_CATEGORY_REPEATED` | Error | Two items from one *printed* category on one model |
-| `BANNER_NOT_ALLOWED` | Error | Magic standard on an entry that can't carry one |
+| `ARCANE_ITEM_NOT_ALLOWED` | Error | Arcane item on an entry that is not a Wizard (`CanCarryArcaneItems`) |
+| `MAGIC_STANDARD_AS_ITEM` | Error | Magic standard among the magic items rather than in the banner slot |
+| `BANNER_NOT_ALLOWED` | Error | Magic standard on an entry that can't carry one, or whose Standard Bearer is not taken |
 | `BANNER_OVER_BUDGET` | Error | Standard above the unit's banner allowance |
 | `MASTER_RUNE_REPEATED` | Error | Same master rune twice in the army |
 | `DUPLICATE_MAGIC_ITEM` | Warning | Any other item carried twice in the army |
