@@ -19,6 +19,14 @@ public sealed class ItemPinSet
     /// <summary>The spot of <paramref name="slot"/>'s item, when the card has one.</summary>
     public bool TryGet(ArmourySlot slot, out CardPoint point) => Points.TryGetValue(slot, out point);
 
+    /// <summary>
+    /// True for an image in the card's 2:3 shape, at any size; the wiki portraits (60×130, 120×260)
+    /// are taller and would stretch in the card's frame, so the window draws the figure instead.
+    /// </summary>
+    public static bool IsCardShaped(int width, int height) =>
+        width > 0 && height > 0
+        && Math.Abs((double)width / height - (double)CardWidth / CardHeight) <= 0.01;
+
     /// <summary>The spots on the drawn figure shown while a unit has no card yet.</summary>
     public static ItemPinSet Placeholder { get; } = new(new Dictionary<ArmourySlot, CardPoint>
     {

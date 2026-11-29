@@ -21,5 +21,14 @@ window.armyBuilder = {
     },
     clearLocal: function (key) {
         try { localStorage.removeItem(key); } catch (_) { }
+    },
+    // Loads an image and resolves to [width, height], or null when it fails to load.
+    imageSize: function (url) {
+        return new Promise(function (resolve) {
+            const img = new Image();
+            img.onload = function () { resolve([img.naturalWidth, img.naturalHeight]); };
+            img.onerror = function () { resolve(null); };
+            img.src = url;
+        });
     }
 };
