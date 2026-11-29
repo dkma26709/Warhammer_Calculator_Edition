@@ -168,7 +168,6 @@ internal static class Program
 
         // 4. Resolve + download.
         var outputFactionDir = Path.Combine(OutputDir, factionKey);
-        if (!dryRun) Directory.CreateDirectory(outputFactionDir);
 
         foreach (var match in matches)
         {
@@ -302,7 +301,10 @@ internal static class Program
 
     private static async Task DownloadAsync(HttpClient http, string url, string destPath)
     {
-        using var resp = await http.GetAsync(url);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        // Replaces the client's default application/json Accept for this request only.
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("image/webp"));
+        using var resp = await http.SendAsync(request);
         if (resp.StatusCode == HttpStatusCode.Forbidden)
             throw new InvalidOperationException("403 Forbidden from CDN");
         resp.EnsureSuccessStatusCode();
@@ -310,7 +312,21 @@ internal static class Program
         var bytes = await resp.Content.ReadAsByteArrayAsync();
         if (!IsWebP(bytes))
             throw new InvalidOperationException("CDN returned a non-WebP image");
-        await File.WriteAllBytesAsync(destPath, bytes);
+
+        // Created only now, so a faction whose downloads all fail leaves no empty folder.
+        Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+        // Written under a temporary name, so an interrupted write never leaves a truncated .webp that a re-run would skip.
+        var partPath = destPath + ".part";
+        try
+        {
+            await File.WriteAllBytesAsync(partPath, bytes);
+            File.Move(partPath, destPath, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(partPath);
+            throw;
+        }
     }
 
     // A WebP file is a RIFF container: "RIFF" at byte 0, "WEBP" at byte 8.

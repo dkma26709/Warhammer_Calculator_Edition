@@ -19,7 +19,7 @@ public class PortraitAssetTests
     [Fact]
     public void EveryUnitImage_IsAWebPFileNamedWebP()
     {
-        var files = Directory.EnumerateFiles(UnitsDir, "*", SearchOption.AllDirectories).ToList();
+        var files = ImageFiles(UnitsDir, SearchOption.AllDirectories).ToList();
         Assert.NotEmpty(files);
 
         var bad = files
@@ -38,9 +38,11 @@ public class PortraitAssetTests
             File.ReadAllText(Path.Combine(Wwwroot, "data", "portrait-manifest.json")))!;
         var problems = new List<string>();
 
-        foreach (var folder in Directory.EnumerateDirectories(UnitsDir).Select(Path.GetFileName))
+        // A folder with no image files counts as absent; the fetcher's manifest skips it too.
+        foreach (var dir in Directory.EnumerateDirectories(UnitsDir).Where(dir => ImageFiles(dir).Any()))
         {
-            if (!manifest.ContainsKey(folder!))
+            var folder = Path.GetFileName(dir);
+            if (!manifest.ContainsKey(folder))
                 problems.Add($"{folder}: folder has no manifest entry");
         }
 
@@ -48,7 +50,7 @@ public class PortraitAssetTests
         {
             var dir = Path.Combine(UnitsDir, faction);
             var onDisk = Directory.Exists(dir)
-                ? Directory.EnumerateFiles(dir).Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.Ordinal)
+                ? ImageFiles(dir).Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.Ordinal)
                 : new HashSet<string?>(StringComparer.Ordinal);
             var listed = slugs.ToHashSet<string?>(StringComparer.Ordinal);
 
@@ -73,6 +75,16 @@ public class PortraitAssetTests
             "images/units/the-empire/karl-franz.webp",
             portraits.GetPortraitUrl(FactionKey.TheEmpire, "Karl Franz"));
     }
+
+    // The files in a folder minus OS clutter (desktop.ini, Thumbs.db, dotfiles); a leftover .part file still counts.
+    private static IEnumerable<string> ImageFiles(string dir, SearchOption search = SearchOption.TopDirectoryOnly) =>
+        Directory.EnumerateFiles(dir, "*", search).Where(path =>
+        {
+            var name = Path.GetFileName(path);
+            return !name.StartsWith('.')
+                && !name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)
+                && !name.Equals("Thumbs.db", StringComparison.OrdinalIgnoreCase);
+        });
 
     // A WebP file is a RIFF container: "RIFF" at byte 0, "WEBP" at byte 8.
     private static bool StartsWithWebPMagic(string path)
