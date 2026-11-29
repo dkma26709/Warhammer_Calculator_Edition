@@ -1,6 +1,7 @@
 {
   "the-empire": {
     "arch-lector": { "magic_weapon": [45, 120], "magic_armour": [170, 180], "talisman": [165, 145], "enchanted_item": [165, 240], "arcane_item": [262, 190] },
+    "arch-lector-of-sigmar": { "magic_weapon": [45, 120], "magic_armour": [170, 180], "talisman": [165, 145], "enchanted_item": [165, 240], "arcane_item": [262, 190] },
     "battle-wizard": { "magic_weapon": [262, 128], "magic_armour": [150, 190], "talisman": [150, 150], "enchanted_item": [150, 240], "arcane_item": [70, 55] },
     "battle-wizard-lord": { "magic_weapon": [42, 214], "magic_armour": [160, 232], "talisman": [148, 205], "enchanted_item": [150, 262], "arcane_item": [298, 52] },
     "captain": { "magic_weapon": [67, 324], "magic_armour": [152, 145], "talisman": [170, 110], "enchanted_item": [164, 205], "arcane_item": [222, 205] },
