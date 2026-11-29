@@ -104,7 +104,7 @@ internal static class Program
             foreach (var factionDir in Directory.EnumerateDirectories(OutputDir))
             {
                 var factionKey = Path.GetFileName(factionDir);
-                var slugs = Directory.EnumerateFiles(factionDir, "*.png")
+                var slugs = Directory.EnumerateFiles(factionDir, "*.webp")
                     .Select(Path.GetFileNameWithoutExtension)
                     .Where(s => !string.IsNullOrEmpty(s))
                     .Select(s => s!)
@@ -178,7 +178,7 @@ internal static class Program
                 continue;
             }
 
-            var destPath = Path.Combine(outputFactionDir, match.Slug + ".png");
+            var destPath = Path.Combine(outputFactionDir, match.Slug + ".webp");
 
             if (!dryRun && File.Exists(destPath))
             {
@@ -217,7 +217,7 @@ internal static class Program
                 await DownloadAsync(http, imageUrl, destPath);
                 await Task.Delay(RequestDelay);
                 report.Downloaded.Add(new DownloadEntry(match.WapName, match.Filename, imageUrl, match.Slug));
-                Console.WriteLine($"  ✓ {match.WapName} → {match.Slug}.png");
+                Console.WriteLine($"  ✓ {match.WapName} → {match.Slug}.webp");
             }
             catch (Exception ex)
             {
@@ -306,9 +306,18 @@ internal static class Program
         if (resp.StatusCode == HttpStatusCode.Forbidden)
             throw new InvalidOperationException("403 Forbidden from CDN");
         resp.EnsureSuccessStatusCode();
-        await using var fs = File.Create(destPath);
-        await resp.Content.CopyToAsync(fs);
+        // Held in memory so a non-WebP response never leaves a file behind.
+        var bytes = await resp.Content.ReadAsByteArrayAsync();
+        if (!IsWebP(bytes))
+            throw new InvalidOperationException("CDN returned a non-WebP image");
+        await File.WriteAllBytesAsync(destPath, bytes);
     }
+
+    // A WebP file is a RIFF container: "RIFF" at byte 0, "WEBP" at byte 8.
+    private static bool IsWebP(byte[] bytes) =>
+        bytes.Length >= 12
+        && bytes.AsSpan(0, 4).SequenceEqual("RIFF"u8)
+        && bytes.AsSpan(8, 4).SequenceEqual("WEBP"u8);
 
     // ─── Parsing + matching ───────────────────────────────────────
 
