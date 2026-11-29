@@ -12,7 +12,8 @@ internal static class Program
     // ─── Configuration ────────────────────────────────────────────
 
     private static readonly string RepoRoot = FindRepoRoot();
-    private static readonly string FactionsDir = Path.Combine(RepoRoot, "Warhammer", "wwwroot", "data", "factions");
+    // Holds one folder per game system (war, wap-v2, wap-v3), each with a factions/ folder.
+    private static readonly string DataDir = Path.Combine(RepoRoot, "Warhammer", "wwwroot", "data");
     private static readonly string OutputDir = Path.Combine(RepoRoot, "Warhammer", "wwwroot", "images", "units");
     private static readonly string OverridesPath = Path.Combine(RepoRoot, "tools", "PortraitFetcher", "portrait-overrides.json");
     private static readonly string ReportPath = Path.Combine(RepoRoot, "tools", "PortraitFetcher", "portrait-report.json");
@@ -87,7 +88,10 @@ internal static class Program
         }
 
         await WriteReportAsync(allReports);
-        await WriteManifestAsync();
+        if (dryRun)
+            Console.WriteLine("Dry run: portrait-manifest.json left unchanged.");
+        else
+            await WriteManifestAsync();
         PrintSummary(allReports);
         return 0;
     }
@@ -123,7 +127,7 @@ internal static class Program
     {
         Console.WriteLine("Usage: PortraitFetcher [--faction=<key>] [--dry-run]");
         Console.WriteLine("  --faction=<key>  Process a single WAP faction (e.g. lizardmen). Default: all.");
-        Console.WriteLine("  --dry-run        Match + resolve URLs but do not download.");
+        Console.WriteLine("  --dry-run        Match + resolve URLs but do not download or rewrite the manifest.");
     }
 
     // ─── Per-faction pipeline ─────────────────────────────────────
@@ -135,14 +139,14 @@ internal static class Program
 
         Console.WriteLine($"[{factionKey}]");
 
-        // 1. Load WAP unit names.
-        var wapUnits = LoadWapUnitNames(factionKey);
+        // 1. Load unit names from every game system.
+        var wapUnits = LoadUnitNames(factionKey);
         if (wapUnits.Count == 0)
         {
-            Console.WriteLine($"  No WAP units found — skipping.");
+            Console.WriteLine($"  No units found — skipping.");
             return report;
         }
-        Console.WriteLine($"  WAP units: {wapUnits.Count}");
+        Console.WriteLine($"  Units: {wapUnits.Count}");
 
         // 2. Fetch + parse TW roster.
         var rosterPage = RosterPageByFaction[factionKey];
@@ -230,24 +234,45 @@ internal static class Program
 
     // ─── Data loading ─────────────────────────────────────────────
 
-    private static List<string> LoadWapUnitNames(string factionKey)
+    /// <summary>
+    /// The faction's unit names from every game system's factions/{faction}.json, one per slug,
+    /// since portraits are shared across systems. Character mounts are left out unless the same
+    /// unit is also listed in another category: only standalone units need a portrait.
+    /// </summary>
+    private static List<string> LoadUnitNames(string factionKey)
     {
-        var path = Path.Combine(FactionsDir, $"{factionKey}.json");
-        if (!File.Exists(path)) return new();
+        var slugsInOrder = new List<string>();
+        var nameBySlug = new Dictionary<string, string>(StringComparer.Ordinal);
+        var standalone = new HashSet<string>(StringComparer.Ordinal);
 
-        using var doc = JsonDocument.Parse(File.ReadAllText(path));
-        if (!doc.RootElement.TryGetProperty("units", out var units)) return new();
-
-        var result = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var u in units.EnumerateArray())
+        // Ordinal order (wap-v2, wap-v3, war) keeps the WAP names that portrait-overrides.json was written for.
+        var systemDirs = Directory.Exists(DataDir)
+            ? Directory.EnumerateDirectories(DataDir).Order(StringComparer.Ordinal)
+            : Enumerable.Empty<string>();
+        foreach (var systemDir in systemDirs)
         {
-            if (!u.TryGetProperty("name", out var nameEl)) continue;
-            var name = nameEl.GetString();
-            if (string.IsNullOrWhiteSpace(name)) continue;
-            if (seen.Add(name)) result.Add(name);
+            var path = Path.Combine(systemDir, "factions", $"{factionKey}.json");
+            if (!File.Exists(path)) continue;
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            if (!doc.RootElement.TryGetProperty("units", out var units)) continue;
+
+            foreach (var u in units.EnumerateArray())
+            {
+                if (!u.TryGetProperty("name", out var nameEl)) continue;
+                var name = nameEl.GetString();
+                if (string.IsNullOrWhiteSpace(name)) continue;
+
+                var slug = Slugify(name);
+                if (nameBySlug.TryAdd(slug, name)) slugsInOrder.Add(slug);
+
+                var category = u.TryGetProperty("category", out var catEl) ? catEl.GetString() : null;
+                if (!string.Equals(category, "Character Mounts", StringComparison.OrdinalIgnoreCase))
+                    standalone.Add(slug);
+            }
         }
-        return result;
+
+        return slugsInOrder.Where(standalone.Contains).Select(slug => nameBySlug[slug]).ToList();
     }
 
     private static async Task<Overrides> LoadOverridesAsync()
