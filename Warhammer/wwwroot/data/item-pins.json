@@ -13,5 +13,19 @@
     "witch-hunter-captain": { "magic_weapon": [52, 330], "magic_armour": [150, 165], "talisman": [150, 125], "enchanted_item": [150, 205], "arcane_item": [244, 128] },
     "witch-hunter-general": { "magic_weapon": [213, 324], "magic_armour": [156, 162], "talisman": [165, 128], "enchanted_item": [169, 221], "arcane_item": [68, 130] },
     "wizard-lord": { "magic_weapon": [42, 214], "magic_armour": [160, 232], "talisman": [148, 205], "enchanted_item": [150, 262], "arcane_item": [298, 52] }
+  },
+  "lizardmen": {
+    "chameleon-stalker": { "magic_weapon": [290, 150], "magic_armour": [160, 210], "talisman": [190, 170], "enchanted_item": [160, 250], "arcane_item": [232, 300] },
+    "chief": { "magic_weapon": [290, 150], "magic_armour": [160, 230], "talisman": [185, 180], "enchanted_item": [150, 280], "arcane_item": [60, 230] },
+    "high-chief": { "magic_weapon": [60, 330], "magic_armour": [180, 240], "talisman": [195, 200], "enchanted_item": [175, 285], "arcane_item": [235, 245] },
+    "high-priest": { "magic_weapon": [70, 160], "magic_armour": [175, 240], "talisman": [186, 200], "enchanted_item": [175, 290], "arcane_item": [250, 62] },
+    "kroxigor-ancient": { "magic_weapon": [60, 280], "magic_armour": [178, 200], "talisman": [192, 165], "enchanted_item": [190, 265], "arcane_item": [248, 262] },
+    "oldblood": { "magic_weapon": [50, 145], "magic_armour": [165, 225], "talisman": [190, 198], "enchanted_item": [170, 262], "arcane_item": [272, 265] },
+    "priest": { "magic_weapon": [262, 195], "magic_armour": [168, 250], "talisman": [190, 200], "enchanted_item": [165, 300], "arcane_item": [265, 70] },
+    "saurus-oldblood": { "magic_weapon": [50, 145], "magic_armour": [165, 225], "talisman": [190, 198], "enchanted_item": [170, 262], "arcane_item": [272, 265] },
+    "scar-veteran": { "magic_weapon": [45, 150], "magic_armour": [200, 230], "talisman": [190, 195], "enchanted_item": [210, 265], "arcane_item": [265, 270] },
+    "skink-high-chief": { "magic_weapon": [60, 330], "magic_armour": [180, 240], "talisman": [195, 200], "enchanted_item": [175, 285], "arcane_item": [235, 245] },
+    "skink-high-priest": { "magic_weapon": [70, 160], "magic_armour": [175, 240], "talisman": [186, 200], "enchanted_item": [175, 290], "arcane_item": [250, 62] },
+    "slann-mage-priest": { "magic_weapon": [80, 175], "magic_armour": [170, 250], "talisman": [168, 212], "enchanted_item": [170, 318], "arcane_item": [172, 100] }
   }
 }
