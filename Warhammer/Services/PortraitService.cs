@@ -50,7 +50,7 @@ public sealed class PortraitService
 
     /// <summary>Relative URL to the portrait asset. Does not check for existence.</summary>
     public string GetPortraitUrl(FactionKey faction, string unitName) =>
-        $"images/units/{faction.ToJsonKey()}/{Slugify(unitName)}.png";
+        $"images/units/{faction.ToJsonKey()}/{Slugify(unitName)}.webp";
 
     /// <summary>Normalize a unit name into the same slug the fetcher uses for filenames.</summary>
     internal static string Slugify(string s)
