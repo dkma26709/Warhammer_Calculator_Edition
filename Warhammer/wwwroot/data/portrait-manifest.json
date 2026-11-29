@@ -359,6 +359,12 @@
     "helstorm-rocket-battery",
     "hunting-hounds",
     "huntsmen",
+    "imperial-captain",
+    "imperial-dwarfs",
+    "imperial-general",
+    "imperial-halflings",
+    "imperial-knights",
+    "imperial-ogres",
     "jubal-falk",
     "karl-franz",
     "knights",
@@ -385,7 +391,8 @@
     "volkmar-the-grim",
     "war-wagon",
     "warrior-priest-of-sigmar",
-    "witch-hunter-captain"
+    "witch-hunter-captain",
+    "wizard-lord"
   ],
   "tomb-kings": [
     "arkhan-the-black",
