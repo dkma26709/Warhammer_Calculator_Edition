@@ -190,6 +190,18 @@ Item effects are **not** derived from the item's description text. Each selectio
 `UnitModifier` the user fills in by hand, and those feed the combat maths through
 `UnitConfiguration.AllModifiers`.
 
+The Armoury window lays a character's items out as six slots, one per printed category
+(`Armoury` and `ArmourySlot` in `Models/Domain/Armoury.cs`). A slot holds one item: equipping
+into a filled slot replaces its item, whose points count as freed, so the window cannot raise
+`MAGIC_ITEM_CATEGORY_REPEATED`. The arcane slot is locked unless `CanCarryArcaneItems` — a
+`wizard_upgrade` option or a `magic` line, since innate wizards (Slann, Grey Seer) have the line
+but no upgrade. The banner slot opens where the banner picker always did, a standard bearer
+taken with a banner allowance; otherwise it is locked with the reason: the builder can't give
+the Battle Standard Bearer a magic standard yet, only the BSB may carry one, or the character
+can't carry one at all. A locked slot still shows an item a loaded list carries, so it can be
+removed. A list holding runes (Dwarfs) keeps the old dropdown picker, since runes combine on
+one model — see Dwarf runes below.
+
 Validated by `ArmyListValidator`:
 
 | Code | Severity | Rule |

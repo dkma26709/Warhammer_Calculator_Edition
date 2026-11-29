@@ -1,0 +1,57 @@
+@* The figure the armoury shows for a unit with no card yet: a hooded, cloaked figure in ink and
+   wash, sword in the hand on the viewer's left. ItemPinSet.Placeholder holds its circle spots. *@
+<svg class="armoury-card armoury-placeholder" viewBox="0 0 320 480" style="@Style"
+     role="img" aria-label="No card for this unit yet: a placeholder figure">
+    <defs>
+        <filter id="ph-wash" x="-10%" y="-10%" width="120%" height="120%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" seed="3" result="w" />
+            <feDisplacementMap in="SourceGraphic" in2="w" scale="9" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+        <filter id="ph-ink" x="-10%" y="-10%" width="120%" height="120%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="8" result="w" />
+            <feDisplacementMap in="SourceGraphic" in2="w" scale="2.5" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+        <filter id="ph-bloom" x="0" y="0" width="100%" height="100%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="21" result="n" />
+            <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.23  0 0 0 0 0.18  0 0 0 0 0.13  1.8 0 0 0 -0.75" />
+        </filter>
+        <clipPath id="ph-clip">
+            <path d="@Cloak" />
+        </clipPath>
+    </defs>
+    <g filter="url(#ph-wash)">
+        <path class="ph-ink" fill-opacity="0.3" d="M60 460 Q160 450 264 460 Q160 470 60 460 Z" />
+        <path class="ph-cloak" fill-opacity="0.5" d="@Cloak" />
+        <path class="ph-ink" fill-opacity="0.24" d="M178 70 C192 86 194 112 198 124 C214 132 244 156 246 236 C252 300 262 370 268 428 L222 426 C214 360 206 250 196 150 Z" />
+        <path class="ph-panel" fill-opacity="0.3" d="M132 140 L190 140 L196 430 L124 430 Z" />
+        <path class="ph-sash" fill-opacity="0.42" d="M196 136 L210 146 L130 262 L116 252 Z" />
+        <path class="ph-ink" fill-opacity="0.72" d="M128 430 L150 430 L152 458 L122 458 Q120 448 128 440 Z M172 430 L194 430 L200 440 Q204 452 198 458 L170 458 Z" />
+        <path class="ph-sleeve" fill-opacity="0.45" d="M110 150 C98 180 90 222 90 258 L106 262 C108 226 114 192 122 164 Z M212 148 C228 178 228 218 214 246 L198 248 C206 220 208 190 200 162 Z" />
+    </g>
+    <rect x="60" y="55" width="215" height="390" filter="url(#ph-bloom)" clip-path="url(#ph-clip)" opacity="0.55" />
+    <g filter="url(#ph-ink)">
+        <path class="ph-line" stroke-opacity="0.75" stroke-width="1.3" d="@Cloak" />
+        <ellipse class="ph-face" fill-opacity="0.78" cx="160" cy="104" rx="15" ry="19" />
+        <path class="ph-line" stroke-opacity="0.35" d="M104 300 Q100 360 96 420 M226 290 Q232 360 238 420 M140 300 L136 420 M180 300 L184 420" />
+        <path class="ph-line" stroke-opacity="0.6" stroke-width="1.1" d="M110 150 Q160 186 212 148 M110 150 C98 180 90 222 90 258 M122 164 C114 192 108 226 106 262 M212 148 C228 178 228 218 214 246 M200 162 C208 190 206 220 198 248" />
+        <path class="ph-ink" fill-opacity="0.72" d="M118 246 Q160 256 202 246 L202 256 Q160 266 118 256 Z" />
+        <rect class="ph-brass" x="154" y="248" width="12" height="11" stroke-width="1.5" />
+        <path class="ph-blade" stroke-width="1" d="M93 284 L99 284 L101 432 L97 446 L93 432 Z" />
+        <path class="ph-ink" d="M93 256 H99 V280 H93 Z M78 278 Q96 272 114 278 L114 284 Q96 279 78 284 Z" />
+        <circle class="ph-ink" cx="96" cy="252" r="4" />
+        <path class="ph-hand" d="M89 260 Q96 255 104 260 L104 272 Q96 276 89 272 Z" />
+        <path class="ph-hand" d="M198 246 Q207 243 214 248 L213 258 Q205 261 198 257 Z" />
+        <path class="ph-line" stroke-opacity="0.5" stroke-width="2" stroke-linecap="round" d="M52 462 H86 M98 459 H122 M206 462 H238 M248 459 H270" />
+    </g>
+    <text class="ph-caption" x="160" y="476" text-anchor="middle">No card for this unit yet</text>
+</svg>
+
+@code {
+    /// <summary>Position and size inside the armoury stage, the same as a card's.</summary>
+    [Parameter] public string? Style { get; set; }
+
+    private const string Cloak =
+        "M160 62 C178 66 192 86 194 112 C198 124 214 132 228 142 C244 156 248 196 246 236 C252 300 262 370 268 428 " +
+        "L250 422 L238 434 L222 426 L206 438 L190 428 L176 436 L160 428 L146 436 L132 428 L118 438 L104 426 L90 434 " +
+        "L74 424 C80 368 88 304 92 246 C90 200 94 160 108 144 C122 132 124 124 126 112 C128 86 142 66 160 62 Z";
+}

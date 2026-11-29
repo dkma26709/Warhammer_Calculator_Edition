@@ -75,15 +75,58 @@
                        ConfigurationChanged="ConfigurationChanged"
                        FactionExtras="FactionExtras" />
 
-    <MagicBannerSelector Configuration="Configuration"
-                         ConfigurationChanged="ConfigurationChanged"
-                         MagicItems="AllMagicItems" />
-
-    @if (Configuration.ResolvedUnit.MagicItemAllowance.HasValue && AllMagicItems.Count > 0)
+    @if (UsesArmoury)
     {
-        <MagicItemSelector MagicItems="AllMagicItems"
-                           Configuration="Configuration"
-                           ConfigurationChanged="ConfigurationChanged" />
+        var carried = Armoury.Slots(Configuration).Where(s => s.Item is not null).ToList();
+        <div class="mb-2">
+            <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                <span class="small text-body-secondary">
+                    Magic Items (@Configuration.MagicItemAllowanceSpent.ToString("F0") / @Configuration.ResolvedUnit.MagicItemAllowance pts)
+                </span>
+                <button type="button" class="btn btn-outline-secondary btn-sm py-0"
+                        @ref="_armouryButton" @onclick="OpenArmoury">Open armoury</button>
+            </div>
+            @if (carried.Count > 0)
+            {
+                <ul class="armoury-summary-list small">
+                    @foreach (var state in carried)
+                    {
+                        <li>
+                            <span class="text-body-secondary">@ArmourySlots.Label(state.Slot):</span>
+                            @state.Item!.Name (@state.Item.PointsCost.ToString("F0") pts)
+                            @if (state.IsLocked)
+                            {
+                                <span class="text-danger-emphasis"><StatusIcon Severity="ValidationSeverity.Error" Size="12" /> not allowed</span>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <div class="small text-body-secondary fst-italic">No magic items yet</div>
+            }
+        </div>
+        @if (_armouryOpen)
+        {
+            <ArmouryWindow Configuration="Configuration"
+                           ConfigurationChanged="ConfigurationChanged"
+                           MagicItems="AllMagicItems"
+                           OnClose="CloseArmoury" />
+        }
+    }
+    else
+    {
+        <MagicBannerSelector Configuration="Configuration"
+                             ConfigurationChanged="ConfigurationChanged"
+                             MagicItems="AllMagicItems" />
+
+        @if (Configuration.ResolvedUnit.MagicItemAllowance.HasValue && AllMagicItems.Count > 0)
+        {
+            <MagicItemSelector MagicItems="AllMagicItems"
+                               Configuration="Configuration"
+                               ConfigurationChanged="ConfigurationChanged" />
+        }
     }
 
     @if (!ForArmyList)
@@ -138,6 +181,32 @@
 
     private List<MagicItemEntry> AllMagicItems =>
         [.. CommonMagicItems ?? [], .. FactionExtras?.MagicItems ?? []];
+
+    // A character with an allowance picks its items in the Armoury window; a rune list (Dwarfs)
+    // keeps the dropdown, since runes combine on one item and the window has one box per slot.
+    private bool UsesArmoury =>
+        Configuration?.ResolvedUnit.MagicItemAllowance.HasValue == true
+        && AllMagicItems is { Count: > 0 } items
+        && !Armoury.UsesRunePicker(items);
+
+    private ElementReference _armouryButton;
+    private bool _armouryOpen;
+    private bool _returnFocus;
+
+    private void OpenArmoury() => _armouryOpen = true;
+
+    private void CloseArmoury()
+    {
+        _armouryOpen = false;
+        _returnFocus = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_returnFocus) return;
+        _returnFocus = false;
+        await _armouryButton.FocusAsync();
+    }
 
     private async Task OnCustomNameChanged(ChangeEventArgs e)
     {

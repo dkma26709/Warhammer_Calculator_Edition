@@ -107,6 +107,12 @@ public class UnitConfiguration
     public bool IsWizardCapable =>
         ResolvedUnit.Options.Any(o => o.IsType(OptionType.WizardUpgrade));
 
+    /// <summary>
+    /// True when this unit may carry an arcane item: it may buy wizard levels, or it has a magic
+    /// line, as innate wizards (Slann, Grey Seer, Lord of Change) do without a wizard_upgrade option.
+    /// </summary>
+    public bool CanCarryArcaneItems => IsWizardCapable || !string.IsNullOrWhiteSpace(UnitEntry.Magic);
+
     /// <summary>Points cap for this unit's magic standard. Null when the unit can't carry one.</summary>
     public int? BannerBudget =>
         ResolvedUnit.Options
