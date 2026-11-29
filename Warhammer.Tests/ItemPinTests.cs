@@ -1,6 +1,9 @@
+using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Warhammer.Models.Domain;
 using Warhammer.Models.Enums;
 using Warhammer.Services;
@@ -155,6 +158,106 @@ public class ItemPinTests
         }
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
+    public void ShippedFile_GivesByteIdenticalCardsTheSameSpots()
+    {
+        // One painting is often filed under each system's name (wizard-lord, battle-wizard-lord);
+        // a spot fixed on one copy and not the other would differ between game systems.
+        var pins = ItemPins.Parse(File.ReadAllText(Path.Combine(Wwwroot, "data", "item-pins.json")));
+        var problems = new List<string>();
+
+        foreach (var (faction, cards) in pins)
+        {
+            var folder = Path.Combine(Wwwroot, "images", "units", faction);
+            if (!Directory.Exists(folder)) continue; // reported by the card check
+            var twinGroups = Directory.GetFiles(folder, "*.webp")
+                .GroupBy(file => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))))
+                .Select(g => g.Select(Path.GetFileNameWithoutExtension).OfType<string>().Order().ToList())
+                .Where(slugs => slugs.Count > 1 && slugs.Any(cards.ContainsKey));
+
+            foreach (var slugs in twinGroups)
+            {
+                var first = slugs.First(cards.ContainsKey);
+                foreach (var slug in slugs.Where(s => s != first))
+                {
+                    if (!cards.TryGetValue(slug, out var set))
+                        problems.Add($"{faction}/{slug}: the same painting as {first}, but without its spots");
+                    else if (!SameSpots(cards[first], set))
+                        problems.Add($"{faction}/{slug}: the same painting as {first}, but with other spots");
+                }
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    // The window's circles in stage pixels: 13 at rest, 17 for the selected slot, each with a
+    // stroke of about 2. A circle must clear every box, every other item's leader and every other circle.
+    private const double ActivePin = 17, RestingPin = 13;
+
+    [Fact]
+    public void ShippedFileAndPlaceholder_KeepEveryCircleClearOfTheBoxesLeadersAndOtherCircles()
+    {
+        var pins = ItemPins.Parse(File.ReadAllText(Path.Combine(Wwwroot, "data", "item-pins.json")));
+        var sets = pins
+            .SelectMany(f => f.Value.Select(c => (Name: $"{f.Key}/{c.Key}", Set: c.Value)))
+            .Append((Name: "placeholder", Set: ItemPinSet.Placeholder));
+        var problems = new List<string>();
+
+        foreach (var (name, set) in sets)
+        {
+            var plan = RailsLayout.Compute(set);
+            var pinned = plan.Boxes.Where(b => b.PinX is not null).ToList();
+            foreach (var box in pinned)
+            {
+                var pin = (X: box.PinX!.Value, Y: box.PinY!.Value);
+                foreach (var other in plan.Boxes)
+                    if (DistanceToBox(pin, other) is var d && d < ActivePin + 1)
+                        problems.Add($"{name}: the {box.Slot} circle is {d:F0}px from the {other.Slot} box");
+
+                foreach (var other in pinned.Where(o => o.Slot != box.Slot))
+                {
+                    var otherPin = (X: other.PinX!.Value, Y: other.PinY!.Value);
+                    if (DistanceToLeader(otherPin, box) is var d && d < ActivePin + 3)
+                        problems.Add($"{name}: the {box.Slot} leader passes {d:F0}px from the {other.Slot} circle");
+                    if (other.Slot > box.Slot && double.Hypot(pin.X - otherPin.X, pin.Y - otherPin.Y) is var gap
+                        && gap < ActivePin + RestingPin + 2)
+                        problems.Add($"{name}: the {box.Slot} and {other.Slot} circles are {gap:F0}px apart");
+                }
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    private static bool SameSpots(ItemPinSet a, ItemPinSet b) =>
+        a.Points.Count == b.Points.Count
+        && a.Points.All(kv => b.Points.TryGetValue(kv.Key, out var p) && p == kv.Value);
+
+    private static double DistanceToBox((double X, double Y) p, RailsBox box)
+    {
+        var dx = Math.Max(Math.Abs(p.X - box.CentreX) - RailsLayout.Tile / 2, 0);
+        var dy = Math.Max(Math.Abs(p.Y - box.CentreY) - RailsLayout.Tile / 2, 0);
+        return double.Hypot(dx, dy);
+    }
+
+    // A leader is "M{edge} {y} H{elbow} L{pinX} {pinY}": a stub out of the box, then a line to the pin.
+    private static double DistanceToLeader((double X, double Y) p, RailsBox box)
+    {
+        var n = Regex.Matches(box.LeaderPath!, @"-?\d+(\.\d+)?")
+            .Select(m => double.Parse(m.Value, CultureInfo.InvariantCulture)).ToArray();
+        var (edge, y, elbow, pinX, pinY) = (n[0], n[1], n[2], n[3], n[4]);
+        return Math.Min(DistanceToSegment(p, (edge, y), (elbow, y)), DistanceToSegment(p, (elbow, y), (pinX, pinY)));
+    }
+
+    private static double DistanceToSegment((double X, double Y) p, (double X, double Y) a, (double X, double Y) b)
+    {
+        var (dx, dy) = (b.X - a.X, b.Y - a.Y);
+        var length2 = dx * dx + dy * dy;
+        var t = length2 == 0 ? 0 : Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / length2, 0, 1);
+        return double.Hypot(p.X - a.X - t * dx, p.Y - a.Y - t * dy);
     }
 
     [Fact]

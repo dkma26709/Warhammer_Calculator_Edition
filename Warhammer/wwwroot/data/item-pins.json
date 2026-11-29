@@ -1,18 +1,18 @@
 {
   "the-empire": {
-    "arch-lector": { "magic_weapon": [45, 120], "magic_armour": [170, 180], "talisman": [165, 145], "enchanted_item": [165, 240], "arcane_item": [262, 190] },
-    "arch-lector-of-sigmar": { "magic_weapon": [45, 120], "magic_armour": [170, 180], "talisman": [165, 145], "enchanted_item": [165, 240], "arcane_item": [262, 190] },
+    "arch-lector": { "magic_weapon": [45, 120], "magic_armour": [170, 180], "talisman": [165, 145], "enchanted_item": [165, 240], "arcane_item": [238, 165] },
+    "arch-lector-of-sigmar": { "magic_weapon": [45, 120], "magic_armour": [170, 180], "talisman": [165, 145], "enchanted_item": [165, 240], "arcane_item": [238, 165] },
     "battle-wizard": { "magic_weapon": [262, 128], "magic_armour": [150, 190], "talisman": [150, 150], "enchanted_item": [150, 240], "arcane_item": [70, 55] },
-    "battle-wizard-lord": { "magic_weapon": [42, 214], "magic_armour": [160, 232], "talisman": [148, 205], "enchanted_item": [150, 262], "arcane_item": [298, 52] },
+    "battle-wizard-lord": { "magic_weapon": [46, 212], "magic_armour": [160, 232], "talisman": [106, 190], "enchanted_item": [150, 262], "arcane_item": [264, 30] },
     "captain": { "magic_weapon": [67, 324], "magic_armour": [152, 145], "talisman": [170, 110], "enchanted_item": [164, 205], "arcane_item": [222, 205] },
     "chapter-master": { "magic_weapon": [75, 300], "magic_armour": [150, 170], "talisman": [182, 128], "enchanted_item": [150, 212], "arcane_item": [198, 212] },
-    "general": { "magic_weapon": [55, 295], "magic_armour": [142, 152], "talisman": [143, 111], "enchanted_item": [145, 186], "arcane_item": [213, 197] },
+    "general": { "magic_weapon": [55, 295], "magic_armour": [142, 152], "talisman": [143, 111], "enchanted_item": [145, 186], "arcane_item": [210, 215] },
     "grand-master": { "magic_weapon": [82, 300], "magic_armour": [175, 200], "talisman": [172, 160], "enchanted_item": [175, 250], "arcane_item": [226, 240] },
     "imperial-captain": { "magic_weapon": [67, 324], "magic_armour": [152, 145], "talisman": [170, 110], "enchanted_item": [164, 205], "arcane_item": [222, 205] },
-    "imperial-general": { "magic_weapon": [55, 295], "magic_armour": [142, 152], "talisman": [143, 111], "enchanted_item": [145, 186], "arcane_item": [213, 197] },
+    "imperial-general": { "magic_weapon": [55, 295], "magic_armour": [142, 152], "talisman": [143, 111], "enchanted_item": [145, 186], "arcane_item": [210, 215] },
     "master-engineer": { "magic_weapon": [230, 130], "magic_armour": [150, 180], "talisman": [160, 140], "enchanted_item": [150, 230], "arcane_item": [62, 120] },
     "witch-hunter-captain": { "magic_weapon": [52, 330], "magic_armour": [150, 165], "talisman": [150, 125], "enchanted_item": [150, 205], "arcane_item": [244, 128] },
-    "witch-hunter-general": { "magic_weapon": [213, 324], "magic_armour": [156, 162], "talisman": [165, 128], "enchanted_item": [169, 221], "arcane_item": [68, 130] },
-    "wizard-lord": { "magic_weapon": [42, 214], "magic_armour": [160, 232], "talisman": [148, 205], "enchanted_item": [150, 262], "arcane_item": [298, 52] }
+    "witch-hunter-general": { "magic_weapon": [213, 324], "magic_armour": [156, 162], "talisman": [165, 128], "enchanted_item": [169, 221], "arcane_item": [65, 100] },
+    "wizard-lord": { "magic_weapon": [46, 212], "magic_armour": [160, 232], "talisman": [106, 190], "enchanted_item": [150, 262], "arcane_item": [264, 30] }
   }
 }
