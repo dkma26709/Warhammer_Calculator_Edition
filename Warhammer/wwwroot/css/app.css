@@ -1338,6 +1338,8 @@ body {
 .armoury-card {
     position: absolute;
     max-width: none;
+    /* Only 2:3 cards come here; a near-miss shape letterboxes rather than stretches. */
+    object-fit: contain;
     /* The inset card fades out at its edges so it melts into the window's paper. */
     -webkit-mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
                         linear-gradient(to bottom, transparent, #000 5%, #000 95%, transparent);

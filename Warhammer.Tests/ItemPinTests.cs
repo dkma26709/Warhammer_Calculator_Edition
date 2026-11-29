@@ -94,6 +94,43 @@ public class ItemPinTests
         }, ItemPinSet.Placeholder.Points);
     }
 
+    [Theory]
+    [InlineData(320, 480, true)]
+    [InlineData(640, 960, true)]
+    [InlineData(60, 130, false)]
+    [InlineData(120, 260, false)]
+    [InlineData(64, 152, false)]
+    [InlineData(480, 320, false)]
+    [InlineData(0, 0, false)]
+    public void IsCardShaped_AcceptsOnlyTheCardsTwoByThreeShape(int width, int height, bool expected)
+    {
+        Assert.Equal(expected, ItemPinSet.IsCardShaped(width, height));
+    }
+
+    [Theory]
+    [InlineData("the-empire/captain.webp", 320, 480)]
+    [InlineData("the-empire/warrior-priest-of-sigmar.webp", 60, 130)]
+    [InlineData("beastmen/bestigor.webp", 120, 260)]
+    public void WebPSize_ReadsTheShippedImages(string file, int width, int height)
+    {
+        Assert.Equal((width, height), WebPSize(Path.Combine(Wwwroot, "images", "units", file)));
+    }
+
+    /// <summary>The pixel size in a WebP file's header (lossy VP8, lossless VP8L or extended VP8X).</summary>
+    private static (int Width, int Height) WebPSize(string path)
+    {
+        var b = new byte[30];
+        using (var stream = File.OpenRead(path)) stream.ReadExactly(b);
+        var chunk = System.Text.Encoding.ASCII.GetString(b, 12, 4);
+        return chunk switch
+        {
+            "VP8 " => (BitConverter.ToUInt16(b, 26) & 0x3FFF, BitConverter.ToUInt16(b, 28) & 0x3FFF),
+            "VP8L" => ((int)(BitConverter.ToUInt32(b, 21) & 0x3FFF) + 1, (int)((BitConverter.ToUInt32(b, 21) >> 14) & 0x3FFF) + 1),
+            "VP8X" => ((b[24] | b[25] << 8 | b[26] << 16) + 1, (b[27] | b[28] << 8 | b[29] << 16) + 1),
+            _ => throw new InvalidDataException($"{path}: unknown WebP chunk '{chunk}'"),
+        };
+    }
+
     [Fact]
     public void ShippedFile_PinsRealCardsWithinTheCard()
     {
@@ -106,8 +143,11 @@ public class ItemPinTests
                 problems.Add($"{faction}: not a faction key");
             foreach (var (slug, set) in cards)
             {
-                if (!File.Exists(Path.Combine(Wwwroot, "images", "units", faction, $"{slug}.webp")))
+                var image = Path.Combine(Wwwroot, "images", "units", faction, $"{slug}.webp");
+                if (!File.Exists(image))
                     problems.Add($"{faction}/{slug}: no card images/units/{faction}/{slug}.webp");
+                else if (WebPSize(image) is var (w, h) && !ItemPinSet.IsCardShaped(w, h))
+                    problems.Add($"{faction}/{slug}: {w}×{h} is not a 2:3 card, so the window draws the figure and hides these spots");
                 foreach (var (slot, p) in set.Points)
                     if (p.X is < 0 or > ItemPinSet.CardWidth || p.Y is < 0 or > ItemPinSet.CardHeight)
                         problems.Add($"{faction}/{slug}: {slot} ({p.X}, {p.Y}) is off the 320×480 card");
