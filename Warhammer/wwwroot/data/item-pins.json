@@ -1,4 +1,14 @@
 {
+  "chaos-dwarfs": {
+    "bull-centaur-taur-ruk": { "magic_weapon": [215, 50], "magic_armour": [160, 220], "talisman": [205, 160], "enchanted_item": [200, 255], "arcane_item": [276, 256] },
+    "daemonsmith": { "magic_weapon": [45, 140], "magic_armour": [225, 225], "talisman": [165, 200], "enchanted_item": [175, 260], "arcane_item": [275, 205] },
+    "hobgoblin-chieftain": { "magic_weapon": [82, 330], "magic_armour": [150, 200], "talisman": [180, 172], "enchanted_item": [190, 228], "arcane_item": [248, 285] },
+    "overlord": { "magic_weapon": [55, 125], "magic_armour": [215, 245], "talisman": [160, 195], "enchanted_item": [130, 320], "arcane_item": [262, 315] },
+    "overseer": { "magic_weapon": [130, 390], "magic_armour": [110, 240], "talisman": [160, 165], "enchanted_item": [210, 275], "arcane_item": [160, 212] },
+    "rykarth-the-unbreakable": { "magic_weapon": [130, 390], "magic_armour": [110, 240], "talisman": [160, 165], "enchanted_item": [210, 275], "arcane_item": [160, 212] },
+    "sorcerer-priest": { "magic_weapon": [48, 145], "magic_armour": [200, 215], "talisman": [150, 195], "enchanted_item": [140, 292], "arcane_item": [268, 160] },
+    "sorcerer-prophet": { "magic_weapon": [48, 145], "magic_armour": [200, 215], "talisman": [150, 195], "enchanted_item": [140, 292], "arcane_item": [268, 160] }
+  },
   "the-empire": {
     "arch-lector": { "magic_weapon": [45, 120], "magic_armour": [170, 180], "talisman": [165, 145], "enchanted_item": [165, 240], "arcane_item": [238, 165] },
     "arch-lector-of-sigmar": { "magic_weapon": [45, 120], "magic_armour": [170, 180], "talisman": [165, 145], "enchanted_item": [165, 240], "arcane_item": [238, 165] },
