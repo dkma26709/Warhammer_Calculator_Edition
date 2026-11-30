@@ -112,7 +112,7 @@ public class ItemPinTests
 
     [Theory]
     [InlineData("the-empire/captain.webp", 320, 480)]
-    [InlineData("the-empire/warrior-priest-of-sigmar.webp", 60, 130)]
+    [InlineData("beastmen/beastlord.webp", 60, 130)]
     [InlineData("beastmen/bestigor.webp", 120, 260)]
     public void WebPSize_ReadsTheShippedImages(string file, int width, int height)
     {
