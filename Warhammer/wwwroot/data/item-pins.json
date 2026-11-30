@@ -34,8 +34,8 @@
   },
   "orcs-and-goblins": {
     "dankhold-trollboss": { "magic_weapon": [75, 70], "magic_armour": [140, 200], "talisman": [170, 160], "enchanted_item": [165, 235], "arcane_item": [245, 365] },
-    "giant-river-troll-hag": { "magic_weapon": [120, 150], "magic_armour": [140, 260], "talisman": [205, 320], "enchanted_item": [95, 350], "arcane_item": [250, 60] },
-    "goblin-big-boss": { "magic_weapon": [47, 150], "magic_armour": [200, 188], "talisman": [168, 208], "enchanted_item": [175, 241], "arcane_item": [272, 292] },
+    "giant-river-troll-hag": { "magic_weapon": [120, 150], "magic_armour": [140, 260], "talisman": [205, 320], "enchanted_item": [100, 315], "arcane_item": [250, 60] },
+    "goblin-big-boss": { "magic_weapon": [47, 150], "magic_armour": [210, 215], "talisman": [168, 208], "enchanted_item": [175, 241], "arcane_item": [272, 292] },
     "goblin-warboss": { "magic_weapon": [48, 330], "magic_armour": [128, 220], "talisman": [162, 210], "enchanted_item": [140, 250], "arcane_item": [218, 248] },
     "oddgit": { "magic_weapon": [50, 212], "magic_armour": [190, 295], "talisman": [215, 262], "enchanted_item": [125, 332], "arcane_item": [250, 55] },
     "oddnob": { "magic_weapon": [50, 212], "magic_armour": [190, 295], "talisman": [215, 262], "enchanted_item": [125, 332], "arcane_item": [250, 55] },
