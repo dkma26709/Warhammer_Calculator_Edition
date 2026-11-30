@@ -190,6 +190,38 @@ Item effects are **not** derived from the item's description text. Each selectio
 `UnitModifier` the user fills in by hand, and those feed the combat maths through
 `UnitConfiguration.AllModifiers`.
 
+The Armoury window lays a character's items out as six slots, one per printed category
+(`Armoury` and `ArmourySlot` in `Models/Domain/Armoury.cs`). A slot holds one item: equipping
+into a filled slot replaces everything it holds, whose points count as freed, so the window
+cannot raise `MAGIC_ITEM_CATEGORY_REPEATED`. A list saved by the old pickers may hold more: a
+second item of one category, or a magic standard bought as an item. `Armoury.Slot` reports the
+first as `Item` and the rest as `Extras` (the banner slot counts those stray standards after
+`SelectedBanner`); `Clear` and `Equip` remove them all and `Remove` takes off a single one.
+Items are matched by name and price, since one name can sit in two lists at two prices
+(Warriors of Chaos: Berserker Sword at 10 and 30). The arcane slot is locked unless
+`CanCarryArcaneItems`: a `wizard_upgrade` option (wap-v3 "May take an additional Wizard Level"
+on an Arch Mage), a `magic` line stating a fixed level for this model ("A Lord of Change is a
+Level 2 Wizard", as innate wizards without an upgrade have), options whose lowest level offered
+is 2 or more (wap-v3 "A Skink Priest may be upgraded to Level 2 Wizard": the Priest is already
+Level 1), or a taken option that buys a level ("Level 1 Wizard +35 points"). A model whose
+`magic` line reads "who is a Wizard" or "that is a Wizard" (Daemon Prince, von Carstein,
+Shadowdancer) opens the slot only once a level is bought, even where its levels are
+`wizard_upgrade` options (WAR). A fixed level opens only the model the sentence names: every
+word of its subject must be in the unit's name, so wap-v3 and WAR's "A Warlock Master is a
+Level 3 Wizard", printed on the Warlock Engineer too, opens the Master but not the Engineer.
+The banner slot opens where the banner picker always did, a standard bearer taken with a banner
+allowance; otherwise it is locked with the reason: take the Standard Bearer (the allowance is
+there but the model is not), the builder can't give the Battle Standard Bearer a magic standard
+yet, only the BSB may carry one, or the character can't carry one at all. No shipped unit has
+both a magic item allowance and a banner allowance, so `Armoury.Slots` shows the banner box only
+where it can open, on the Battle Standard Bearer (locked "not yet"), or while it holds a standard
+(`Armoury.IsShown`); other characters get the five item boxes. A locked slot still shows an item
+a loaded list carries, so it can be removed, and the validator flags it. The profile the window
+shows (`Armoury.Profile`) adds the stat bonuses only of the items the slot rules allow: a second
+item of a category, an item in a locked slot and anything in the banner slot count for nothing.
+A list holding runes (Dwarfs) keeps the old dropdown picker, since runes combine on one model —
+see Dwarf runes below.
+
 Validated by `ArmyListValidator`:
 
 | Code | Severity | Rule |
@@ -198,7 +230,9 @@ Validated by `ArmyListValidator`:
 | `MAGIC_ITEMS_OVER_BUDGET` | Error | Spend above the entry's allowance |
 | `FACTION_UPGRADES_OVER_LIMIT` | Error | Upgrades above an option's own points limit (engineering runes) |
 | `MAGIC_ITEM_CATEGORY_REPEATED` | Error | Two items from one *printed* category on one model |
-| `BANNER_NOT_ALLOWED` | Error | Magic standard on an entry that can't carry one |
+| `ARCANE_ITEM_NOT_ALLOWED` | Error | Arcane item on an entry that is not a Wizard (`CanCarryArcaneItems`) |
+| `MAGIC_STANDARD_AS_ITEM` | Error | Magic standard among the magic items rather than in the banner slot |
+| `BANNER_NOT_ALLOWED` | Error | Magic standard on an entry that can't carry one, or whose Standard Bearer is not taken |
 | `BANNER_OVER_BUDGET` | Error | Standard above the unit's banner allowance |
 | `MASTER_RUNE_REPEATED` | Error | Same master rune twice in the army |
 | `DUPLICATE_MAGIC_ITEM` | Warning | Any other item carried twice in the army |

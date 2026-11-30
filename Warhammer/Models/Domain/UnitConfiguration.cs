@@ -107,6 +107,111 @@ public class UnitConfiguration
     public bool IsWizardCapable =>
         ResolvedUnit.Options.Any(o => o.IsType(OptionType.WizardUpgrade));
 
+    /// <summary>True when this unit may carry an arcane item: it is a wizard that may buy levels, its magic line sets its level, its options start above Level 1, or it bought one.</summary>
+    public bool CanCarryArcaneItems =>
+        (IsWizardCapable && !IsWizardOnlyOnceBought)
+        || MagicLineMakesThisUnitAWizard
+        || LowestOfferedWizardLevel is >= 2
+        || HasTakenWizardLevel;
+
+    private static readonly Regex ConditionalWizard =
+        new(@"\b(who|that)\s+is\s+a\s+Wizard\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>True when the magic line speaks of the model "who is a Wizard", so only a bought level makes it one.</summary>
+    private bool IsWizardOnlyOnceBought => UnitEntry.Magic is { } magic && ConditionalWizard.IsMatch(magic);
+
+    // A sentence starts the text or a line (after a bullet list of lores), or follows a full stop or colon.
+    private static readonly Regex FixedWizardLevel =
+        new(@"(?:^|[.:]\s*)(?:(?:An?|The)\s+)?(?<who>[^.:\n]+?)\s+(?:is|are)\s+a\s+Level\s+\d\s+Wizard\b",
+            RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+
+    /// <summary>True when the magic line gives this unit a fixed level ("A Lord of Change is a Level 2 Wizard"), not another model.</summary>
+    private bool MagicLineMakesThisUnitAWizard =>
+        UnitEntry.Magic is { } magic
+        && FixedWizardLevel.Matches(magic).Any(m => NamesThisUnit(m.Groups["who"].Value));
+
+    /// <summary>True when every word of <paramref name="who"/> is in this unit's name, so "Warlock Master" does not name a Warlock Engineer.</summary>
+    private bool NamesThisUnit(string who) =>
+        who.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+           .All(word => ResolvedUnit.Name.Contains(word, StringComparison.OrdinalIgnoreCase));
+
+    private static readonly Regex WizardLevelWording =
+        new(@"\bLevel\s+\d\s+Wizard\b|\bWizard\s+Levels?\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex NumberedWizardLevel =
+        new(@"\bLevel\s+(\d)\s+Wizard\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>The lowest wizard level any option offers, so a Skink Priest offered only Level 2 is already Level 1; null when none offers one.</summary>
+    private int? LowestOfferedWizardLevel
+    {
+        get
+        {
+            int? lowest = null;
+            var options = UnitEntry.Options;
+            for (int i = 0; options != null && i < options.Count; i++)
+            {
+                for (int pick = 0; pick < PickCount(options[i]); pick++)
+                {
+                    if (WizardLevelIn(TakenWording(options[i], pick)) is int level)
+                        lowest = Math.Min(lowest ?? level, level);
+                }
+            }
+            return lowest;
+        }
+    }
+
+    /// <summary>How many picks <paramref name="option"/> offers, indexed as <see cref="TakenWording"/> reads them.</summary>
+    private static int PickCount(UnitOption option) =>
+        option.IsType(OptionType.Upgrade) && option.SubOptions != null ? option.SubOptions.Count
+        : option.Choices?.Count ?? 1;
+
+    /// <summary>The lowest level the wording buys: its "Level N Wizard", or 1 for bare "Wizard Levels"; null when it buys none.</summary>
+    private static int? WizardLevelIn(IEnumerable<string?> wording)
+    {
+        int? lowest = null;
+        foreach (var text in wording)
+        {
+            if (text is null || !WizardLevelWording.IsMatch(text)) continue;
+            var numbered = NumberedWizardLevel.Match(text);
+            int level = numbered.Success ? int.Parse(numbered.Groups[1].Value) : 1;
+            lowest = Math.Min(lowest ?? level, level);
+        }
+        return lowest;
+    }
+
+    /// <summary>True when a taken option, sub-option or choice buys a wizard level; see <see cref="CanCarryArcaneItems"/>.</summary>
+    private bool HasTakenWizardLevel
+    {
+        get
+        {
+            var options = UnitEntry.Options;
+            for (int i = 0; options != null && i < options.Count; i++)
+            {
+                var option = options[i];
+                foreach (int choiceIdx in SelectedChoicesIn(i))
+                {
+                    if (TakenWording(option, choiceIdx).Any(t => t is not null && WizardLevelWording.IsMatch(t)))
+                        return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /// <summary>The wording of what <paramref name="choiceIdx"/> takes in <paramref name="option"/>, as UpgradeCost reads it.</summary>
+    private static IEnumerable<string?> TakenWording(UnitOption option, int choiceIdx)
+    {
+        if (option.IsType(OptionType.Upgrade) && option.SubOptions != null)
+        {
+            if (choiceIdx >= option.SubOptions.Count) return [];
+            var sub = option.SubOptions[choiceIdx];
+            return [sub.Upgrade, sub.Raw, .. (sub.Choices ?? []).Select(c => c.DisplayName)];
+        }
+        if (option.Choices != null)
+            return choiceIdx < option.Choices.Count ? [option.Choices[choiceIdx].DisplayName] : [];
+        return [option.Upgrade, option.Raw];
+    }
+
     /// <summary>Points cap for this unit's magic standard. Null when the unit can't carry one.</summary>
     public int? BannerBudget =>
         ResolvedUnit.Options

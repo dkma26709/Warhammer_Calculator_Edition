@@ -312,12 +312,16 @@ public class ArmyListValidatorTests
 
     // ─── Magic items ────────────────────────────────────────────────
 
-    private static UnitConfiguration MakeCharacter(string name, int? allowance, int? bannerCap = null)
+    private static UnitConfiguration MakeCharacter(string name, int? allowance, int? bannerCap = null, bool wizard = false)
     {
         var options = new List<UnitOption>();
         if (allowance is int limit)
         {
             options.Add(new UnitOption { Type = "magic_items", PointsLimit = limit });
+        }
+        if (wizard)
+        {
+            options.Add(new UnitOption { Type = "wizard_upgrade", Points = 35 });
         }
         if (bannerCap is int cap)
         {
@@ -412,13 +416,38 @@ public class ArmyListValidatorTests
     [Fact]
     public void ItemsFromDifferentCategories_AreFine()
     {
-        var captain = MakeCharacter("Captain", allowance: 100);
-        GiveItem(captain, "Sword of Might", MagicItemCategories.MagicWeapon, 20);
-        GiveItem(captain, "Enchanted Shield", MagicItemCategories.MagicArmour, 10);
-        GiveItem(captain, "Talisman of Protection", MagicItemCategories.Talisman, 25);
+        var wizard = MakeCharacter("Battle Wizard", allowance: 100, wizard: true);
+        GiveItem(wizard, "Sword of Might", MagicItemCategories.MagicWeapon, 20);
+        GiveItem(wizard, "Enchanted Shield", MagicItemCategories.MagicArmour, 10);
+        GiveItem(wizard, "Talisman of Protection", MagicItemCategories.Talisman, 25);
+        GiveItem(wizard, "Dispel Scroll", MagicItemCategories.ArcaneItem, 25);
+
+        Assert.Empty(V.Validate(ListWith(wizard)));
+    }
+
+    [Fact]
+    public void ArcaneItem_OnAnEntryThatIsNotAWizard_FlagsError()
+    {
+        var captain = MakeCharacter("Captain", allowance: 50);
         GiveItem(captain, "Dispel Scroll", MagicItemCategories.ArcaneItem, 25);
 
-        Assert.Empty(V.Validate(ListWith(captain)));
+        var issue = Assert.Single(V.Validate(ListWith(captain)), i => i.Code == "ARCANE_ITEM_NOT_ALLOWED");
+
+        Assert.Equal(ValidationSeverity.Error, issue.Severity);
+        Assert.Equal("Captain carries Dispel Scroll but only a Wizard may carry an arcane item", issue.Message);
+        Assert.Same(captain, issue.RelatedUnit);
+    }
+
+    [Fact]
+    public void MagicStandard_TakenAsAMagicItem_FlagsError()
+    {
+        var captain = MakeCharacter("Captain", allowance: 50);
+        GiveItem(captain, "War Banner", MagicItemCategories.MagicStandard, 25);
+
+        var issue = Assert.Single(V.Validate(ListWith(captain)), i => i.Code == "MAGIC_STANDARD_AS_ITEM");
+
+        Assert.Equal(ValidationSeverity.Error, issue.Severity);
+        Assert.Equal("Captain carries War Banner as a magic item; a magic standard is taken in the banner slot", issue.Message);
     }
 
     [Fact]
@@ -567,6 +596,25 @@ public class ArmyListValidatorTests
         var codes = V.Validate(ListWith(captain)).Select(i => i.Code).ToList();
 
         Assert.Contains("BANNER_NOT_ALLOWED", codes);
+    }
+
+    [Fact]
+    public void Banner_WithTheStandardBearerNotTaken_FlagsError()
+    {
+        var captain = MakeCharacter("Captain", allowance: 50, bannerCap: 25);
+        captain.Loadout.SelectedBanner = new SelectedMagicItem
+        {
+            Name = "Banner of Swiftness",
+            Category = MagicItemCategories.MagicStandard,
+            PointsCost = 50,
+        };
+
+        var issues = V.Validate(ListWith(captain));
+        var issue = Assert.Single(issues, i => i.Code == "BANNER_NOT_ALLOWED");
+
+        Assert.Equal(ValidationSeverity.Error, issue.Severity);
+        Assert.Equal("Captain carries Banner of Swiftness but has no Standard Bearer", issue.Message);
+        Assert.DoesNotContain(issues, i => i.Code == "BANNER_OVER_BUDGET");
     }
 
     [Fact]
