@@ -199,18 +199,28 @@ first as `Item` and the rest as `Extras` (the banner slot counts those stray sta
 `SelectedBanner`); `Clear` and `Equip` remove them all and `Remove` takes off a single one.
 Items are matched by name and price, since one name can sit in two lists at two prices
 (Warriors of Chaos: Berserker Sword at 10 and 30). The arcane slot is locked unless
-`CanCarryArcaneItems`: a `wizard_upgrade` option, a `magic` line stating a fixed level ("A Lord
-of Change is a Level 2 Wizard", as innate wizards without an upgrade have), options whose lowest
-level offered is 2 or more (wap-v3 "A Skink Priest may be upgraded to Level 2 Wizard": the
-Priest is already Level 1), or a taken option that buys a level ("Level 1 Wizard +35 points").
-A line for a model "who is a Wizard" (Daemon Prince, von Carstein Vampire), offered Level 1,
-opens the slot only once the level is bought. The banner slot
-opens where the banner picker always did, a standard bearer taken with a banner allowance;
-otherwise it is locked with the reason: take the Standard Bearer (the allowance is there but the
-model is not), the builder can't give the Battle Standard Bearer a magic standard yet, only the
-BSB may carry one, or the character can't carry one at all. A locked slot still shows an item a
-loaded list carries, so it can be removed, and the validator flags it. A list holding runes
-(Dwarfs) keeps the old dropdown picker, since runes combine on one model — see Dwarf runes below.
+`CanCarryArcaneItems`: a `wizard_upgrade` option (wap-v3 "May take an additional Wizard Level"
+on an Arch Mage), a `magic` line stating a fixed level for this model ("A Lord of Change is a
+Level 2 Wizard", as innate wizards without an upgrade have), options whose lowest level offered
+is 2 or more (wap-v3 "A Skink Priest may be upgraded to Level 2 Wizard": the Priest is already
+Level 1), or a taken option that buys a level ("Level 1 Wizard +35 points"). A model whose
+`magic` line reads "who is a Wizard" or "that is a Wizard" (Daemon Prince, von Carstein,
+Shadowdancer) opens the slot only once a level is bought, even where its levels are
+`wizard_upgrade` options (WAR). A fixed level opens only the model the sentence names: every
+word of its subject must be in the unit's name, so wap-v3 and WAR's "A Warlock Master is a
+Level 3 Wizard", printed on the Warlock Engineer too, opens the Master but not the Engineer.
+The banner slot opens where the banner picker always did, a standard bearer taken with a banner
+allowance; otherwise it is locked with the reason: take the Standard Bearer (the allowance is
+there but the model is not), the builder can't give the Battle Standard Bearer a magic standard
+yet, only the BSB may carry one, or the character can't carry one at all. No shipped unit has
+both a magic item allowance and a banner allowance, so `Armoury.Slots` shows the banner box only
+where it can open, on the Battle Standard Bearer (locked "not yet"), or while it holds a standard
+(`Armoury.IsShown`); other characters get the five item boxes. A locked slot still shows an item
+a loaded list carries, so it can be removed, and the validator flags it. The profile the window
+shows (`Armoury.Profile`) adds the stat bonuses only of the items the slot rules allow: a second
+item of a category, an item in a locked slot and anything in the banner slot count for nothing.
+A list holding runes (Dwarfs) keeps the old dropdown picker, since runes combine on one model —
+see Dwarf runes below.
 
 Validated by `ArmyListValidator`:
 

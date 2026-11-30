@@ -1,3 +1,4 @@
+using System.Globalization;
 using Warhammer.Models.Json;
 
 namespace Warhammer.Models.Domain;
@@ -75,9 +76,14 @@ public sealed record ArmourySlotState(ArmourySlot Slot, SelectedMagicItem? Item,
 /// <summary>An item offered for a slot, at what it would cost the unit now.</summary>
 public sealed record ArmouryChoice(MagicItemEntry Entry, double Cost, bool IsAffordable, bool IsEquipped);
 
+/// <summary>One stat of the model's profile with the bonus its allowed items give; null where the book prints none.</summary>
+public sealed record ArmouryStat(string Key, int? Value, int Delta);
+
 /// <summary>
 /// The slot rules of the Armoury window: one item per printed category, the arcane slot for
-/// wizards, the banner slot where the unit has one. Rune lists keep the old picker instead.
+/// wizards, the banner slot where the unit has one. The banner box shows only where it can
+/// open, on the Battle Standard Bearer, or while it holds a standard. Rune lists keep the old
+/// picker instead.
 /// </summary>
 public static class Armoury
 {
@@ -99,9 +105,83 @@ public static class Armoury
         return new(slot, held.FirstOrDefault(), LockReasonOf(config, slot)) { Extras = held.Skip(1).ToList() };
     }
 
-    /// <summary>The six slots of <paramref name="config"/> in enum order.</summary>
+    /// <summary>The slots of <paramref name="config"/> the window shows, in enum order; see <see cref="IsShown"/>.</summary>
     public static IReadOnlyList<ArmourySlotState> Slots(UnitConfiguration config) =>
-        ArmourySlots.All.Select(slot => Slot(config, slot)).ToList();
+        ArmourySlots.All.Where(slot => IsShown(config, slot)).Select(slot => Slot(config, slot)).ToList();
+
+    /// <summary>
+    /// Whether the window shows the slot: the five item slots always; the banner where it can
+    /// open, on the Battle Standard Bearer (locked "not yet"), or while it holds a standard to take off.
+    /// </summary>
+    public static bool IsShown(UnitConfiguration config, ArmourySlot slot) =>
+        slot != ArmourySlot.Banner
+        || config.BannerBudget is int
+        || config.Loadout.IsBattleStandardBearer
+        || Held(config, slot).Count > 0;
+
+    /// <summary>The model's nine stats with the bonuses of the items the slot rules allow; extras, locked slots and the banner add nothing.</summary>
+    public static IReadOnlyList<ArmouryStat> Profile(UnitConfiguration config)
+    {
+        var p = config.PrimaryProfile;
+        var mods = ArmourySlots.All
+            .Where(slot => slot != ArmourySlot.Banner)
+            .Select(slot => Slot(config, slot))
+            .Where(state => state.Item is { } item && NotAllowedReason(config, state, item) is null)
+            .Select(state => state.Item!.Modifier)
+            .ToList();
+        int Sum(Func<UnitModifier, int?> pick) => mods.Sum(m => pick(m) ?? 0);
+        ArmouryStat Stat(string key, int? value, int delta) => new(key, value + delta, delta);
+
+        return
+        [
+            Stat("M", p.M, 0),
+            Stat("WS", p.WS, Sum(m => m.WeaponSkillBonus)),
+            Stat("BS", p.BS, 0),
+            Stat("S", p.S, Sum(m => m.StrengthBonus)),
+            Stat("T", p.T, Sum(m => m.ToughnessBonus)),
+            Stat("W", p.W, Sum(m => m.WoundsBonus)),
+            Stat("I", p.I, Sum(m => m.InitiativeBonus)),
+            Stat("A", p.A, Sum(m => m.AttacksBonus)),
+            Stat("Ld", p.Ld, 0),
+        ];
+    }
+
+    /// <summary>What a configured modifier does, in a few words; null when nothing is set.</summary>
+    public static string? EffectText(UnitModifier m)
+    {
+        var parts = new List<string>();
+        void Bonus(int? v, string what) { if (v is int n && n != 0) parts.Add($"{Signed(n)} {what}"); }
+        Bonus(m.WeaponSkillBonus, "WS");
+        Bonus(m.StrengthBonus, "S");
+        Bonus(m.ToughnessBonus, "T");
+        Bonus(m.WoundsBonus, "W");
+        Bonus(m.InitiativeBonus, "I");
+        Bonus(m.AttacksBonus, "A");
+        Bonus(m.ArmourSaveBonus, "armour save");
+        Bonus(m.ToHitModifier, "to hit");
+        Bonus(m.ToWoundModifier, "to wound");
+        if (m.FixedToHit is int hit) parts.Add($"hits on {hit}+");
+        if (m.FixedToWound is int wound) parts.Add($"wounds on {wound}+");
+        if (m.RerollFailedToHit) parts.Add("re-roll failed hits");
+        if (m.RerollFailedToWound) parts.Add("re-roll failed wounds");
+        if (m.RuleOverrides is not null) parts.Add("special rules");
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
+    }
+
+    /// <summary>Why <paramref name="choice"/> is out of reach: over the standard's cap, or what it needs beyond the allowance left and the slot's freed points.</summary>
+    public static string OverText(UnitConfiguration config, ArmourySlot slot, ArmouryChoice choice)
+    {
+        if (slot == ArmourySlot.Banner)
+            return config.BannerBudget is int cap ? $"Over the {cap} pts standard allowance" : "Over the standard allowance";
+        var shortfall = choice.Cost - ((config.MagicItemAllowanceRemaining ?? 0) + Held(config, slot).Sum(i => i.PointsCost));
+        return $"Needs {Points(shortfall)} more pts than you have left";
+    }
+
+    /// <summary>A points figure as the window prints it: at most one decimal, invariant culture.</summary>
+    public static string Points(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+
+    /// <summary>A figure with its sign, the minus as U+2212.</summary>
+    private static string Signed(double v) => v >= 0 ? $"+{Points(v)}" : $"−{Points(-v)}";
 
     /// <summary>The items of the slot's category, priced for the unit, cheapest first.</summary>
     public static IReadOnlyList<ArmouryChoice> Choices(

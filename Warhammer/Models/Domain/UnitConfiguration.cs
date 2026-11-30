@@ -107,15 +107,33 @@ public class UnitConfiguration
     public bool IsWizardCapable =>
         ResolvedUnit.Options.Any(o => o.IsType(OptionType.WizardUpgrade));
 
-    /// <summary>True when this unit may carry an arcane item: it may buy levels, its magic line sets one, its options start above Level 1, or it bought one.</summary>
+    /// <summary>True when this unit may carry an arcane item: it is a wizard that may buy levels, its magic line sets its level, its options start above Level 1, or it bought one.</summary>
     public bool CanCarryArcaneItems =>
-        IsWizardCapable
-        || (UnitEntry.Magic is { } magic && FixedWizardLevel.IsMatch(magic))
+        (IsWizardCapable && !IsWizardOnlyOnceBought)
+        || MagicLineMakesThisUnitAWizard
         || LowestOfferedWizardLevel is >= 2
         || HasTakenWizardLevel;
 
+    private static readonly Regex ConditionalWizard =
+        new(@"\b(who|that)\s+is\s+a\s+Wizard\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>True when the magic line speaks of the model "who is a Wizard", so only a bought level makes it one.</summary>
+    private bool IsWizardOnlyOnceBought => UnitEntry.Magic is { } magic && ConditionalWizard.IsMatch(magic);
+
+    // A sentence starts the text or a line (after a bullet list of lores), or follows a full stop or colon.
     private static readonly Regex FixedWizardLevel =
-        new(@"\bis\s+a\s+Level\s+\d\s+Wizard\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        new(@"(?:^|[.:]\s*)(?:(?:An?|The)\s+)?(?<who>[^.:\n]+?)\s+(?:is|are)\s+a\s+Level\s+\d\s+Wizard\b",
+            RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+
+    /// <summary>True when the magic line gives this unit a fixed level ("A Lord of Change is a Level 2 Wizard"), not another model.</summary>
+    private bool MagicLineMakesThisUnitAWizard =>
+        UnitEntry.Magic is { } magic
+        && FixedWizardLevel.Matches(magic).Any(m => NamesThisUnit(m.Groups["who"].Value));
+
+    /// <summary>True when every word of <paramref name="who"/> is in this unit's name, so "Warlock Master" does not name a Warlock Engineer.</summary>
+    private bool NamesThisUnit(string who) =>
+        who.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+           .All(word => ResolvedUnit.Name.Contains(word, StringComparison.OrdinalIgnoreCase));
 
     private static readonly Regex WizardLevelWording =
         new(@"\bLevel\s+\d\s+Wizard\b|\bWizard\s+Levels?\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);

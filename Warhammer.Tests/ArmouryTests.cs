@@ -29,12 +29,12 @@ public class ArmouryTests
 
     private static MagicItemEntry Named(string name) => Items.Single(i => i.Name == name);
 
-    /// <summary>A character with a magic item allowance of <paramref name="allowance"/> and <paramref name="extra"/> options.</summary>
-    private static UnitConfiguration Character(int allowance = 50, string? magic = null, params UnitOption[] extra)
+    /// <summary>A character named <paramref name="name"/> with a magic item allowance of <paramref name="allowance"/> and <paramref name="extra"/> options.</summary>
+    private static UnitConfiguration Character(int allowance = 50, string? magic = null, string name = "Captain", params UnitOption[] extra)
     {
         var options = new List<UnitOption> { new() { Type = "magic_items", PointsLimit = allowance } };
         options.AddRange(extra);
-        var unit = TestHelpers.MakeUnit(name: "Captain", troopType: "Infantry (Character)", options: options);
+        var unit = TestHelpers.MakeUnit(name: name, troopType: "Infantry (Character)", options: options);
         return new UnitConfiguration(unit with { RawEntry = unit.RawEntry with { Magic = magic } });
     }
 
@@ -72,10 +72,66 @@ public class ArmouryTests
         Assert.Equal([true, true, true, true, true, false], ArmourySlots.All.Select(ArmourySlots.HasPin));
     }
 
+    private static readonly ArmourySlot[] ItemSlots =
+        [ArmourySlot.Weapon, ArmourySlot.Armour, ArmourySlot.Talisman, ArmourySlot.Enchanted, ArmourySlot.Arcane];
+
     [Fact]
-    public void Slots_AreTheSixInEnumOrder()
+    public void Slots_OfAPlainCharacter_AreTheFiveItemSlots_WithoutTheBanner()
     {
-        Assert.Equal(ArmourySlots.All, Armoury.Slots(Character()).Select(s => s.Slot));
+        var config = Character(extra: BattleStandard);
+
+        Assert.Equal(ItemSlots, Armoury.Slots(config).Select(s => s.Slot));
+        Assert.All(ItemSlots, slot => Assert.True(Armoury.IsShown(config, slot)));
+        Assert.False(Armoury.IsShown(config, ArmourySlot.Banner));
+        Assert.False(Armoury.IsShown(Character(), ArmourySlot.Banner));
+    }
+
+    [Fact]
+    public void Slots_OfTheBattleStandardBearer_ShowTheBannerLockedNotYet()
+    {
+        var config = Character(extra: BattleStandard);
+        config.Loadout.IsBattleStandardBearer = true;
+
+        Assert.True(Armoury.IsShown(config, ArmourySlot.Banner));
+        Assert.Equal(ArmourySlots.All, Armoury.Slots(config).Select(s => s.Slot));
+        Assert.Equal("The builder can't give the Battle Standard Bearer a magic standard yet.",
+            Armoury.Slots(config).Last().LockReason);
+    }
+
+    [Fact]
+    public void Slots_OfAUnitWithAStandardAllowance_ShowTheBanner_EvenWithoutTheStandardBearer()
+    {
+        var config = UnitWithStandard();
+        Assert.True(Armoury.IsShown(config, ArmourySlot.Banner));
+        Assert.Equal(ArmourySlots.All, Armoury.Slots(config).Select(s => s.Slot));
+
+        config.HasStandardBearer = false;
+        Assert.True(Armoury.IsShown(config, ArmourySlot.Banner));
+    }
+
+    [Fact]
+    public void Slots_OfAPlainCharacterHoldingAStandard_ShowTheBannerWithTheStray()
+    {
+        var config = Character();
+        config.SelectedMagicItems.Add(new SelectedMagicItem
+        {
+            Name = "War Banner", Category = MagicItemCategories.MagicStandard, PointsCost = 25,
+        });
+
+        Assert.True(Armoury.IsShown(config, ArmourySlot.Banner));
+        var banner = Armoury.Slots(config).Last();
+        Assert.Equal(ArmourySlot.Banner, banner.Slot);
+        Assert.Equal("War Banner", banner.Item?.Name);
+        Assert.Equal("This character can't carry a magic standard.", banner.LockReason);
+    }
+
+    [Fact]
+    public void Slot_TheBanner_IsReportedEvenWhereItIsNotShown()
+    {
+        var config = Character();
+
+        Assert.False(Armoury.IsShown(config, ArmourySlot.Banner));
+        Assert.Equal(ArmourySlot.Banner, Armoury.Slot(config, ArmourySlot.Banner).Slot);
     }
 
     [Fact]
@@ -102,11 +158,54 @@ public class ArmouryTests
     [Fact]
     public void Arcane_OpenForAnInnateWizardWhoseMagicLineStatesALevel()
     {
-        var config = Character(magic: "A Lord of Change is a Level 2 Wizard who chooses spells from the Lore of Tzeentch.");
+        var config = Character(magic: "A Lord of Change is a Level 2 Wizard who chooses spells from the Lore of Tzeentch.", name: "Lord of Change");
 
         Assert.False(config.IsWizardCapable);
         Assert.True(config.CanCarryArcaneItems);
         Assert.False(Armoury.Slot(config, ArmourySlot.Arcane).IsLocked);
+    }
+
+    /// <summary>A flat wizard_upgrade, as WAR prints each level: taken as choice 0 of option 1.</summary>
+    private static UnitOption FlatWizardLevel => new()
+    {
+        Type = "wizard_upgrade", Upgrade = "Level 1 Wizard", Points = 35, Raw = "Level 1 Wizard +35 points",
+    };
+
+    [Theory]
+    [InlineData("A von Carstein who is a Wizard uses one of the following Lores of Magic:")]
+    [InlineData("A Daemon Prince that is a Wizard uses one of the following Lores of Magic:")]
+    public void Arcane_ForAWizardUpgradeOnAModelWhoIsAWizard_OpensOnlyWhileALevelIsTaken(string magic)
+    {
+        var config = Character(magic: magic, name: "Count", extra: FlatWizardLevel);
+        Assert.True(config.IsWizardCapable);
+        Assert.False(config.CanCarryArcaneItems);
+        Assert.True(Armoury.Slot(config, ArmourySlot.Arcane).IsLocked);
+
+        config.SelectedUpgrades[1] = 0;
+        Assert.True(config.CanCarryArcaneItems);
+        Assert.False(Armoury.Slot(config, ArmourySlot.Arcane).IsLocked);
+
+        config.SelectedUpgrades.Remove(1);
+        Assert.False(config.CanCarryArcaneItems);
+    }
+
+    [Theory]
+    [InlineData("Warlock Engineer", false)]
+    [InlineData("Warlock Master", true)]
+    public void Arcane_MagicLineStatingALevel_OpensOnlyTheModelItNames(string name, bool open)
+    {
+        var config = Character(magic: "A Warlock Master is a Level 3 Wizard who chooses spells from the Lore of Ruin.", name: name);
+
+        Assert.Equal(open, config.CanCarryArcaneItems);
+        Assert.Equal(!open, Armoury.Slot(config, ArmourySlot.Arcane).IsLocked);
+    }
+
+    [Fact]
+    public void Arcane_MagicLineStatingALevel_AfterABulletListOfLores_IsRead()
+    {
+        var config = Character(magic: "• Beasts\n• Heavens\nA Skink Priest is a Level 1 Wizard.", name: "Skink Priest");
+
+        Assert.True(config.CanCarryArcaneItems);
     }
 
     [Theory]
@@ -188,7 +287,10 @@ public class ArmouryTests
             var option = options[i];
             var picks = option.IsType(OptionType.Upgrade) && option.SubOptions != null
                 ? option.SubOptions.Select(s => s.Raw ?? s.Upgrade ?? "").ToList()
-                : (option.Choices ?? []).Select(c => c.DisplayName).ToList();
+                : option.Choices != null ? option.Choices.Select(c => c.DisplayName).ToList()
+                // A flat option (WAR's "Level 1 Wizard +35 points") is taken as choice 0.
+                : option.SubOptions == null ? [$"{option.Upgrade} {option.Raw}"]
+                : [];
             var pick = picks.FindIndex(t => t.Contains("Wizard", StringComparison.OrdinalIgnoreCase));
             if (pick < 0) continue;
             config.SelectedUpgrades[i] = pick;
@@ -218,6 +320,25 @@ public class ArmouryTests
     [InlineData(GameSystems.WapV3, "vampire-counts", "Kastellan")]
     [InlineData(GameSystems.WapV3, "vampire-counts", "Ghoul King")]
     [InlineData(GameSystems.WapV3, "vampire-counts", "Ghoul Prince")]
+    [InlineData(GameSystems.WapV2, "vampire-counts", "Blood Dragon Vampire")]
+    [InlineData(GameSystems.WapV2, "vampire-counts", "Strigoi Vampire")]
+    [InlineData(GameSystems.WapV2, "wood-elves", "Shadowdancer")]
+    [InlineData(GameSystems.WapV3, "wood-elves", "Shadowdancer")]
+    [InlineData(GameSystems.War, "vampire-counts", "Count")]
+    [InlineData(GameSystems.War, "vampire-counts", "Scion")]
+    [InlineData(GameSystems.War, "vampire-counts", "Lady")]
+    [InlineData(GameSystems.War, "vampire-counts", "Courtesan")]
+    [InlineData(GameSystems.War, "vampire-counts", "Lord")]
+    [InlineData(GameSystems.War, "vampire-counts", "Kastellan")]
+    [InlineData(GameSystems.War, "vampire-counts", "Ghoul King")]
+    [InlineData(GameSystems.War, "vampire-counts", "Ghoul Prince")]
+    [InlineData(GameSystems.War, "daemons-of-chaos", "DAEMON PRINCE")]
+    [InlineData(GameSystems.War, "daemons-of-chaos", "EXALTED DAEMON")]
+    [InlineData(GameSystems.War, "daemons-of-chaos", "POXBRINGER")]
+    [InlineData(GameSystems.War, "daemons-of-chaos", "VICELEADER")]
+    [InlineData(GameSystems.War, "warriors-of-chaos", "DAEMON PRINCE")]
+    [InlineData(GameSystems.War, "chaos-dwarfs", "DAEMONSMITH")]
+    [InlineData(GameSystems.War, "wood-elves", "SHADOWDANCER")]
     public async Task Arcane_ShippedModelsWhoAreWizardsOnlyByBuyingALevel_OpenWhenTheyBuyOne(string system, string faction, string name)
     {
         var config = await Shipped(system, faction, name);
@@ -252,11 +373,46 @@ public class ArmouryTests
         Assert.False(Armoury.Slot(config, ArmourySlot.Arcane).IsLocked);
     }
 
+    /// <summary>Innate wizards whose magic line is a bare list of lores and whose only option buys an additional level.</summary>
+    [Theory]
+    [InlineData(GameSystems.WapV3, "high-elves", "Arch Mage")]
+    [InlineData(GameSystems.WapV3, "vampire-counts", "Master")]
+    [InlineData(GameSystems.WapV3, "warriors-of-chaos", "Soulflayer")]
+    public async Task Arcane_ShippedInnateWizardsWhoMayBuyAnotherLevel_AreOpenWithNothingTaken(string system, string faction, string name)
+    {
+        var config = await Shipped(system, faction, name);
+
+        Assert.True(config.IsWizardCapable);
+        Assert.False(Armoury.Slot(config, ArmourySlot.Arcane).IsLocked);
+    }
+
+    /// <summary>wap-v3 and WAR print the Warlock Master's line on the Engineer too; wap-v2 gives the Engineer its own.</summary>
+    [Theory]
+    [InlineData(GameSystems.WapV2, "Warlock Engineer", true)]
+    [InlineData(GameSystems.WapV3, "Warlock Engineer", false)]
+    [InlineData(GameSystems.War, "Warlock Engineer", false)]
+    [InlineData(GameSystems.War, "Warlock Master", true)]
+    public async Task Arcane_ShippedWarlocks_OpenOnlyWhereTheMagicLineNamesThem(string system, string name, bool open)
+    {
+        var config = await Shipped(system, "skaven", name);
+
+        Assert.Equal(!open, Armoury.Slot(config, ArmourySlot.Arcane).IsLocked);
+    }
+
     public static TheoryData<string, string> SystemFactions() => FactionDeserializationTests.SystemFactions();
+
+    /// <summary>Characters whose magic line states another model's level, so they rightly never open.</summary>
+    private static readonly HashSet<(string System, string Faction, string Name)> MagicLineOfAnotherModel =
+    [
+        // "A Warlock Master is a Level 3 Wizard": the line is the Master's, printed on the Engineer too.
+        (GameSystems.WapV3, "skaven", "Warlock Engineer"),
+        (GameSystems.War, "skaven", "Warlock Engineer"),
+    ];
 
     /// <summary>
     /// A character with an allowance and a wizard_upgrade or a magic line is open, or opens on one
-    /// pick; one that never opens is a wizard the rule misses, to be raised rather than special-cased.
+    /// pick; one that never opens is a wizard the rule misses, to be raised rather than special-cased,
+    /// unless its magic line is another model's (<see cref="MagicLineOfAnotherModel"/>).
     /// </summary>
     [Theory]
     [MemberData(nameof(SystemFactions))]
@@ -269,13 +425,9 @@ public class ArmouryTests
         {
             if (!unit.Category.IsCharacterCategory() || unit.MagicItemAllowance is null) continue;
             var config = new UnitConfiguration(unit);
-            if (config.IsWizardCapable)
-            {
-                Assert.True(config.CanCarryArcaneItems, $"{unit.Name} has a wizard_upgrade but is locked");
-                continue;
-            }
-            if (string.IsNullOrWhiteSpace(unit.RawEntry.Magic) || config.CanCarryArcaneItems) continue;
-            if (!OpensOnOnePick(unit)) never.Add(unit.Name);
+            if (!config.IsWizardCapable && string.IsNullOrWhiteSpace(unit.RawEntry.Magic)) continue;
+            if (config.CanCarryArcaneItems || OpensOnOnePick(unit)) continue;
+            if (!MagicLineOfAnotherModel.Contains((system, faction, unit.Name))) never.Add(unit.Name);
         }
 
         Assert.True(never.Count == 0, $"{system}/{faction}: never open: {string.Join(", ", never)}");
@@ -871,6 +1023,126 @@ public class ArmouryTests
 
         Assert.True(Armoury.Clear(config, ArmourySlot.Arcane));
         Assert.Empty(config.SelectedMagicItems);
+    }
+
+    // ─── Profile ─────────────────────────────────────────────────
+
+    /// <summary>Hold an item whose effect the user configured as <paramref name="modifier"/>.</summary>
+    private static SelectedMagicItem HoldWith(UnitConfiguration config, string name, string category, double cost, UnitModifier modifier)
+    {
+        var item = new SelectedMagicItem { Name = name, Category = category, PointsCost = cost, Modifier = modifier };
+        config.SelectedMagicItems.Add(item);
+        return item;
+    }
+
+    [Fact]
+    public void Profile_AddsTheBonusesOfTheAllowedItems_ToTheNineStats()
+    {
+        var config = Character(allowance: 100);
+        HoldWith(config, "Sword of Might", MagicItemCategories.MagicWeapon, 20, new UnitModifier { StrengthBonus = 1, AttacksBonus = 1 });
+        HoldWith(config, "Enchanted Shield", MagicItemCategories.MagicArmour, 10, new UnitModifier { ToughnessBonus = 1, StrengthBonus = 1 });
+        HoldWith(config, "Ruby Ring", MagicItemCategories.EnchantedItem, 30, new UnitModifier { WeaponSkillBonus = 2, WoundsBonus = 1, InitiativeBonus = -1 });
+
+        var profile = Armoury.Profile(config);
+
+        // MakeUnit's model: M4 WS4 BS3 S3 T3 W1 I3 A1 Ld7.
+        Assert.Equal(["M", "WS", "BS", "S", "T", "W", "I", "A", "Ld"], profile.Select(s => s.Key));
+        Assert.Equal([0, 2, 0, 2, 1, 1, -1, 1, 0], profile.Select(s => s.Delta));
+        Assert.Equal<int?>([4, 6, 3, 5, 4, 2, 2, 2, 7], profile.Select(s => s.Value));
+    }
+
+    [Fact]
+    public void Profile_LeavesOutExtras_ItemsInALockedSlot_AndAStandardTakenAsAnItem()
+    {
+        var config = Character(allowance: 200);
+        HoldWith(config, "Sword of Might", MagicItemCategories.MagicWeapon, 20, new UnitModifier { StrengthBonus = 1 });
+        HoldWith(config, "Biting Blade", MagicItemCategories.MagicWeapon, 10, new UnitModifier { StrengthBonus = 2, AttacksBonus = 1 });
+        HoldWith(config, "Power Stone", MagicItemCategories.ArcaneItem, 25, new UnitModifier { WeaponSkillBonus = 1 });
+        HoldWith(config, "War Banner", MagicItemCategories.MagicStandard, 25, new UnitModifier { ToughnessBonus = 1 });
+
+        var deltas = Armoury.Profile(config).ToDictionary(s => s.Key, s => s.Delta);
+
+        Assert.Equal(1, deltas["S"]);
+        Assert.All(deltas.Where(d => d.Key != "S"), d => Assert.Equal(0, d.Value));
+    }
+
+    [Fact]
+    public void Profile_LeavesOutTheSelectedBanner()
+    {
+        var config = UnitWithStandard();
+        config.Loadout.SelectedBanner = new SelectedMagicItem
+        {
+            Name = "War Banner", Category = MagicItemCategories.MagicStandard, PointsCost = 25,
+            Modifier = new UnitModifier { StrengthBonus = 1 },
+        };
+
+        Assert.All(Armoury.Profile(config), s => Assert.Equal(0, s.Delta));
+    }
+
+    [Fact]
+    public void Profile_KeepsAStatTheBookLeavesBlank_Null()
+    {
+        var unit = TestHelpers.MakeUnit(name: "Captain", troopType: "Infantry (Character)",
+            options: [new() { Type = "magic_items", PointsLimit = 50 }]);
+        var config = new UnitConfiguration(unit with { BaseModel = unit.BaseModel with { Stats = unit.BaseModel.Stats with { A = null } } });
+        HoldWith(config, "Sword of Might", MagicItemCategories.MagicWeapon, 20, new UnitModifier { AttacksBonus = 1 });
+
+        var attacks = Armoury.Profile(config).Single(s => s.Key == "A");
+
+        Assert.Null(attacks.Value);
+        Assert.Equal(1, attacks.Delta);
+    }
+
+    // ─── Wording ─────────────────────────────────────────────────
+
+    [Fact]
+    public void EffectText_IsNull_WhenNothingIsSet()
+    {
+        Assert.Null(Armoury.EffectText(new UnitModifier { AttacksBonus = 0 }));
+    }
+
+    [Fact]
+    public void EffectText_JoinsEveryPartSet_WithATrueMinus()
+    {
+        var modifier = new UnitModifier
+        {
+            WeaponSkillBonus = 1, StrengthBonus = 2, InitiativeBonus = -1, AttacksBonus = 0,
+            ArmourSaveBonus = 1, ToHitModifier = -1, FixedToWound = 4,
+            RerollFailedToHit = true, RuleOverrides = ParsedSpecialRules.Parse("Hatred"),
+        };
+
+        Assert.Equal("+1 WS · +2 S · −1 I · +1 armour save · −1 to hit · wounds on 4+ · re-roll failed hits · special rules",
+            Armoury.EffectText(modifier));
+    }
+
+    [Fact]
+    public void OverText_ForTheBanner_NamesTheStandardAllowance()
+    {
+        var choice = Armoury.Choices(UnitWithStandard(), Items, ArmourySlot.Banner)[0];
+
+        Assert.Equal("Over the 50 pts standard allowance", Armoury.OverText(UnitWithStandard(), ArmourySlot.Banner, choice));
+        Assert.Equal("Over the standard allowance", Armoury.OverText(Character(), ArmourySlot.Banner, choice));
+    }
+
+    [Fact]
+    public void OverText_ForAnItem_CountsWhatTheSlotHoldsAsFreed()
+    {
+        // 50 allowance, 25 in the weapon slot and 20 elsewhere: 5 left, 30 once the weapon is given back.
+        var config = Character(allowance: 50);
+        Hold(config, "Sword of Battle", MagicItemCategories.MagicWeapon, 25);
+        Hold(config, "Talisman of Protection", MagicItemCategories.Talisman, 20);
+        var choice = Assert.Single(Armoury.Choices(config, [Item("Ogre Blade", "40", MagicItemCategories.MagicWeapon)], ArmourySlot.Weapon));
+        Assert.False(choice.IsAffordable);
+
+        Assert.Equal("Needs 10 more pts than you have left", Armoury.OverText(config, ArmourySlot.Weapon, choice));
+    }
+
+    [Theory]
+    [InlineData(2.5, "2.5")]
+    [InlineData(3, "3")]
+    public void Points_PrintsAtMostOneDecimal(double points, string expected)
+    {
+        Assert.Equal(expected, Armoury.Points(points));
     }
 
     // ─── Rune lists ──────────────────────────────────────────────
