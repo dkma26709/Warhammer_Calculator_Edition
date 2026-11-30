@@ -8,8 +8,9 @@
 @inject ItemPinService ItemPins
 @inject IJSRuntime JS
 
-@* The magic item window: the unit card in the middle, the six slots in two rails beside it, each
-   tied by a leader line to the spot on the painting where its item sits (Warhammer/docs/06-army-builder.md). *@
+@* The magic item window: the unit card in the middle, the item slots in two rails beside it, each
+   tied by a leader line to the spot on the painting where its item sits (Warhammer/docs/06-army-builder.md).
+   The banner box shows only where Armoury.IsShown says so. *@
 
 <div class="armoury-backdrop" @onclick="CloseAsync"></div>
 @* Focus wraps inside the dialog: a sentinel on either side hands it to the other end. *@
@@ -52,7 +53,7 @@
                     }
                     @foreach (var box in _plan.Boxes)
                     {
-                        if (box.PinX is not double px || box.PinY is not double py) continue;
+                        if (!IsShown(box.Slot) || box.PinX is not double px || box.PinY is not double py) continue;
                         var active = box.Slot == _active;
                         var icon = active ? 18 : 14;
                         <g class="armoury-pin @StatusClass(StateOf(box.Slot)) @(active ? "is-active" : null)">
@@ -67,6 +68,7 @@
             <div class="armoury-slots" role="group" aria-label="Item slots">
                 @foreach (var box in _plan.Boxes)
                 {
+                    if (!IsShown(box.Slot)) continue;
                     var state = StateOf(box.Slot);
                     var active = box.Slot == _active;
                     <button type="button"
@@ -180,7 +182,7 @@
                             {
                                 <span class="armoury-row-state is-over">
                                     <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="@WarnGlyph" /></svg>
-                                    @OverText(choice)
+                                    @Armoury.OverText(Configuration, _active, choice)
                                 </span>
                             }
                             else if (current is not null)
@@ -238,7 +240,7 @@
             {
                 var slot = state.Slot;
                 var item = state.Item;
-                var effect = item is null || slot == ArmourySlot.Banner ? null : EffectText(item.Modifier);
+                var effect = item is null || slot == ArmourySlot.Banner ? null : Armoury.EffectText(item.Modifier);
                 <li>
                     <div class="armoury-ledger-row">
                         <button type="button" class="armoury-ledger-go @(item is null ? null : "is-filled")"
@@ -316,7 +318,7 @@
         <div class="armoury-profile">
             <div class="armoury-profile-label">Profile with this loadout</div>
             <div class="armoury-profile-grid">
-                @foreach (var (key, value, delta) in Profile)
+                @foreach (var (key, value, delta) in Armoury.Profile(Configuration))
                 {
                     <div class="armoury-stat @(delta != 0 ? "is-raised" : null)">
                         <span class="armoury-stat-key">@key</span>
@@ -413,31 +415,9 @@
         }
     }
 
-    /// <summary>The model's profile with the stat bonuses its items were configured with.</summary>
-    private IEnumerable<(string Key, int? Value, int Delta)> Profile
-    {
-        get
-        {
-            var p = Configuration.PrimaryProfile;
-            var mods = Configuration.SelectedMagicItems.Select(i => i.Modifier).ToList();
-            int Sum(Func<UnitModifier, int?> pick) => mods.Sum(m => pick(m) ?? 0);
-            (string, int?, int) Stat(string key, int? value, int delta) => (key, value + delta, delta);
-
-            yield return Stat("M", p.M, 0);
-            yield return Stat("WS", p.WS, Sum(m => m.WeaponSkillBonus));
-            yield return Stat("BS", p.BS, 0);
-            yield return Stat("S", p.S, Sum(m => m.StrengthBonus));
-            yield return Stat("T", p.T, Sum(m => m.ToughnessBonus));
-            yield return Stat("W", p.W, Sum(m => m.WoundsBonus));
-            yield return Stat("I", p.I, Sum(m => m.InitiativeBonus));
-            yield return Stat("A", p.A, Sum(m => m.AttacksBonus));
-            yield return Stat("Ld", p.Ld, 0);
-        }
-    }
-
     protected override async Task OnInitializedAsync()
     {
-        _slots = Armoury.Slots(Configuration);
+        RefreshSlots();
         await Task.WhenAll(Portraits.EnsureLoadedAsync(), ItemPins.EnsureLoadedAsync());
         _hasCard = Portraits.HasPortrait(Unit.Faction, Unit.Name) && await IsCardAsync();
         // A card without circle spots yet shows its boxes without leaders; the drawn figure always has them.
@@ -459,7 +439,16 @@
         }
     }
 
-    protected override void OnParametersSet() => _slots = Armoury.Slots(Configuration);
+    protected override void OnParametersSet() => RefreshSlots();
+
+    // Taking a stray standard off a character who can't carry one hides the banner box; the list moves off it.
+    private void RefreshSlots()
+    {
+        _slots = Armoury.Slots(Configuration);
+        if (!IsShown(_active)) _active = ArmourySlot.Weapon;
+    }
+
+    private bool IsShown(ArmourySlot slot) => _slots.Any(s => s.Slot == slot);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -487,14 +476,6 @@
             : Armoury.Equip(Configuration, _active, choice.Entry);
         if (choice.IsEquipped && _editing == _active) _editing = null;
         if (changed) await NotifyAsync();
-    }
-
-    private async Task ClearAsync(ArmourySlot slot)
-    {
-        if (_editing == slot) _editing = null;
-        if (!Armoury.Clear(Configuration, slot)) return;
-        _refocus = true;
-        await NotifyAsync();
     }
 
     private async Task RemoveAsync(SelectedMagicItem item)
@@ -534,7 +515,7 @@
 
     private async Task NotifyAsync()
     {
-        _slots = Armoury.Slots(Configuration);
+        RefreshSlots();
         await ConfigurationChanged.InvokeAsync(Configuration);
     }
 
@@ -556,14 +537,6 @@
 
     private async Task FocusFirstAsync() => await _closeButton.FocusAsync();
     private async Task FocusLastAsync() => await _doneButton.FocusAsync();
-
-    private string OverText(ArmouryChoice choice)
-    {
-        if (_active == ArmourySlot.Banner)
-            return Configuration.BannerBudget is int cap ? $"Over the {cap} pts standard allowance" : "Over the standard allowance";
-        var freed = HeldCost;
-        return $"Needs {Pts(choice.Cost - (Remaining + freed))} more pts than you have left";
-    }
 
     private static string StatusClass(ArmourySlotState state) => state.Status switch
     {
@@ -621,31 +594,9 @@
         _ => "M5 21V3 M5 4h12l-3 4 3 4H5",
     };
 
-    /// <summary>What a configured modifier does, in a few words; null when nothing is set.</summary>
-    private static string? EffectText(UnitModifier m)
-    {
-        var parts = new List<string>();
-        void Bonus(int? v, string what) { if (v is int n && n != 0) parts.Add($"{Signed(n)} {what}"); }
-        Bonus(m.WeaponSkillBonus, "WS");
-        Bonus(m.StrengthBonus, "S");
-        Bonus(m.ToughnessBonus, "T");
-        Bonus(m.WoundsBonus, "W");
-        Bonus(m.InitiativeBonus, "I");
-        Bonus(m.AttacksBonus, "A");
-        Bonus(m.ArmourSaveBonus, "armour save");
-        Bonus(m.ToHitModifier, "to hit");
-        Bonus(m.ToWoundModifier, "to wound");
-        if (m.FixedToHit is int hit) parts.Add($"hits on {hit}+");
-        if (m.FixedToWound is int wound) parts.Add($"wounds on {wound}+");
-        if (m.RerollFailedToHit) parts.Add("re-roll failed hits");
-        if (m.RerollFailedToWound) parts.Add("re-roll failed wounds");
-        if (m.RuleOverrides is not null) parts.Add("special rules");
-        return parts.Count == 0 ? null : string.Join(" · ", parts);
-    }
-
     private static string SwapCost(double delta) => delta == 0 ? "same points" : $"{Signed(delta)} pts";
 
-    private static string Pts(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+    private static string Pts(double v) => Armoury.Points(v);
     private static string Signed(double v) => v >= 0 ? $"+{Pts(v)}" : $"−{Pts(-v)}";
     private static string Num(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
     private static string Pct(double v, double of) => (v / of * 100).ToString("0.###", CultureInfo.InvariantCulture) + "%";
