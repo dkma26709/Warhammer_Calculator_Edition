@@ -224,9 +224,13 @@ public class ArmyListValidator
             {
                 if (unit.BannerBudget is not int bannerCap)
                 {
-                    issues.Add(new(ValidationSeverity.Error, "BANNER_NOT_ALLOWED",
-                        $"{name} carries {banner.Name} but cannot take a magic standard",
-                        unit));
+                    // A WAR Battle Standard Bearer whose note grants it may carry any standard.
+                    if (!unit.BattleStandardBannerOpen)
+                    {
+                        issues.Add(new(ValidationSeverity.Error, "BANNER_NOT_ALLOWED",
+                            $"{name} carries {banner.Name} but cannot take a magic standard",
+                            unit));
+                    }
                 }
                 else if (!unit.HasStandardBearer)
                 {

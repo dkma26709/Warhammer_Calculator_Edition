@@ -213,12 +213,21 @@ Shadowdancer) opens the slot only once a level is bought, even where its levels 
 word of its subject must be in the unit's name, so wap-v3 and WAR's "A Warlock Master is a
 Level 3 Wizard", printed on the Warlock Engineer too, opens the Master but not the Engineer.
 The banner slot opens where the banner picker always did, a standard bearer taken with a banner
-allowance; otherwise it is locked with the reason: take the Standard Bearer (the allowance is
-there but the model is not), the builder can't give the Battle Standard Bearer a magic standard
-yet, only the BSB may carry one, or the character can't carry one at all. No shipped unit has
-both a magic item allowance and a banner allowance, so `Armoury.Slots` shows the banner box only
-where it can open, on the Battle Standard Bearer (locked "not yet"), or while it holds a standard
-(`Armoury.IsShown`); other characters get the five item boxes. A locked slot still shows an item
+allowance. It also opens on a WAR Battle Standard Bearer that has the `battle_standard` option
+and whose own note grants a magic standard (or "magic banner", as the Slann Mage-Priest's
+reads) with no points limit in addition to any other magic items
+(`Unit.BattleStandardMagicStandard`, read from the note by the repository;
+`UnitConfiguration.BattleStandardBannerOpen`): any magic standard fits, and its points count
+toward the entry's cost but not against the magic item allowance. Taking the BSB off the
+character (`UnitConfiguration.SetBattleStandardBearer`) drops that standard, and duplicating the
+entry does not copy it. Otherwise the slot is locked with the reason: take the Standard Bearer
+(the allowance is there but the model is not), the builder can't give the Battle Standard
+Bearer a magic standard yet, only the BSB may carry one, or the character can't carry one at
+all. "Not yet" covers every wap-v2 and wap-v3 BSB, and the WAR Bloodmaster and Crypt Ghast,
+whose note caps their other items at 25 points while they carry a standard. No shipped unit has both a magic item allowance and a banner
+allowance, so `Armoury.Slots` shows the banner box only where it can open, on the Battle
+Standard Bearer (open, or locked "not yet"), or while it holds a standard (`Armoury.IsShown`);
+other characters get the five item boxes. A locked slot still shows an item
 a loaded list carries, so it can be removed, and the validator flags it. The profile the window
 shows (`Armoury.Profile`) adds the stat bonuses only of the items the slot rules allow: a second
 item of a category, an item in a locked slot and anything in the banner slot count for nothing.
@@ -235,7 +244,7 @@ Validated by `ArmyListValidator`:
 | `MAGIC_ITEM_CATEGORY_REPEATED` | Error | Two items from one *printed* category on one model |
 | `ARCANE_ITEM_NOT_ALLOWED` | Error | Arcane item on an entry that is not a Wizard (`CanCarryArcaneItems`) |
 | `MAGIC_STANDARD_AS_ITEM` | Error | Magic standard among the magic items rather than in the banner slot |
-| `BANNER_NOT_ALLOWED` | Error | Magic standard on an entry that can't carry one, or whose Standard Bearer is not taken |
+| `BANNER_NOT_ALLOWED` | Error | Magic standard on an entry that can't carry one, or whose Standard Bearer is not taken; an eligible WAR Battle Standard Bearer whose note grants a standard with no points limit may carry one |
 | `BANNER_OVER_BUDGET` | Error | Standard above the unit's banner allowance |
 | `MASTER_RUNE_REPEATED` | Error | Same master rune twice in the army |
 | `DUPLICATE_MAGIC_ITEM` | Warning | Any other item carried twice in the army |

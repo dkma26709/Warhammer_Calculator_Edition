@@ -671,7 +671,8 @@ else
             {
                 WizardLevel = src.Loadout.WizardLevel,
                 SelectedLore = src.Loadout.SelectedLore,
-                SelectedBanner = src.Loadout.SelectedBanner,
+                // A standard carried as BSB stays with the BSB; copy it only where the clone has its own banner allowance.
+                SelectedBanner = src.BannerBudget is int ? src.Loadout.SelectedBanner : null,
                 // Duplicate does NOT copy IsGeneral / IsBattleStandardBearer — single-instance flags.
                 // CustomName is also not copied — a named character should not share its identity with its clone.
             },
@@ -713,12 +714,12 @@ else
     {
         if (entry.Loadout.IsBattleStandardBearer)
         {
-            entry.Loadout.IsBattleStandardBearer = false;
+            entry.SetBattleStandardBearer(false);
         }
         else
         {
-            foreach (var u in _armyList.Units) u.Loadout.IsBattleStandardBearer = false;
-            entry.Loadout.IsBattleStandardBearer = true;
+            foreach (var u in _armyList.Units) u.SetBattleStandardBearer(false);
+            entry.SetBattleStandardBearer(true);
         }
         Revalidate();
     }

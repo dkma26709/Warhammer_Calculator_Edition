@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Warhammer.Models.Enums;
 using Warhammer.Models.Json;
 
@@ -50,6 +51,12 @@ public sealed record Unit
     public int? WizardLevel { get; init; }
 
     /// <summary>
+    /// True when, as Battle Standard Bearer, the model may also carry a magic standard with no
+    /// points limit, on top of its magic items (WAR, where the unit's note says so).
+    /// </summary>
+    public bool BattleStandardMagicStandard { get; init; }
+
+    /// <summary>
     /// Full armour lookup table for resolving equipment upgrades.
     /// Set by the repository — contains all armour types, not just this unit's base equipment.
     /// </summary>
@@ -84,6 +91,20 @@ public sealed record Unit
 
         return allowances.Min(o => o.PointsLimit);
     }
+
+    private static readonly Regex BattleStandardMagicStandardNote = new(
+        @"\bBattle\s+Standard\s+Bearer\s+can\s+have\s+a\s+magic\s+(?:standard|banner)\s+with\s+no\s+points\s+limit" +
+        @"\s+in\s+addition\s+to\s+any\s+other\s+magic\s+items\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Whether the entry's BSB may carry a magic standard (or "magic banner") with no points limit
+    /// in addition to any other magic items: only in WAR, where the unit's own note prints that
+    /// rule. wap-v3 prints the same sentence but is out of scope, and the 25-point wording
+    /// (Bloodmaster, Crypt Ghast) does not match.
+    /// </summary>
+    public static bool ResolveBattleStandardMagicStandard(string system, string? notes) =>
+        system == GameSystems.War && notes is not null && BattleStandardMagicStandardNote.IsMatch(notes);
 }
 
 /// <summary>
