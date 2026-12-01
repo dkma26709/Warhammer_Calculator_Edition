@@ -1159,4 +1159,30 @@ public class ArmouryTests
         Assert.Equal(6, Items.Select(i => i.Category).Distinct().Count());
         Assert.False(Armoury.UsesRunePicker(Items));
     }
+
+    // ─── Who opens the window ────────────────────────────────────
+
+    [Fact]
+    public void UsesWindow_TrueForACharacterWithAnAllowance()
+    {
+        Assert.True(Armoury.UsesWindow(Character(), Items));
+    }
+
+    [Fact]
+    public void UsesWindow_FalseWithoutAMagicItemAllowance()
+    {
+        Assert.False(Armoury.UsesWindow(UnitWithStandard(), Items));
+    }
+
+    [Fact]
+    public void UsesWindow_FalseWhenTheArmyHasNoItems()
+    {
+        Assert.False(Armoury.UsesWindow(Character(), []));
+    }
+
+    [Fact]
+    public void UsesWindow_FalseForARuneList()
+    {
+        Assert.False(Armoury.UsesWindow(Character(), [.. Items, Item("Rune of Fury", "25", MagicItemCategories.WeaponRune)]));
+    }
 }

@@ -1,0 +1,45 @@
+@using Warhammer.Models.Domain
+@using Warhammer.Models.Json
+
+@* A button that opens the Armoury window for one unit and hands focus back to itself when the
+   window closes. The caller gives the label and the button's class and title. *@
+
+<button type="button" aria-haspopup="dialog" @attributes="Attributes"
+        @ref="_button" @onclick="() => _open = true">@ChildContent</button>
+@if (_open)
+{
+    <ArmouryWindow Configuration="Configuration"
+                   ConfigurationChanged="ConfigurationChanged"
+                   MagicItems="MagicItems"
+                   OnClose="Close" />
+}
+
+@code {
+    [Parameter, EditorRequired] public UnitConfiguration Configuration { get; set; } = null!;
+    [Parameter] public EventCallback<UnitConfiguration> ConfigurationChanged { get; set; }
+
+    /// <summary>Full magic item pool (common + faction).</summary>
+    [Parameter] public List<MagicItemEntry> MagicItems { get; set; } = [];
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? Attributes { get; set; }
+
+    private ElementReference _button;
+    private bool _open;
+    private bool _returnFocus;
+
+    private void Close()
+    {
+        _open = false;
+        _returnFocus = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_returnFocus) return;
+        _returnFocus = false;
+        await _button.FocusAsync();
+    }
+}

@@ -191,7 +191,10 @@ Item effects are **not** derived from the item's description text. Each selectio
 `UnitConfiguration.AllModifiers`.
 
 The Armoury window lays a character's items out as six slots, one per printed category
-(`Armoury` and `ArmourySlot` in `Models/Domain/Armoury.cs`). A slot holds one item: equipping
+(`Armoury` and `ArmourySlot` in `Models/Domain/Armoury.cs`). In the Builder it opens from the
+Armoury button on the unit row, beside General, BSB and F/C, and the expanded editor keeps only
+the list of items carried; the Matchup and Gauntlet configurators open it with their own
+"Open armoury" button. Who gets the button is `Armoury.UsesWindow`. A slot holds one item: equipping
 into a filled slot replaces everything it holds, whose points count as freed, so the window
 cannot raise `MAGIC_ITEM_CATEGORY_REPEATED`. A list saved by the old pickers may hold more: a
 second item of one category, or a magic standard bought as an item. `Armoury.Slot` reports the

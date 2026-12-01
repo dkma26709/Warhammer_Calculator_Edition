@@ -98,6 +98,13 @@ public static class Armoury
     public static bool UsesRunePicker(IEnumerable<MagicItemEntry> items) =>
         items.Any(i => !MagicItemCategories.HasOnePerModelLimit(i.Category));
 
+    /// <summary>
+    /// True when <paramref name="config"/> picks its items in the window: it has an allowance and
+    /// <paramref name="items"/>, the army's whole pool, has items and no runes (see <see cref="UsesRunePicker"/>).
+    /// </summary>
+    public static bool UsesWindow(UnitConfiguration config, IReadOnlyCollection<MagicItemEntry> items) =>
+        config.ResolvedUnit.MagicItemAllowance.HasValue && items.Count > 0 && !UsesRunePicker(items);
+
     /// <summary>The state of one slot of <paramref name="config"/>: its first item, any further ones, and its lock.</summary>
     public static ArmourySlotState Slot(UnitConfiguration config, ArmourySlot slot)
     {
