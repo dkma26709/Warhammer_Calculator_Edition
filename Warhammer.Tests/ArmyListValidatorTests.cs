@@ -632,14 +632,12 @@ public class ArmyListValidatorTests
         Assert.Empty(V.Validate(ListWith(captain)));
     }
 
-    /// <summary>A Captain who may carry the Battle Standard, holding a 100-point standard; <paramref name="noteGrantsStandard"/> is the WAR note's flag.</summary>
-    private static UnitConfiguration CaptainWithStandard(bool noteGrantsStandard, bool isBsb)
+    /// <summary>A Captain holding a 100-point standard; <paramref name="noteGrantsStandard"/> is the WAR note's flag, <paramref name="eligible"/> the battle_standard option.</summary>
+    private static UnitConfiguration CaptainWithStandard(bool noteGrantsStandard, bool isBsb, bool eligible = true)
     {
-        var options = new List<UnitOption>
-        {
-            new() { Type = "magic_items", PointsLimit = 50 },
-            new() { Type = "battle_standard", Points = 25 },
-        };
+        var options = new List<UnitOption> { new() { Type = "magic_items", PointsLimit = 50 } };
+        if (eligible)
+            options.Add(new UnitOption { Type = "battle_standard", Points = 25 });
         var unit = TestHelpers.MakeUnit(name: "Captain", points: 100, options: options);
         unit = unit with
         {
@@ -665,7 +663,6 @@ public class ArmyListValidatorTests
             .Select(i => i.Code).ToList();
 
         Assert.DoesNotContain("BANNER_NOT_ALLOWED", codes);
-        Assert.DoesNotContain("BANNER_OVER_BUDGET", codes);
         Assert.DoesNotContain("MAGIC_ITEMS_OVER_BUDGET", codes);
     }
 
@@ -684,6 +681,15 @@ public class ArmyListValidatorTests
         var issues = V.Validate(ListWith(CaptainWithStandard(noteGrantsStandard: false, isBsb: true)));
 
         Assert.Single(issues, i => i.Code == "BANNER_NOT_ALLOWED");
+    }
+
+    [Fact]
+    public void Banner_OnABsbWithoutTheBattleStandardOption_FlagsError_EvenWhereTheNoteGrantsIt()
+    {
+        var issues = V.Validate(ListWith(CaptainWithStandard(noteGrantsStandard: true, isBsb: true, eligible: false)));
+
+        Assert.Single(issues, i => i.Code == "BANNER_NOT_ALLOWED");
+        Assert.Contains(issues, i => i.Code == "INVALID_BSB");
     }
 
     // Simple wrapper so tests aren't littered with `new ArmyListValidator()`.

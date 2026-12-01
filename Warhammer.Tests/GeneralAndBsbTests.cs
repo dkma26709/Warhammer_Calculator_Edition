@@ -107,6 +107,17 @@ public class GeneralAndBsbTests
     }
 
     [Fact]
+    public void BattleStandardBannerOpen_FalseOnABsbWithoutTheBattleStandardOption()
+    {
+        // WAR prints the note on lords who share the page but may not carry the Battle Standard.
+        var config = new UnitConfiguration(TestHelpers.MakeUnit() with { BattleStandardMagicStandard = true });
+        config.Loadout.IsBattleStandardBearer = true;
+
+        Assert.False(config.IsBattleStandardEligible);
+        Assert.False(config.BattleStandardBannerOpen);
+    }
+
+    [Fact]
     public void SetBattleStandardBearer_Off_DropsTheStandardItCarriedAsBsb()
     {
         var config = BsbCarryingAStandard();
@@ -126,6 +137,32 @@ public class GeneralAndBsbTests
         config.SetBattleStandardBearer(true);
 
         Assert.True(config.Loadout.IsBattleStandardBearer);
+        Assert.Same(banner, config.Loadout.SelectedBanner);
+    }
+
+    [Fact]
+    public void SetBattleStandardBearer_Off_KeepsTheBannerOfAUnitWithItsOwnBannerAllowance()
+    {
+        var unit = TestHelpers.MakeUnit(points: 100, options: new List<UnitOption>
+        {
+            new() { Type = "battle_standard", Points = 25 },
+            new()
+            {
+                Type = "command",
+                Role = "Standard Bearer",
+                Points = 10,
+                SubOptions = [new() { Type = "magic_standard", PointsLimit = 50 }],
+            },
+        });
+        var config = new UnitConfiguration(unit with { BattleStandardMagicStandard = true }) { HasStandardBearer = true };
+        config.SetBattleStandardBearer(true);
+        var banner = new SelectedMagicItem { Name = "War Banner", Category = MagicItemCategories.MagicStandard, PointsCost = 25 };
+        config.Loadout.SelectedBanner = banner;
+        Assert.Equal(50, config.BannerBudget);
+
+        config.SetBattleStandardBearer(false);
+
+        Assert.False(config.Loadout.IsBattleStandardBearer);
         Assert.Same(banner, config.Loadout.SelectedBanner);
     }
 }

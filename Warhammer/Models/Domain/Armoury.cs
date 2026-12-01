@@ -303,13 +303,12 @@ public static class Armoury
 
     /// <summary>
     /// Open where the standard bearer has a banner allowance, as the old banner picker was, and on
-    /// a Battle Standard Bearer whose note grants a magic standard with no points limit (WAR).
+    /// the Battle Standard Bearer where <see cref="UnitConfiguration.BattleStandardBannerOpen"/> grants one (WAR).
     /// </summary>
     private static string? BannerLockReason(UnitConfiguration config)
     {
         if (config.BannerBudget is int) return config.HasStandardBearer ? null : NoStandardBearerLock;
-        if (config.Loadout.IsBattleStandardBearer)
-            return config.ResolvedUnit.BattleStandardMagicStandard ? null : BsbBannerLock;
+        if (config.Loadout.IsBattleStandardBearer) return config.BattleStandardBannerOpen ? null : BsbBannerLock;
         return config.IsBattleStandardEligible ? BsbOnlyBannerLock : NoBannerLock;
     }
 

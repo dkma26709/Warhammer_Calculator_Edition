@@ -5,18 +5,23 @@ namespace Warhammer.Tests;
 
 /// <summary>
 /// WAR prints on each eligible character that its Battle Standard Bearer may also carry a magic
-/// standard with no points limit. These cover reading that note, and only in WAR.
+/// standard (or "magic banner") with no points limit, in addition to any other magic items. These
+/// cover reading that note, and only in WAR.
 /// </summary>
 public class BattleStandardMagicStandardTests
 {
     private const string WarNote =
         "The Battle Standard Bearer can have a Magic Standard with no points limit in addition to any other Magic Items they might have.";
 
+    // The Slann's note says "magic banner" and adds its Disciplines of the Old Ones.
+    private const string SlannNote =
+        "Battle Standard: The Battle Standard Bearer can have a magic banner with no points limit in addition to any other magic items and/or Disciplines of the Old Ones they might have. A Slann carrying the Battle Standard may still be the Army General.";
+
     // wap-v3 prints the sentence as a bullet, broken across a line.
     private const string WapV3Note =
         "• The Battle Standard Bearer can have a Magic Standard with no points limit in addition to any other Magic\nItems they might have.\nCHARACTERS";
 
-    // Bloodmaster, Slann Mage-Priest and Crypt Ghast: other items capped at 25 points.
+    // Bloodmaster and Crypt Ghast: other items capped at 25 points.
     private const string CappedNote =
         "A Battle Standard Bearer can have a magic banner with no points limit. However, a model carrying a magic standard can only carry other magic items up to a total of 25 points.";
 
@@ -26,6 +31,12 @@ public class BattleStandardMagicStandardTests
         Assert.True(Unit.ResolveBattleStandardMagicStandard(GameSystems.War, WarNote));
         Assert.True(Unit.ResolveBattleStandardMagicStandard(GameSystems.War, WarNote.ToUpperInvariant()));
         Assert.True(Unit.ResolveBattleStandardMagicStandard(GameSystems.War, WapV3Note));
+    }
+
+    [Fact]
+    public void War_WithTheSlannsMagicBannerNote_IsTrue()
+    {
+        Assert.True(Unit.ResolveBattleStandardMagicStandard(GameSystems.War, SlannNote));
     }
 
     [Fact]
@@ -74,11 +85,11 @@ public class BattleStandardMagicStandardTests
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        // Three print the 25-point wording; the Dwarf Thane prints no note.
+        // Bloodmaster and Crypt Ghast print the 25-point wording; the Dwarf Thane prints no note.
         Assert.Equal(
-            ["daemons-of-chaos/BLOODMASTER", "dwarfs/Thane", "lizardmen/SLANN MAGE-PRIEST", "vampire-counts/CRYPT GHAST"],
+            ["daemons-of-chaos/BLOODMASTER", "dwarfs/Thane", "vampire-counts/CRYPT GHAST"],
             unflagged);
-        Assert.Equal(31, eligible.Count(u => u.BattleStandardMagicStandard));
+        Assert.Equal(32, eligible.Count(u => u.BattleStandardMagicStandard));
     }
 
     [Fact]

@@ -556,6 +556,18 @@ public class ArmouryTests
     }
 
     [Fact]
+    public void Banner_WhereTheNoteGrantsAStandard_StaysLockedOnABsbWithoutTheBattleStandardOption()
+    {
+        // WAR prints the note on lords who share the page but may not carry the Battle Standard.
+        var config = new UnitConfiguration(Character().ResolvedUnit with { BattleStandardMagicStandard = true });
+        config.Loadout.IsBattleStandardBearer = true;
+
+        Assert.Equal("The builder can't give the Battle Standard Bearer a magic standard yet.",
+            Armoury.Slot(config, ArmourySlot.Banner).LockReason);
+        Assert.False(Armoury.Equip(config, ArmourySlot.Banner, Named("War Banner")));
+    }
+
+    [Fact]
     public void Banner_LockedForACharacterWhoCouldCarryTheBattleStandard()
     {
         Assert.Equal("Only the Battle Standard Bearer may carry a magic standard.",
