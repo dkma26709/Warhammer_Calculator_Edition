@@ -75,4 +75,57 @@ public class GeneralAndBsbTests
         var config = new UnitConfiguration(TestHelpers.MakeUnit());
         Assert.False(config.Loadout.IsBattleStandardBearer);
     }
+
+    /// <summary>A BSB whose WAR note grants it a magic standard, carrying one.</summary>
+    private static UnitConfiguration BsbCarryingAStandard()
+    {
+        var unit = TestHelpers.MakeUnit(points: 100, options: new List<UnitOption>
+        {
+            new() { Type = "battle_standard", Points = 25 },
+        });
+        var config = new UnitConfiguration(unit with { BattleStandardMagicStandard = true });
+        config.SetBattleStandardBearer(true);
+        config.Loadout.SelectedBanner = new SelectedMagicItem
+        {
+            Name = "War Banner", Category = MagicItemCategories.MagicStandard, PointsCost = 25,
+        };
+        return config;
+    }
+
+    [Fact]
+    public void BattleStandardBannerOpen_OnlyOnTheBsbWhoseNoteGrantsIt()
+    {
+        var config = BsbCarryingAStandard();
+        Assert.True(config.BattleStandardBannerOpen);
+
+        config.Loadout.IsBattleStandardBearer = false;
+        Assert.False(config.BattleStandardBannerOpen);
+
+        var unflagged = new UnitConfiguration(config.ResolvedUnit with { BattleStandardMagicStandard = false });
+        unflagged.Loadout.IsBattleStandardBearer = true;
+        Assert.False(unflagged.BattleStandardBannerOpen);
+    }
+
+    [Fact]
+    public void SetBattleStandardBearer_Off_DropsTheStandardItCarriedAsBsb()
+    {
+        var config = BsbCarryingAStandard();
+
+        config.SetBattleStandardBearer(false);
+
+        Assert.False(config.Loadout.IsBattleStandardBearer);
+        Assert.Null(config.Loadout.SelectedBanner);
+    }
+
+    [Fact]
+    public void SetBattleStandardBearer_On_LeavesTheStandardAlone()
+    {
+        var config = BsbCarryingAStandard();
+        var banner = config.Loadout.SelectedBanner;
+
+        config.SetBattleStandardBearer(true);
+
+        Assert.True(config.Loadout.IsBattleStandardBearer);
+        Assert.Same(banner, config.Loadout.SelectedBanner);
+    }
 }

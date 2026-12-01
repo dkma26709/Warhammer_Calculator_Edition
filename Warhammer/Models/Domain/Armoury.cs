@@ -111,7 +111,8 @@ public static class Armoury
 
     /// <summary>
     /// Whether the window shows the slot: the five item slots always; the banner where it can
-    /// open, on the Battle Standard Bearer (locked "not yet"), or while it holds a standard to take off.
+    /// open, on the Battle Standard Bearer (open where its note grants a standard, else locked
+    /// "not yet"), or while it holds a standard to take off.
     /// </summary>
     public static bool IsShown(UnitConfiguration config, ArmourySlot slot) =>
         slot != ArmourySlot.Banner
@@ -300,11 +301,15 @@ public static class Armoury
         _ => null,
     };
 
-    /// <summary>Open where the standard bearer has a banner allowance, as the old banner picker was.</summary>
+    /// <summary>
+    /// Open where the standard bearer has a banner allowance, as the old banner picker was, and on
+    /// a Battle Standard Bearer whose note grants a magic standard with no points limit (WAR).
+    /// </summary>
     private static string? BannerLockReason(UnitConfiguration config)
     {
         if (config.BannerBudget is int) return config.HasStandardBearer ? null : NoStandardBearerLock;
-        if (config.Loadout.IsBattleStandardBearer) return BsbBannerLock;
+        if (config.Loadout.IsBattleStandardBearer)
+            return config.ResolvedUnit.BattleStandardMagicStandard ? null : BsbBannerLock;
         return config.IsBattleStandardEligible ? BsbOnlyBannerLock : NoBannerLock;
     }
 
@@ -316,10 +321,10 @@ public static class Armoury
             : MagicItemPricing.NextCopyCost(
                 config.SelectedMagicItems.Where(i => !held.Any(h => ReferenceEquals(h, i))), entry);
 
-    /// <summary>Whether <paramref name="cost"/> fits the budget once everything <paramref name="held"/> is given back.</summary>
+    /// <summary>Whether <paramref name="cost"/> fits the budget once everything <paramref name="held"/> is given back; the BSB's standard has no points limit.</summary>
     private static bool Fits(UnitConfiguration config, ArmourySlot slot, List<SelectedMagicItem> held, double cost) =>
         slot == ArmourySlot.Banner
-            ? config.BannerBudget is int cap && cost <= cap
+            ? config.BannerBudget is int cap ? cost <= cap : config.BattleStandardBannerOpen
             : cost <= (config.MagicItemAllowanceRemaining ?? 0) + held.Sum(i => i.PointsCost);
 
     // Same parse as MagicBannerSelector: a banner's points are one number, unparsed text is free.

@@ -6,7 +6,8 @@ namespace Warhammer.Tests;
 
 /// <summary>
 /// The slot rules of the Armoury window: one item per printed category, arcane items for
-/// wizards only, the banner where the unit has a standard bearer with a banner allowance.
+/// wizards only, the banner where the unit has a standard bearer with a banner allowance or is
+/// a Battle Standard Bearer whose WAR note grants a magic standard.
 /// </summary>
 public class ArmouryTests
 {
@@ -40,6 +41,10 @@ public class ArmouryTests
 
     private static UnitOption WizardUpgrade => new() { Type = "wizard_upgrade", Points = 35 };
     private static UnitOption BattleStandard => new() { Type = "battle_standard", Points = 25 };
+
+    /// <summary>A character who may carry the Battle Standard and whose WAR note grants its BSB a magic standard with no points limit.</summary>
+    private static UnitConfiguration StandardCarrier(int allowance = 50) =>
+        new(Character(allowance, extra: BattleStandard).ResolvedUnit with { BattleStandardMagicStandard = true });
 
     /// <summary>A unit whose standard bearer may carry a magic standard of up to 50 points.</summary>
     private static UnitConfiguration UnitWithStandard()
@@ -526,6 +531,31 @@ public class ArmouryTests
     }
 
     [Fact]
+    public void Banner_OpenForABattleStandardBearerWhoseNoteGrantsAStandard()
+    {
+        var config = StandardCarrier();
+        config.Loadout.IsBattleStandardBearer = true;
+
+        var banner = Armoury.Slot(config, ArmourySlot.Banner);
+
+        Assert.Null(banner.LockReason);
+        Assert.Equal(ArmourySlotStatus.Empty, banner.Status);
+        Assert.True(Armoury.IsShown(config, ArmourySlot.Banner));
+    }
+
+    [Fact]
+    public void Banner_WhereTheNoteGrantsAStandard_StaysLockedOffTheBsb_AndWithoutTheNoteOnTheBsb()
+    {
+        Assert.Equal("Only the Battle Standard Bearer may carry a magic standard.",
+            Armoury.Slot(StandardCarrier(), ArmourySlot.Banner).LockReason);
+
+        var unflagged = Character(extra: BattleStandard);
+        unflagged.Loadout.IsBattleStandardBearer = true;
+        Assert.Equal("The builder can't give the Battle Standard Bearer a magic standard yet.",
+            Armoury.Slot(unflagged, ArmourySlot.Banner).LockReason);
+    }
+
+    [Fact]
     public void Banner_LockedForACharacterWhoCouldCarryTheBattleStandard()
     {
         Assert.Equal("Only the Battle Standard Bearer may carry a magic standard.",
@@ -878,6 +908,20 @@ public class ArmouryTests
     }
 
     [Fact]
+    public void Choices_ForTheBsbsStandard_HaveNoPointsLimit_EvenWithTheAllowanceSpent()
+    {
+        var config = StandardCarrier(allowance: 20);
+        config.Loadout.IsBattleStandardBearer = true;
+        Assert.True(Armoury.Equip(config, ArmourySlot.Weapon, Named("Sword of Might")));
+        Assert.Equal(0, config.MagicItemAllowanceRemaining);
+
+        var choices = Armoury.Choices(config, Items, ArmourySlot.Banner);
+
+        Assert.Equal(["War Banner", "Banner of Might"], choices.Select(c => c.Entry.Name));
+        Assert.All(choices, c => Assert.True(c.IsAffordable));
+    }
+
+    [Fact]
     public void Choices_MarkTheEquippedItemAndWhatTheAllowanceStillCovers()
     {
         var config = Character(allowance: 50);
@@ -926,6 +970,23 @@ public class ArmouryTests
         Assert.Equal("War Banner", config.Loadout.SelectedBanner?.Name);
         Assert.Equal(25, config.Loadout.SelectedBanner?.PointsCost);
         Assert.Empty(config.SelectedMagicItems);
+    }
+
+    [Fact]
+    public void Equip_TheBsbsStandard_CostsPoints_ButNotTheMagicItemAllowance()
+    {
+        var config = StandardCarrier(allowance: 20);
+        config.Loadout.IsBattleStandardBearer = true;
+        Armoury.Equip(config, ArmourySlot.Weapon, Named("Sword of Might"));
+        var spent = config.MagicItemAllowanceSpent;
+        var total = config.TotalPointsCost;
+
+        Assert.True(Armoury.Equip(config, ArmourySlot.Banner, Named("Banner of Might")));
+
+        Assert.Equal("Banner of Might", config.Loadout.SelectedBanner?.Name);
+        Assert.Equal(["Sword of Might"], config.SelectedMagicItems.Select(i => i.Name));
+        Assert.Equal(spent, config.MagicItemAllowanceSpent);
+        Assert.Equal(total + 50, config.TotalPointsCost);
     }
 
     [Fact]

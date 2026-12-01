@@ -699,12 +699,12 @@ else
     {
         if (entry.Loadout.IsBattleStandardBearer)
         {
-            entry.Loadout.IsBattleStandardBearer = false;
+            entry.SetBattleStandardBearer(false);
         }
         else
         {
-            foreach (var u in _armyList.Units) u.Loadout.IsBattleStandardBearer = false;
-            entry.Loadout.IsBattleStandardBearer = true;
+            foreach (var u in _armyList.Units) u.SetBattleStandardBearer(false);
+            entry.SetBattleStandardBearer(true);
         }
         Revalidate();
     }

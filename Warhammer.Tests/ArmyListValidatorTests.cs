@@ -632,6 +632,60 @@ public class ArmyListValidatorTests
         Assert.Empty(V.Validate(ListWith(captain)));
     }
 
+    /// <summary>A Captain who may carry the Battle Standard, holding a 100-point standard; <paramref name="noteGrantsStandard"/> is the WAR note's flag.</summary>
+    private static UnitConfiguration CaptainWithStandard(bool noteGrantsStandard, bool isBsb)
+    {
+        var options = new List<UnitOption>
+        {
+            new() { Type = "magic_items", PointsLimit = 50 },
+            new() { Type = "battle_standard", Points = 25 },
+        };
+        var unit = TestHelpers.MakeUnit(name: "Captain", points: 100, options: options);
+        unit = unit with
+        {
+            Category = UnitCategory.Heroes,
+            RawEntry = unit.RawEntry with { Category = UnitCategory.Heroes.ToJsonKey() },
+            BattleStandardMagicStandard = noteGrantsStandard,
+        };
+        var captain = new UnitConfiguration(unit) { ModelCount = 1 };
+        captain.Loadout.IsBattleStandardBearer = isBsb;
+        captain.Loadout.SelectedBanner = new SelectedMagicItem
+        {
+            Name = "Banner of Swiftness",
+            Category = MagicItemCategories.MagicStandard,
+            PointsCost = 100,
+        };
+        return captain;
+    }
+
+    [Fact]
+    public void Banner_OnABsbWhoseNoteGrantsIt_HasNoPointsLimit_AndSpendsNoAllowance()
+    {
+        var codes = V.Validate(ListWith(CaptainWithStandard(noteGrantsStandard: true, isBsb: true)))
+            .Select(i => i.Code).ToList();
+
+        Assert.DoesNotContain("BANNER_NOT_ALLOWED", codes);
+        Assert.DoesNotContain("BANNER_OVER_BUDGET", codes);
+        Assert.DoesNotContain("MAGIC_ITEMS_OVER_BUDGET", codes);
+    }
+
+    [Fact]
+    public void Banner_WhereTheNoteGrantsIt_ButNotTheBsb_FlagsError()
+    {
+        var issue = Assert.Single(V.Validate(ListWith(CaptainWithStandard(noteGrantsStandard: true, isBsb: false))),
+            i => i.Code == "BANNER_NOT_ALLOWED");
+
+        Assert.Equal("Captain carries Banner of Swiftness but cannot take a magic standard", issue.Message);
+    }
+
+    [Fact]
+    public void Banner_OnABsbWithoutTheNote_FlagsError()
+    {
+        var issues = V.Validate(ListWith(CaptainWithStandard(noteGrantsStandard: false, isBsb: true)));
+
+        Assert.Single(issues, i => i.Code == "BANNER_NOT_ALLOWED");
+    }
+
     // Simple wrapper so tests aren't littered with `new ArmyListValidator()`.
     private class ArmyListValidatorInvoker
     {

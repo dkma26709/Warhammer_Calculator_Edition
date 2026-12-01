@@ -230,6 +230,18 @@ public class UnitConfiguration
     public bool IsBattleStandardEligible =>
         ResolvedUnit.Options.Any(o => o.IsType(OptionType.BattleStandard));
 
+    /// <summary>True when the unit is the Battle Standard Bearer and its note lets it carry a magic standard with no points limit.</summary>
+    public bool BattleStandardBannerOpen =>
+        Loadout.IsBattleStandardBearer && ResolvedUnit.BattleStandardMagicStandard;
+
+    /// <summary>Make the unit the Battle Standard Bearer or not; losing it drops the standard it carried as BSB.</summary>
+    public void SetBattleStandardBearer(bool value)
+    {
+        if (!value && Loadout.IsBattleStandardBearer && BannerBudget is null)
+            Loadout.SelectedBanner = null;
+        Loadout.IsBattleStandardBearer = value;
+    }
+
     /// <summary>
     /// Aggregate cost for faction upgrade selections. Rank-and-file units pay the rate on
     /// their own option (e.g. blessed_spawning at +2pts/model × spawnings × model count);

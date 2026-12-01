@@ -349,6 +349,7 @@ public class GameDataRepository : IGameDataRepository
             BaseModelCost = entry.PointsCost ?? primaryProfile.Points ?? 0,
             Command = command,
             MagicItemAllowance = magicItemAllowance,
+            BattleStandardMagicStandard = Unit.ResolveBattleStandardMagicStandard(_system.CurrentSystem, entry.Notes),
             AvailableArmour = _armour ?? new Dictionary<ArmourKey, Armour>(),
             RawEntry = entry,
         };
