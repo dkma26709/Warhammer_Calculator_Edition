@@ -257,6 +257,7 @@ else
                                                        ConfigurationChanged="OnEntryChanged"
                                                        MagicItems="magicItems"
                                                        class="btn btn-sm btn-outline-light"
+                                                       aria-label="@($"Armoury: {entry.DisplayName}, magic items {entry.MagicItemAllowanceSpent:F0} of {entry.ResolvedUnit.MagicItemAllowance} pts")"
                                                        title="@($"Magic items: {entry.MagicItemAllowanceSpent:F0} / {entry.ResolvedUnit.MagicItemAllowance} pts")">Armoury</ArmouryButton>
                                     }
                                     <button class="btn btn-sm btn-outline-secondary"
