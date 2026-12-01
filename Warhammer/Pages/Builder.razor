@@ -190,6 +190,7 @@ else
             }
             else
             {
+                var magicItems = MagicItemPool;
                 @foreach (var cat in BrowseCategories)
                 {
                     var entries = _armyList.Units
@@ -250,6 +251,15 @@ else
                                                 title="Full Command (Leader + Musician + Standard)"
                                                 @onclick="() => ToggleFullCommand(entry)">F/C</button>
                                     }
+                                    @if (Armoury.UsesWindow(entry, magicItems))
+                                    {
+                                        <ArmouryButton Configuration="entry"
+                                                       ConfigurationChanged="OnEntryChanged"
+                                                       MagicItems="magicItems"
+                                                       class="btn btn-sm btn-outline-light"
+                                                       aria-label="@($"Armoury: {entry.DisplayName}, magic items {entry.MagicItemAllowanceSpent:F0} of {entry.ResolvedUnit.MagicItemAllowance} pts")"
+                                                       title="@($"Magic items: {entry.MagicItemAllowanceSpent:F0} / {entry.ResolvedUnit.MagicItemAllowance} pts")">Armoury</ArmouryButton>
+                                    }
                                     <button class="btn btn-sm btn-outline-secondary"
                                             title="Edit"
                                             aria-expanded="@(_expanded.Contains(entry) ? "true" : "false")"
@@ -280,6 +290,7 @@ else
                                                       FactionExtras="_factionExtras"
                                                       CommonMagicItems="_commonMagicItems"
                                                       ShowCustomNameField="true"
+                                                      ShowArmouryButton="false"
                                                       ForArmyList="true" />
                                 </div>
                             }
@@ -405,6 +416,9 @@ else
     private IReadOnlyList<Unit>? _factionUnits;
     private FactionExtrasData? _factionExtras;
     private IReadOnlyList<MagicItemEntry>? _commonMagicItems;
+
+    /// <summary>The magic items the army can buy: the common list and the faction's own, joined as UnitConfigurator joins them.</summary>
+    private List<MagicItemEntry> MagicItemPool => [.. _commonMagicItems ?? [], .. _factionExtras?.MagicItems ?? []];
 
     private ArmyList _armyList = new()
     {
