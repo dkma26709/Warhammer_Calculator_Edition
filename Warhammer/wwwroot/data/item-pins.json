@@ -19,6 +19,16 @@
     "sorcerer-priest": { "magic_weapon": [48, 145], "magic_armour": [200, 215], "talisman": [150, 195], "enchanted_item": [140, 292], "arcane_item": [268, 160] },
     "sorcerer-prophet": { "magic_weapon": [48, 145], "magic_armour": [200, 215], "talisman": [150, 195], "enchanted_item": [140, 292], "arcane_item": [268, 160] }
   },
+  "dwarfs": {
+    "brewmaster": { "magic_weapon": [55, 140], "magic_armour": [200, 275], "talisman": [160, 205], "enchanted_item": [270, 140], "arcane_item": [222, 325] },
+    "daemon-slayer": { "magic_weapon": [75, 135], "magic_armour": [230, 250], "talisman": [165, 210], "enchanted_item": [170, 328], "arcane_item": [255, 330] },
+    "dragon-slayer": { "magic_weapon": [75, 135], "magic_armour": [230, 250], "talisman": [165, 210], "enchanted_item": [170, 328], "arcane_item": [255, 330] },
+    "king": { "magic_weapon": [58, 158], "magic_armour": [232, 225], "talisman": [185, 195], "enchanted_item": [184, 265], "arcane_item": [262, 308] },
+    "master-engineer": { "magic_weapon": [75, 90], "magic_armour": [240, 180], "talisman": [155, 230], "enchanted_item": [170, 295], "arcane_item": [245, 135] },
+    "runelord": { "magic_weapon": [75, 62], "magic_armour": [242, 195], "talisman": [124, 208], "enchanted_item": [150, 285], "arcane_item": [250, 298] },
+    "runesmith": { "magic_weapon": [75, 62], "magic_armour": [242, 195], "talisman": [124, 208], "enchanted_item": [150, 285], "arcane_item": [250, 298] },
+    "thane": { "magic_weapon": [58, 158], "magic_armour": [232, 225], "talisman": [185, 195], "enchanted_item": [184, 265], "arcane_item": [262, 308] }
+  },
   "the-empire": {
     "arch-lector": { "magic_weapon": [45, 120], "magic_armour": [170, 180], "talisman": [165, 145], "enchanted_item": [165, 240], "arcane_item": [238, 165] },
     "arch-lector-of-sigmar": { "magic_weapon": [45, 120], "magic_armour": [170, 180], "talisman": [165, 145], "enchanted_item": [165, 240], "arcane_item": [238, 165] },
