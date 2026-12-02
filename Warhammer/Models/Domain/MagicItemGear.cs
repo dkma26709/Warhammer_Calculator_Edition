@@ -32,21 +32,45 @@ public static class MagicItemGear
 
     /// <summary>
     /// The close combat weapon a magic weapon counts as: the key its first sentence after any
-    /// restrictions names. Null for a hand weapon, for no type, for a missile weapon, and for
-    /// anything that is not a magic weapon.
+    /// restrictions names, or the on-foot part of a split "Spear/light lance" type. Null for a
+    /// hand weapon, for no type, for a missile weapon, and for anything that is not a magic weapon.
     /// </summary>
-    public static CloseCombatWeaponKey? WeaponOf(MagicItemEntry entry)
-    {
-        if (entry.Category != MagicItemCategories.MagicWeapon) return null;
-        if (TypeSentence(entry.Description) is not { } type) return null;
+    public static CloseCombatWeaponKey? WeaponOf(MagicItemEntry entry) => WeaponsOf(entry).OnFoot;
 
-        return EquipmentParser.TryNormalize(type, out var key, out bool isWeapon)
-               && isWeapon
-               && CloseCombatWeaponKeyExtensions.TryFromJsonKey(key, out var weapon)
-               && weapon != CloseCombatWeaponKey.HandWeapon
+    /// <summary>The lance a split "Spear/light lance" type counts as on a mounted model; null for any other type.</summary>
+    public static CloseCombatWeaponKey? MountedWeaponOf(MagicItemEntry entry) => WeaponsOf(entry).Mounted;
+
+    /// <summary>
+    /// The weapon a magic weapon counts as on foot, hand weapons as null, and the lance a split type
+    /// counts as when mounted. A type splits on "/" only when every part is a close combat weapon
+    /// and one part is a lance; any other split type counts as nothing.
+    /// </summary>
+    private static (CloseCombatWeaponKey? OnFoot, CloseCombatWeaponKey? Mounted) WeaponsOf(MagicItemEntry entry)
+    {
+        if (entry.Category != MagicItemCategories.MagicWeapon) return (null, null);
+        if (TypeSentence(entry.Description) is not { } type) return (null, null);
+
+        var parts = type.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2) return (NotHandWeapon(CloseCombatKeyOf(type)), null);
+
+        var keys = parts.Select(CloseCombatKeyOf).ToList();
+        var lance = keys.FirstOrDefault(k => k is CloseCombatWeaponKey.LightLance or CloseCombatWeaponKey.HeavyLance);
+        var onFoot = keys.FirstOrDefault(k => k is not null and not (CloseCombatWeaponKey.LightLance or CloseCombatWeaponKey.HeavyLance));
+        return keys.All(k => k is not null) && lance is not null && onFoot is not null
+            ? (NotHandWeapon(onFoot), lance)
+            : (null, null);
+    }
+
+    /// <summary>The close combat weapon <paramref name="name"/> normalises to; null for anything else.</summary>
+    private static CloseCombatWeaponKey? CloseCombatKeyOf(string name) =>
+        EquipmentParser.TryNormalize(name, out var key, out bool isWeapon)
+        && isWeapon
+        && CloseCombatWeaponKeyExtensions.TryFromJsonKey(key, out var weapon)
             ? weapon
             : null;
-    }
+
+    private static CloseCombatWeaponKey? NotHandWeapon(CloseCombatWeaponKey? key) =>
+        key == CloseCombatWeaponKey.HandWeapon ? null : key;
 
     /// <summary>
     /// What a magic armour is worn as: the suit or shield its first sentence after any
@@ -101,6 +125,7 @@ public static class MagicItemGear
         Category = entry.Category,
         PointsCost = cost,
         CountsAs = WeaponOf(entry),
+        CountsAsMounted = MountedWeaponOf(entry),
         ArmourKind = ArmourOf(entry),
     };
 
@@ -113,7 +138,9 @@ public static class MagicItemGear
         var entry = pool.FirstOrDefault(e =>
             string.Equals(e.Name, item.Name, StringComparison.OrdinalIgnoreCase)
             && string.Equals(e.Category, item.Category, StringComparison.OrdinalIgnoreCase));
-        return entry is null ? item : item with { CountsAs = WeaponOf(entry), ArmourKind = ArmourOf(entry) };
+        return entry is null
+            ? item
+            : item with { CountsAs = WeaponOf(entry), CountsAsMounted = MountedWeaponOf(entry), ArmourKind = ArmourOf(entry) };
     }
 
     /// <summary>The first sentence of <paramref name="description"/> that is not a restriction, without its full stop; null when there is none.</summary>

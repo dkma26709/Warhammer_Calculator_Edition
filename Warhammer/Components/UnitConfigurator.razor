@@ -1,4 +1,5 @@
 @using Warhammer.Models.Domain
+@using Warhammer.Models.Enums
 @using Warhammer.Models.Json
 @using Warhammer.Services
 
@@ -278,9 +279,10 @@
     /// <summary>The weapon the model fights with: its magic weapon, else its own weapon by the core table's name.</summary>
     private string FightsWith(UnitConfiguration cfg)
     {
-        if (cfg.MagicWeapon is { } magic) return magic.Name;
         var name = Repo.GetWeapon(cfg.FightingWeapon)?.Name ?? "hand weapon";
-        return name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..].ToLowerInvariant();
+        name = name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..].ToLowerInvariant();
+        if (cfg.MagicWeapon is not { } magic) return name;
+        return cfg.FightingWeapon == CloseCombatWeaponKey.HandWeapon ? magic.Name : $"{magic.Name} ({name.ToLowerInvariant()})";
     }
 
     private async Task OnCustomNameChanged(ChangeEventArgs e)

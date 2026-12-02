@@ -153,6 +153,28 @@ public class WargearTests
         Assert.False(config.SelectedUpgrades.ContainsKey(mount.OptionIndex));
     }
 
+    /// <summary>The Spear of the Hierophant is a "Light lance/spear": the General fights with whichever fits, live.</summary>
+    [Fact]
+    public async Task ASplitMagicSpear_IsASpearOnFoot_AndALightLanceOnAWarhorse()
+    {
+        var config = await GeneralAsync();
+        var extras = await TestHelpers.RepoFor(GameSystems.WapV3).GetFactionExtrasAsync(FactionKey.TheEmpire);
+        Assert.True(Armoury.Equip(config, ArmourySlot.Weapon, extras.MagicItems.Single(i => i.Name == "Spear Of The Hierophant")));
+        var mount = Assert.Single(Wargear.Groups(config, OptionSection.Mount));
+
+        Assert.False(config.IsMounted);
+        Assert.Equal(CloseCombatWeaponKey.Spear, config.FightingWeapon);
+
+        Assert.True(Wargear.Set(config, mount.OptionIndex, mount.Choices.Single(c => c.Name == "Warhorse").ChoiceIndex, true));
+        Assert.True(config.IsMounted);
+        Assert.Equal(CloseCombatWeaponKey.LightLance, config.FightingWeapon);
+        Assert.Equal(CloseCombatWeaponKey.LightLance, Warhammer.Calculator.CombatResolver.ResolveWeapon(config, TestHelpers.RepoFor(GameSystems.WapV3)).Key);
+
+        Assert.True(Wargear.Set(config, mount.OptionIndex, mount.Choices.Single(c => c.Name == "Warhorse").ChoiceIndex, false));
+        Assert.False(config.IsMounted);
+        Assert.Equal(CloseCombatWeaponKey.Spear, config.FightingWeapon);
+    }
+
     [Fact]
     public async Task Set_RefusesOptionsOutsideTheArmoury_AndChoicesOutOfRange()
     {

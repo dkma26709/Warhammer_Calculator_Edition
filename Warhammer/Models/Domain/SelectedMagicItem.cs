@@ -26,6 +26,12 @@ public record SelectedMagicItem
     /// </summary>
     public CloseCombatWeaponKey? CountsAs { get; init; }
 
+    /// <summary>
+    /// The weapon a magic weapon counts as on a mounted model where that differs (the lance of a
+    /// "Spear/light lance"); null when it is <see cref="CountsAs"/>. Never saved with a list.
+    /// </summary>
+    public CloseCombatWeaponKey? CountsAsMounted { get; init; }
+
     /// <summary>What a magic armour is worn as. Read from the item pool by <see cref="MagicItemGear"/>, never saved with a list.</summary>
     public MagicArmourKind ArmourKind { get; init; }
 }

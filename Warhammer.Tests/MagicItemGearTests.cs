@@ -56,6 +56,35 @@ public class MagicItemGearTests
             "The Hunting Spear can be thrown following the rules for javelins.", "HUNTING SPEAR")));
     }
 
+    /// <summary>A "Spear/light lance" is a spear on foot and a light lance mounted, whichever order the book writes.</summary>
+    [Theory]
+    [InlineData("Spear/light lance. This weapon gives +1 Strength for each enemy model in base contact.")]
+    [InlineData("Light lance/spear. The Spear of Daith gives the wielder the Parry (5+) special rule.")]
+    [InlineData("Light lance / spear. Spaced as a hand might write it.")]
+    public void ASplitType_IsASpearOnFoot_AndALightLanceMounted(string description)
+    {
+        Assert.Equal(CloseCombatWeaponKey.Spear, MagicItemGear.WeaponOf(Weapon(description)));
+        Assert.Equal(CloseCombatWeaponKey.LightLance, MagicItemGear.MountedWeaponOf(Weapon(description)));
+    }
+
+    [Theory]
+    [InlineData("Great weapon. Smash.")]
+    [InlineData("The wielder gains +1 Strength.")]
+    [InlineData("Spear/polearm. No lance among them.")]
+    [InlineData("Light lance/whip. A part that is no close combat weapon.")]
+    public void MountedWeaponOf_IsNull_ForAnyTypeButASplitLance(string description)
+    {
+        Assert.Null(MagicItemGear.MountedWeaponOf(Weapon(description)));
+    }
+
+    [Theory]
+    [InlineData("Spear/polearm. No lance among them.")]
+    [InlineData("Light lance/whip. A part that is no close combat weapon.")]
+    public void WeaponOf_IsNull_ForASplitTypeWithoutALanceOrWithAnUnknownPart(string description)
+    {
+        Assert.Null(MagicItemGear.WeaponOf(Weapon(description)));
+    }
+
     [Fact]
     public void WeaponOf_ReadsOnlyMagicWeapons()
     {
@@ -158,6 +187,12 @@ public class MagicItemGearTests
         Assert.Equal(CloseCombatWeaponKey.GreatWeapon, item.CountsAs);
         Assert.Equal(MagicArmourKind.Other, item.ArmourKind);
 
+        Assert.Null(item.CountsAsMounted);
+
+        var spear = MagicItemGear.Select(Weapon("Light lance/spear. Twilight.", "Spear of Twilight"), 35);
+        Assert.Equal(CloseCombatWeaponKey.Spear, spear.CountsAs);
+        Assert.Equal(CloseCombatWeaponKey.LightLance, spear.CountsAsMounted);
+
         var armour = MagicItemGear.Select(Armour("Medium armour. Lucky.", "Armour of Fortune"), 35);
         Assert.Null(armour.CountsAs);
         Assert.Equal(MagicArmourKind.MediumArmour, armour.ArmourKind);
@@ -173,5 +208,17 @@ public class MagicItemGearTests
         Assert.Equal(MagicArmourKind.Other,
             MagicItemGear.WithGearFrom(saved with { Category = MagicItemCategories.Talisman }, pool).ArmourKind);
         Assert.Same(saved, MagicItemGear.WithGearFrom(saved, []));
+    }
+
+    [Fact]
+    public void WithGearFrom_CarriesTheMountedWeapon()
+    {
+        List<MagicItemEntry> pool = [Weapon("Spear/light lance. Dawn.", "Dawnspear")];
+        var saved = new SelectedMagicItem { Name = "Dawnspear", Category = MagicItemCategories.MagicWeapon, PointsCost = 30 };
+
+        var restored = MagicItemGear.WithGearFrom(saved, pool);
+
+        Assert.Equal(CloseCombatWeaponKey.Spear, restored.CountsAs);
+        Assert.Equal(CloseCombatWeaponKey.LightLance, restored.CountsAsMounted);
     }
 }

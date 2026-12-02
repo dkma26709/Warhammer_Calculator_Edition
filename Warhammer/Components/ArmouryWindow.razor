@@ -694,9 +694,11 @@
     {
         get
         {
+            // FightingWeapon already says what the magic weapon counts as, mounted or on foot.
+            var key = Configuration.FightingWeapon;
             if (Configuration.MagicWeapon is { } magic)
-                return magic.CountsAs is { } key ? $"{magic.Name} ({WeaponName(key).ToLowerInvariant()})" : magic.Name;
-            return WeaponName(Configuration.FightingWeapon);
+                return key == CloseCombatWeaponKey.HandWeapon ? magic.Name : $"{magic.Name} ({WeaponName(key).ToLowerInvariant()})";
+            return WeaponName(key);
         }
     }
 

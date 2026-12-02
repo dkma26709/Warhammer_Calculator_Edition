@@ -637,11 +637,34 @@ public class UnitConfiguration
             i.Category == MagicItemCategories.MagicArmour && i.ArmourKind == MagicArmourKind.Shield);
 
     /// <summary>
-    /// The weapon the model fights with: what its magic weapon counts as when it carries one,
-    /// else <see cref="SelectedWeapon"/>. A weapon it bought besides a magic one is carried but not used.
+    /// The weapon the model fights with: what its magic weapon counts as when it carries one (its
+    /// lance when <see cref="IsMounted"/> and the type is split), else <see cref="SelectedWeapon"/>.
+    /// A weapon it bought besides a magic one is carried but not used.
     /// </summary>
     public CloseCombatWeaponKey FightingWeapon =>
-        MagicWeapon is { } magic ? magic.CountsAs ?? CloseCombatWeaponKey.HandWeapon : SelectedWeapon;
+        MagicWeapon is { } magic
+            ? IsMounted && magic.CountsAsMounted is { } mounted ? mounted : magic.CountsAs ?? CloseCombatWeaponKey.HandWeapon
+            : SelectedWeapon;
+
+    /// <summary>
+    /// True when the model rides something: its own mount, or a choice picked in one of its mount
+    /// options. Magic weapons whose type depends on it ("Spear/light lance") read it.
+    /// </summary>
+    public bool IsMounted
+    {
+        get
+        {
+            if (HasMount) return true;
+            var options = UnitEntry.Options;
+            for (int i = 0; options != null && i < options.Count; i++)
+            {
+                if (options[i].IsType(OptionType.Mount)
+                    && SelectedChoicesIn(i).Any(c => c < (options[i].Choices?.Count ?? 0)))
+                    return true;
+            }
+            return false;
+        }
+    }
 
     // ─── Resolved equipment access ───────────────────────────────
 
