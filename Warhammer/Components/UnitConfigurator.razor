@@ -217,14 +217,27 @@
     }
 
     private RenderFragment<OptionSection>? SectionFooter =>
-        InlineSlots.Count > 0 ? new RenderFragment<OptionSection>(SectionGear) : null;
+        ForArmyList && UsesArmoury ? new RenderFragment<OptionSection>(SectionGear) : null;
 
     private RenderFragment SectionGear(OptionSection section) => section switch
     {
         OptionSection.Weapons when InlineSlots.Contains(ArmourySlot.Weapon) => SlotGear(ArmourySlot.Weapon, section),
         OptionSection.Armour when InlineSlots.Contains(ArmourySlot.Armour) => SlotGear(ArmourySlot.Armour, section),
+        OptionSection.Mount when Wargear.Groups(Configuration!, section).Count > 0 => MountGear,
         _ => builder => { },
     };
+
+    /// <summary>The way into the Armoury's mount bar from the Mount section.</summary>
+    private RenderFragment MountGear => @<div class="unit-slot-gear">
+        <div class="d-flex justify-content-end">
+            <ArmouryButton Configuration="Configuration!"
+                           ConfigurationChanged="ConfigurationChanged"
+                           MagicItems="AllMagicItems"
+                           AtMount="true"
+                           class="btn btn-outline-secondary btn-sm py-0"
+                           aria-label="Choose the mount in the Armoury">Choose in the Armoury</ArmouryButton>
+        </div>
+    </div>;
 
     /// <summary>The slot's magic item with a way into the Armoury, the bought gear it leaves unused, and what the model ends up with.</summary>
     private RenderFragment SlotGear(ArmourySlot slot, OptionSection section)
@@ -232,7 +245,13 @@
         var cfg = Configuration!;
         var options = Wargear.Groups(cfg, section).Select(g => g.OptionIndex).ToHashSet();
         var unused = Wargear.Unused(cfg).Where(u => options.Contains(u.Group.OptionIndex)).ToList();
-        var item = Armoury.Slot(cfg, slot).Item;
+        var state = Armoury.Slot(cfg, slot);
+        var item = state.Item;
+        // A list saved by the old pickers can hold a second item here; it stays visible, marked, so it can be taken off.
+        var notAllowed = (item is null ? state.Extras : state.Extras.Prepend(item))
+            .Select(i => (Item: i, Why: Armoury.NotAllowedReason(cfg, state, i)))
+            .Where(x => x.Why is not null)
+            .ToList();
         var label = ArmourySlots.Label(slot);
         var fact = slot == ArmourySlot.Weapon
             ? $"Fights with {FightsWith(cfg)}"
@@ -262,6 +281,13 @@
                                class="btn btn-outline-secondary btn-sm py-0"
                                aria-label="@($"Choose the {label.ToLowerInvariant()} in the Armoury")">Armoury</ArmouryButton>
             </div>
+            @foreach (var (stray, why) in notAllowed)
+            {
+                <div class="unit-gear-warn is-error" role="note">
+                    <StatusIcon Severity="ValidationSeverity.Error" Size="13" />
+                    <span class="flex-grow-1"><strong>@stray.Name</strong> (@stray.PointsCost.ToString("F0") pts) is not allowed: @why</span>
+                </div>
+            }
             <div class="small text-body-secondary">@fact</div>
         </div>;
     }
@@ -279,7 +305,7 @@
     /// <summary>The weapon the model fights with: its magic weapon, else its own weapon by the core table's name.</summary>
     private string FightsWith(UnitConfiguration cfg)
     {
-        var name = Repo.GetWeapon(cfg.FightingWeapon)?.Name ?? "hand weapon";
+        var name = Repo.GetWeapon(cfg.FightingWeapon)?.Name ?? cfg.FightingWeapon.ToJsonKey();
         name = name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..].ToLowerInvariant();
         if (cfg.MagicWeapon is not { } magic) return name;
         return cfg.FightingWeapon == CloseCombatWeaponKey.HandWeapon ? magic.Name : $"{magic.Name} ({name.ToLowerInvariant()})";

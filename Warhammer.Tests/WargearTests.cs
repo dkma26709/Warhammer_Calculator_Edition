@@ -17,6 +17,9 @@ public class WargearTests
         return new UnitConfiguration(units.First(u => u.Name == "General"));
     }
 
+    private static async Task<MagicItemEntry> EmpireItemAsync(string name) =>
+        (await TestHelpers.RepoFor(GameSystems.WapV3).GetFactionExtrasAsync(FactionKey.TheEmpire)).MagicItems.Single(i => i.Name == name);
+
     private static async Task<MagicItemEntry> CommonItemAsync(string name) =>
         (await TestHelpers.RepoFor(GameSystems.WapV3).GetCommonMagicItemsAsync()).Single(i => i.Name == name);
 
@@ -216,9 +219,54 @@ public class WargearTests
         Assert.Equal([0, 1], config.SelectedMultiUpgrades[0]);
         Assert.False(config.SelectedUpgrades.ContainsKey(0));
 
+        Assert.Equal(CloseCombatWeaponKey.HandWeapon, config.SelectedWeapon);
+
+        config.SelectedWeapon = CloseCombatWeaponKey.TwoAdditionalHandWeapons;
         Assert.True(Wargear.Set(config, 0, 0, false));
         Assert.Equal([1], config.SelectedMultiUpgrades[0]);
         Assert.Equal(CloseCombatWeaponKey.GreatWeapon, config.SelectedWeapon);
+    }
+
+    // ─── Set and the weapon the calculator fights with ───────────
+
+    /// <summary>Buying a pistol in the window from the Matchup page must not undo its "Fight with" pick.</summary>
+    [Fact]
+    public async Task Set_OnAMissileWeapon_LeavesTheFightWithPickAlone()
+    {
+        var config = await GeneralAsync();
+        Buy(config, OptionSection.Weapons, "Close combat weapon", "Great weapon");
+        config.SelectedWeapon = CloseCombatWeaponKey.HandWeapon;
+
+        Buy(config, OptionSection.Weapons, "Missile weapon", "Pistol");
+
+        Assert.Equal(CloseCombatWeaponKey.HandWeapon, config.SelectedWeapon);
+    }
+
+    [Fact]
+    public async Task Set_TurningAGreatWeaponOn_FightsWithIt()
+    {
+        var config = await GeneralAsync();
+        config.SelectedWeapon = CloseCombatWeaponKey.HandWeapon;
+
+        Buy(config, OptionSection.Weapons, "Close combat weapon", "Great weapon");
+
+        Assert.Equal(CloseCombatWeaponKey.GreatWeapon, config.SelectedWeapon);
+    }
+
+    [Fact]
+    public async Task Set_TurningAWeaponOff_KeepsAWeaponStillCarried_ElseFightsWithTheListedOne()
+    {
+        var config = await GeneralAsync();
+        var weapons = GroupLabelled(config, OptionSection.Weapons, "Close combat weapon");
+        Buy(config, OptionSection.Weapons, "Close combat weapon", "Great weapon");
+
+        config.SelectedWeapon = CloseCombatWeaponKey.HandWeapon;
+        Assert.True(Wargear.Set(config, weapons.OptionIndex, 5, false));
+        Assert.Equal(CloseCombatWeaponKey.HandWeapon, config.SelectedWeapon);
+
+        Buy(config, OptionSection.Weapons, "Close combat weapon", "Polearm");
+        Assert.True(Wargear.Set(config, weapons.OptionIndex, 4, false));
+        Assert.Equal(CloseCombatWeaponKey.HandWeapon, config.SelectedWeapon);
     }
 
     // ─── Not used beside magic gear ──────────────────────────────
@@ -249,6 +297,38 @@ public class WargearTests
         Armoury.Equip(config, ArmourySlot.Weapon, await CommonItemAsync("Sword of Might"));
 
         Assert.Empty(Wargear.Unused(config));
+    }
+
+    [Fact]
+    public async Task AMagicMissileWeapon_LeavesTheBoughtGreatWeaponInUse()
+    {
+        var config = await GeneralAsync();
+        Buy(config, OptionSection.Weapons, "Close combat weapon", "Great weapon");
+        var arquebus = await EmpireItemAsync("Von Trickschotte'S Wondrous Arquebus");
+
+        Assert.Empty(Wargear.Displaced(config, arquebus));
+        Assert.True(Armoury.Equip(config, ArmourySlot.Weapon, arquebus));
+
+        Assert.True(config.SelectedMagicItems.Single().IsMissile);
+        Assert.Null(config.MagicWeapon);
+        Assert.Equal(CloseCombatWeaponKey.GreatWeapon, config.FightingWeapon);
+        Assert.Empty(Wargear.Unused(config));
+    }
+
+    /// <summary>The calculator's "Magic weapon fights as" pick lasts until another magic weapon replaces the item.</summary>
+    [Fact]
+    public async Task ACountsAsPick_GivesWayToTheNextMagicWeaponsOwnType()
+    {
+        var config = await GeneralAsync();
+        Armoury.Equip(config, ArmourySlot.Weapon, await CommonItemAsync("Sword of Might"));
+        Assert.True(config.SetMagicWeaponCountsAs(CloseCombatWeaponKey.GreatWeapon));
+        Assert.Equal(CloseCombatWeaponKey.GreatWeapon, config.FightingWeapon);
+
+        Assert.True(Armoury.Equip(config, ArmourySlot.Weapon, await CommonItemAsync("Sword of Battle")));
+        Assert.Equal(CloseCombatWeaponKey.HandWeapon, config.FightingWeapon);
+
+        Assert.True(Armoury.Equip(config, ArmourySlot.Weapon, await EmpireItemAsync("Spear Of The Hierophant")));
+        Assert.Equal(CloseCombatWeaponKey.Spear, config.FightingWeapon);
     }
 
     [Fact]

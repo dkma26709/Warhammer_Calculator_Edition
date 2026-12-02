@@ -220,6 +220,19 @@ public class ArmyListValidator
                     unit));
             }
 
+            // Lists saved before magic suits and shields counted by themselves may carry a bonus typed in to stand for them.
+            foreach (var item in unit.SelectedMagicItems.Where(i =>
+                         i.Category == MagicItemCategories.MagicArmour
+                         && MagicItemGear.ArmourKeyOf(i.ArmourKind) is not null
+                         && i.Modifier.ArmourSaveBonus is > 0))
+            {
+                issues.Add(new(ValidationSeverity.Warning, "MAGIC_ARMOUR_SAVE_TWICE",
+                    $"{name}: {item.Name} now counts as {ArmourPiece(item.ArmourKind)} for the armour save by itself, " +
+                    $"and the +{item.Modifier.ArmourSaveBonus} armour save in its configured effect counts on top — " +
+                    "remove that bonus if it stood for the armour",
+                    unit));
+            }
+
             if (unit.Loadout.SelectedBanner is { } banner)
             {
                 if (unit.BannerBudget is not int bannerCap)
@@ -270,6 +283,15 @@ public class ArmyListValidator
             }
         }
     }
+
+    /// <summary>The armour piece a magic armour stands for, as a warning names it: "heavy armour", "a shield".</summary>
+    private static string ArmourPiece(MagicArmourKind kind) => kind switch
+    {
+        MagicArmourKind.LightArmour => "light armour",
+        MagicArmourKind.MediumArmour => "medium armour",
+        MagicArmourKind.HeavyArmour => "heavy armour",
+        _ => "a shield",
+    };
 
     /// <summary>
     /// An option that prints its own limit ("May take engineering runes up to 50 points") caps what

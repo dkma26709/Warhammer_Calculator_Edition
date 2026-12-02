@@ -486,6 +486,10 @@
     private IReadOnlyDictionary<OptionSection, IReadOnlyList<WargearGroup>> _gear =
         new Dictionary<OptionSection, IReadOnlyList<WargearGroup>>();
 
+    // The rows' "takes the place of" notes, worked out once per change of the unit rather than per row and keystroke.
+    private readonly Dictionary<(string Name, string Category), string?> _displacedNotes = new();
+    private HashSet<string> _unusedNames = [];
+
     private ElementReference _dialog;
     private ElementReference _closeButton;
     private ElementReference _doneButton;
@@ -573,6 +577,8 @@
         _slots = Armoury.Slots(Configuration);
         if (!IsShown(_active)) _active = ArmourySlot.Weapon;
         _gear = ArmourySections.ToDictionary(section => section, section => Wargear.Groups(Configuration, section));
+        _unusedNames = Wargear.Unused(Configuration).Select(u => u.Choice.Name).ToHashSet();
+        _displacedNotes.Clear();
         if (_onMount && GearOf(OptionSection.Mount).Count == 0) _onMount = false;
     }
 
@@ -679,14 +685,16 @@
     /// <summary>What a magic item not yet taken would put out of use among the bought gear, when that gear is still in use.</summary>
     private string? DisplacedNote(ArmouryChoice choice)
     {
-        var inUse = Wargear.Displaced(Configuration, choice.Entry)
-            .Except(Wargear.Unused(Configuration).Select(u => u.Choice.Name))
-            .ToList();
-        if (inUse.Count == 0) return null;
+        var key = (choice.Entry.Name, choice.Entry.Category);
+        if (_displacedNotes.TryGetValue(key, out var cached)) return cached;
+
+        var inUse = Wargear.Displaced(Configuration, choice.Entry).Where(n => !_unusedNames.Contains(n)).ToList();
         var names = string.Join(" and ", inUse.Select(n => n.ToLowerInvariant()));
-        return choice.Entry.Category == MagicItemCategories.MagicWeapon
-            ? $"Fought with instead of the {names} bought"
+        var note = inUse.Count == 0 ? null
+            : choice.Entry.Category == MagicItemCategories.MagicWeapon ? $"Fought with instead of the {names} bought"
             : $"Takes the place of the {names} bought";
+        _displacedNotes[key] = note;
+        return note;
     }
 
     /// <summary>The weapon the model fights with: its magic weapon, and what that counts as, or its own weapon.</summary>

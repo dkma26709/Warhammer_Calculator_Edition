@@ -164,7 +164,9 @@ public class ArmyRosterBuilder
     /// What the models carry: close combat weapons, then the rest of the kit, then armour. The
     /// weapon the model fights with leads, and the effective lists already account for
     /// upgrades that add or replace gear. Beside a magic weapon every weapon but the hand
-    /// weapon is carried but not used: it follows the used weapons, marked "(not used)".
+    /// weapon is carried but not used: it follows the used weapons, marked "(not used)". The
+    /// armour is what the model bought or came with; a suit or shield its magic armour replaces
+    /// is marked "(replaced)", and the magic armour itself is listed with the magic items.
     /// </summary>
     private IReadOnlyList<string> Equipment(UnitConfiguration cfg)
     {
@@ -178,8 +180,13 @@ public class ArmyRosterBuilder
 
         items.AddRange(UnmodelledEquipment(cfg));
 
-        foreach (var key in cfg.EffectiveArmour)
-            if (_repo.GetArmour(key) is { } armour) items.Add(BookCase(armour.Name));
+        bool Replaced(ArmourKey key) =>
+            (cfg.MagicBodyArmour is not null && UnitConfiguration.IsBodyArmour(key))
+            || (cfg.MagicShield is not null && key == ArmourKey.Shields);
+
+        foreach (var key in cfg.BoughtArmour)
+            if (_repo.GetArmour(key) is { } armour)
+                items.Add(Replaced(key) ? $"{BookCase(armour.Name)} (replaced)" : BookCase(armour.Name));
 
         return Unique(items);
     }

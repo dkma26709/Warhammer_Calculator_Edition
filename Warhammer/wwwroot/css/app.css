@@ -1922,6 +1922,7 @@ body {
     border-radius: 3px;
     font-size: 14px;
 }
+.unit-gear-warn.is-error { border-color: var(--wr-error); }
 
 /* Narrower windows: the loadout goes under the list. */
 @media (max-width: 1199.98px) {

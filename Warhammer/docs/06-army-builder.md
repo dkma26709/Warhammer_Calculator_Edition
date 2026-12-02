@@ -188,7 +188,11 @@ the shipped data that every line reading like an allowance parses as one.
 
 Item effects are **not** derived from the item's description text. Each selection carries a
 `UnitModifier` the user fills in by hand, and those feed the combat maths through
-`UnitConfiguration.AllModifiers`.
+`UnitConfiguration.AllModifiers`. Only the mundane gear an item stands for comes from its
+description (`MagicItemGear`): what a magic weapon counts as, whether it is a missile weapon, and
+whether a magic armour is a light, medium or heavy suit or a shield, whose save then counts by
+itself. A bonus typed into such an item's effect to stand for that armour now counts twice
+(`MAGIC_ARMOUR_SAVE_TWICE`).
 
 The Armoury window lays a character's items out as six slots, one per printed category
 (`Armoury` and `ArmourySlot` in `Models/Domain/Armoury.cs`). In the Builder it opens from the
@@ -264,6 +268,7 @@ Validated by `ArmyListValidator`:
 | `BANNER_OVER_BUDGET` | Error | Standard above the unit's banner allowance |
 | `MASTER_RUNE_REPEATED` | Error | Same master rune twice in the army |
 | `DUPLICATE_MAGIC_ITEM` | Warning | Any other item carried twice in the army |
+| `MAGIC_ARMOUR_SAVE_TWICE` | Warning | A magic suit or shield whose configured effect adds an armour save bonus on top of the save its armour now gives by itself |
 
 Duplicates are a warning rather than an error because the books exempt some items and the
 extracted item lists carry no flag saying which. Master runes are the exception — the rune

@@ -14,10 +14,19 @@
 {
     @if (!ForArmyList && Configuration.MagicWeapon is { } magicWeapon)
     {
-        @* A magic weapon is what the model fights with; the others it carries are not used. *@
-        <div class="mb-2 small">
-            <span class="text-body-secondary">Fights with</span> @magicWeapon.Name
-            <span class="text-body-secondary">(magic weapon; other close combat weapons are carried but not used)</span>
+        @* The model fights with its magic weapon. What that counts as comes from the book's description,
+           which WAR's leave out, so it can be set here; the other weapons it carries are not used. *@
+        var countsAsId = $"{_id}-magic-as";
+        <div class="mb-2">
+            <label class="form-label small text-body-secondary" for="@countsAsId">Fights with @magicWeapon.Name, as</label>
+            <select id="@countsAsId" class="form-select form-select-sm"
+                    value="@Configuration.FightingWeapon.ToJsonKey()" @onchange="OnMagicWeaponCountsAs">
+                @foreach (var (key, name) in CloseCombatWeaponTypes)
+                {
+                    <option value="@key.ToJsonKey()">@name</option>
+                }
+            </select>
+            <div class="form-text">Other close combat weapons the model carries are not used.</div>
         </div>
     }
     else if (!ForArmyList && AvailableWeapons.Count > 1)
@@ -561,6 +570,24 @@
     }
 
     // ─── Event handlers ──────────────────────────────────────────
+
+    /// <summary>Every close combat weapon the core table has, by its name, for what a magic weapon counts as.</summary>
+    private List<(CloseCombatWeaponKey Key, string Name)> CloseCombatWeaponTypes =>
+        Enum.GetValues<CloseCombatWeaponKey>()
+            .Select(key => (Key: key, Weapon: Repo.GetWeapon(key)))
+            .Where(w => w.Weapon is not null)
+            .Select(w => (w.Key, Name: SentenceCase(w.Weapon!.Name)))
+            .ToList();
+
+    private static string SentenceCase(string name) =>
+        name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..].ToLowerInvariant();
+
+    private async Task OnMagicWeaponCountsAs(ChangeEventArgs e)
+    {
+        if (Configuration is null || !CloseCombatWeaponKeyExtensions.TryFromJsonKey(e.Value?.ToString() ?? "", out var key)) return;
+        if (Configuration.SetMagicWeaponCountsAs(key))
+            await ConfigurationChanged.InvokeAsync(Configuration);
+    }
 
     private async Task OnWeaponChanged(ChangeEventArgs e)
     {

@@ -450,6 +450,57 @@ public class ArmyListValidatorTests
         Assert.Equal("Captain carries War Banner as a magic item; a magic standard is taken in the banner slot", issue.Message);
     }
 
+    private static void GiveArmour(UnitConfiguration unit, string name, MagicArmourKind kind, int? saveBonus) =>
+        unit.SelectedMagicItems.Add(new SelectedMagicItem
+        {
+            Name = name,
+            Category = MagicItemCategories.MagicArmour,
+            PointsCost = 25,
+            ArmourKind = kind,
+            Modifier = new UnitModifier { ArmourSaveBonus = saveBonus },
+        });
+
+    /// <summary>A list saved when a magic suit's armour had to be typed in as a bonus now counts that armour twice.</summary>
+    [Fact]
+    public void AMagicSuit_WithATypedInSaveBonus_Warns()
+    {
+        var captain = MakeCharacter("Captain", allowance: 100);
+        GiveArmour(captain, "Armour of Destiny", MagicArmourKind.HeavyArmour, 3);
+
+        var issue = Assert.Single(V.Validate(ListWith(captain)), i => i.Code == "MAGIC_ARMOUR_SAVE_TWICE");
+
+        Assert.Equal(ValidationSeverity.Warning, issue.Severity);
+        Assert.Equal(
+            "Captain: Armour of Destiny now counts as heavy armour for the armour save by itself, and the +3 armour " +
+            "save in its configured effect counts on top — remove that bonus if it stood for the armour",
+            issue.Message);
+        Assert.Same(captain, issue.RelatedUnit);
+        Assert.Equal(3, captain.SelectedMagicItems[0].Modifier.ArmourSaveBonus);
+    }
+
+    [Fact]
+    public void AMagicShield_WithATypedInSaveBonus_Warns()
+    {
+        var captain = MakeCharacter("Captain", allowance: 100);
+        GiveArmour(captain, "Enchanted Shield", MagicArmourKind.Shield, 1);
+
+        var issue = Assert.Single(V.Validate(ListWith(captain)), i => i.Code == "MAGIC_ARMOUR_SAVE_TWICE");
+
+        Assert.Contains("Enchanted Shield now counts as a shield", issue.Message);
+    }
+
+    [Theory]
+    [InlineData(MagicArmourKind.HeavyArmour, null)]
+    [InlineData(MagicArmourKind.HeavyArmour, 0)]
+    [InlineData(MagicArmourKind.Other, 1)]
+    public void MagicArmour_WithoutABonusOrWithoutASuit_DoesNotWarn(MagicArmourKind kind, int? saveBonus)
+    {
+        var captain = MakeCharacter("Captain", allowance: 100);
+        GiveArmour(captain, "Dragonhelm", kind, saveBonus);
+
+        Assert.DoesNotContain(V.Validate(ListWith(captain)), i => i.Code == "MAGIC_ARMOUR_SAVE_TWICE");
+    }
+
     [Fact]
     public void SameItemOnTwoCharacters_Warns()
     {

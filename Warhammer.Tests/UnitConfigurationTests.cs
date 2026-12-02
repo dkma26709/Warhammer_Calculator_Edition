@@ -979,4 +979,63 @@ public class UnitConfigurationTests
 
         Assert.Equal(6, config.BaseParry(config.GetSelectedResolvedWeapon()));
     }
+
+    [Fact]
+    public void AMagicMissileWeapon_LeavesTheBoughtWeaponInHand()
+    {
+        var config = new UnitConfiguration(MakeUnit(equipment: "Hand weapon, Great weapon"))
+        {
+            SelectedWeapon = CloseCombatWeaponKey.GreatWeapon,
+        };
+        config.SelectedMagicItems.Add(MagicWeapon("Asp Bow") with { IsMissile = true });
+
+        Assert.Null(config.MagicWeapon);
+        Assert.Equal(CloseCombatWeaponKey.GreatWeapon, config.FightingWeapon);
+
+        config.SelectedMagicItems.Add(MagicWeapon("Sword of Might"));
+        Assert.Equal("Sword of Might", config.MagicWeapon?.Name);
+        Assert.Equal(CloseCombatWeaponKey.HandWeapon, config.FightingWeapon);
+    }
+
+    // ─── What the magic weapon counts as, set by hand ───────────
+
+    [Fact]
+    public void SetMagicWeaponCountsAs_IsRefused_WithoutAMagicWeapon()
+    {
+        var config = new UnitConfiguration(MakeUnit());
+        config.SelectedMagicItems.Add(MagicWeapon("Asp Bow") with { IsMissile = true });
+
+        Assert.False(config.SetMagicWeaponCountsAs(CloseCombatWeaponKey.GreatWeapon));
+        Assert.Null(config.SelectedMagicItems[0].CountsAs);
+    }
+
+    [Fact]
+    public void SetMagicWeaponCountsAs_ChangesWhatTheModelFightsWith_AndKeepsTheItemsEffect()
+    {
+        var config = new UnitConfiguration(MakeUnit());
+        config.SelectedMagicItems.Add(MagicWeapon("GIANT BLADE") with { Modifier = new UnitModifier { StrengthBonus = 3 } });
+
+        Assert.True(config.SetMagicWeaponCountsAs(CloseCombatWeaponKey.GreatWeapon));
+        Assert.Equal(CloseCombatWeaponKey.GreatWeapon, config.FightingWeapon);
+        Assert.Equal(3, config.MagicWeapon?.Modifier.StrengthBonus);
+
+        Assert.True(config.SetMagicWeaponCountsAs(CloseCombatWeaponKey.HandWeapon));
+        Assert.Null(config.MagicWeapon?.CountsAs);
+        Assert.Equal(CloseCombatWeaponKey.HandWeapon, config.FightingWeapon);
+    }
+
+    [Fact]
+    public void SetMagicWeaponCountsAs_OverridesASplitType_MountedToo()
+    {
+        var config = new UnitConfiguration(MakeUnit(name: "Prince", troopType: "Cavalry (Character)",
+            mountProfile: new ProfileEntry { Name = "Elven Steed", M = 9, WS = 3, S = 3, T = 3, W = 1, I = 4, A = 1, Ld = 5 }));
+        config.SelectedMagicItems.Add(MagicWeapon("Spear of Daith", CloseCombatWeaponKey.Spear)
+            with { CountsAsMounted = CloseCombatWeaponKey.LightLance });
+        Assert.Equal(CloseCombatWeaponKey.LightLance, config.FightingWeapon);
+
+        config.SetMagicWeaponCountsAs(CloseCombatWeaponKey.Polearm);
+
+        Assert.Null(config.MagicWeapon?.CountsAsMounted);
+        Assert.Equal(CloseCombatWeaponKey.Polearm, config.FightingWeapon);
+    }
 }

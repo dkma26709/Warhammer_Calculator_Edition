@@ -30,6 +30,18 @@ public static class MagicItemGear
     /// <summary>The whole word "shield" in an item's name.</summary>
     private static readonly Regex ShieldWord = new(@"\bshield\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    /// <summary>A missile weapon named as a whole word: "Elven longbow", "Brace of Ogre Pistols", "Throwing weapon".</summary>
+    private static readonly Regex MissileWord = new(
+        @"\b(?:bows?|longbows?|shortbows?|crossbows?|slings?|pistols?|handguns?|javelins?|blowpipes?|arquebus(?:es)?|blunderbuss(?:es)?|throwing\s+(?:axes|knives|stars|weapons?)|darts?)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>A shooting profile's header: WAR's "RANGE | STRENGTH | …", WAP's "Range: Strength: …".</summary>
+    private static readonly Regex ProfileHeader = new(
+        @"\brange\s*[|:]\s*strength\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>A run of letters in an item's name.</summary>
+    private static readonly Regex NameWord = new(@"[A-Za-z]+", RegexOptions.Compiled);
+
     /// <summary>
     /// The close combat weapon a magic weapon counts as: the key its first sentence after any
     /// restrictions names, or the on-foot part of a split "Spear/light lance" type. Null for a
@@ -68,6 +80,25 @@ public static class MagicItemGear
         && CloseCombatWeaponKeyExtensions.TryFromJsonKey(key, out var weapon)
             ? weapon
             : null;
+
+    /// <summary>
+    /// True for a magic weapon used for shooting, which the model carries beside the weapon it
+    /// fights with: its type sentence names a missile weapon (or holds a shooting profile's header),
+    /// or its name does. A close combat type ("Spear.") or a name naming one ("Hunting Spear",
+    /// thrown like a javelin) keeps it a close combat weapon.
+    /// </summary>
+    public static bool IsMissileWeapon(MagicItemEntry entry)
+    {
+        if (entry.Category != MagicItemCategories.MagicWeapon) return false;
+
+        var type = TypeSentence(entry.Description);
+        if (type is not null && (CloseCombatKeyOf(type) is not null || MountedWeaponOf(entry) is not null)) return false;
+        if (type is not null && EquipmentParser.TryNormalize(type, out _, out bool isWeapon) && isWeapon) return true;
+        if (NameWord.Matches(entry.Name).Any(w => CloseCombatKeyOf(w.Value) is not null)) return false;
+
+        return (type is not null && (MissileWord.IsMatch(type) || ProfileHeader.IsMatch(type)))
+               || MissileWord.IsMatch(entry.Name);
+    }
 
     private static CloseCombatWeaponKey? NotHandWeapon(CloseCombatWeaponKey? key) =>
         key == CloseCombatWeaponKey.HandWeapon ? null : key;
@@ -126,6 +157,7 @@ public static class MagicItemGear
         PointsCost = cost,
         CountsAs = WeaponOf(entry),
         CountsAsMounted = MountedWeaponOf(entry),
+        IsMissile = IsMissileWeapon(entry),
         ArmourKind = ArmourOf(entry),
     };
 
@@ -140,7 +172,13 @@ public static class MagicItemGear
             && string.Equals(e.Category, item.Category, StringComparison.OrdinalIgnoreCase));
         return entry is null
             ? item
-            : item with { CountsAs = WeaponOf(entry), CountsAsMounted = MountedWeaponOf(entry), ArmourKind = ArmourOf(entry) };
+            : item with
+            {
+                CountsAs = WeaponOf(entry),
+                CountsAsMounted = MountedWeaponOf(entry),
+                IsMissile = IsMissileWeapon(entry),
+                ArmourKind = ArmourOf(entry),
+            };
     }
 
     /// <summary>The first sentence of <paramref name="description"/> that is not a restriction, without its full stop; null when there is none.</summary>

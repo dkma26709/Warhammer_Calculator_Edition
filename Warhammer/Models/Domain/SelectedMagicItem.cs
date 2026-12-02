@@ -32,6 +32,12 @@ public record SelectedMagicItem
     /// </summary>
     public CloseCombatWeaponKey? CountsAsMounted { get; init; }
 
+    /// <summary>
+    /// True for a magic weapon used for shooting (a bow, a pistol), which leaves the weapon the model
+    /// fights with alone. Read from the item pool by <see cref="MagicItemGear"/>, never saved with a list.
+    /// </summary>
+    public bool IsMissile { get; init; }
+
     /// <summary>What a magic armour is worn as. Read from the item pool by <see cref="MagicItemGear"/>, never saved with a list.</summary>
     public MagicArmourKind ArmourKind { get; init; }
 }

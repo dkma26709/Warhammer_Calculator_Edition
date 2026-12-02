@@ -47,9 +47,11 @@ public static class Wargear
     }
 
     /// <summary>
-    /// Select or clear one choice as the Builder's editor would, then fight with the bought weapon
-    /// when the option is a weapon. False when the option is not weapon, armour or mount, the
-    /// choice is out of range, or the choice is already as asked.
+    /// Select or clear one choice as the Builder's editor would. When the option brings a close
+    /// combat weapon, a choice turned on in a checkbox or dropdown makes the model fight with the
+    /// bought weapon; otherwise it keeps its weapon while it still has it. Missile, armour and mount
+    /// options leave <see cref="UnitConfiguration.SelectedWeapon"/> alone. False when the option is
+    /// not weapon, armour or mount, the choice is out of range, or the choice is already as asked.
     /// </summary>
     public static bool Set(UnitConfiguration config, int optionIndex, int choiceIndex, bool on)
     {
@@ -76,9 +78,18 @@ public static class Wargear
                 break;
         }
 
-        if (section == OptionSection.Weapons) config.SelectedWeapon = config.ListedWeapon;
+        if (section == OptionSection.Weapons && BringsCloseCombatWeapon(option))
+        {
+            bool picked = on && ControlOf(option) is WargearControl.Checkbox or WargearControl.Pick;
+            if (picked || !config.EffectiveWeapons.Contains(config.SelectedWeapon))
+                config.SelectedWeapon = config.ListedWeapon;
+        }
         return true;
     }
+
+    /// <summary>True when any choice of <paramref name="option"/> brings a close combat weapon.</summary>
+    private static bool BringsCloseCombatWeapon(UnitOption option) =>
+        ItemsOf(option).Any(items => items.Any(n => OptionLayout.KindOf(n) == GearKind.CloseCombatWeapon));
 
     /// <summary>Every selected weapon and armour choice the model does not use, with its group.</summary>
     public static IReadOnlyList<UnusedWargear> Unused(UnitConfiguration config) =>
@@ -90,10 +101,12 @@ public static class Wargear
     /// <summary>
     /// The names of the selected weapon or armour choices <paramref name="entry"/> would leave unused
     /// if the model took it: bought close combat weapons for a magic weapon, a bought suit for a magic
-    /// suit, a bought shield for a magic shield. Empty for any other item.
+    /// suit, a bought shield for a magic shield. Empty for any other item, a magic missile weapon included.
     /// </summary>
     public static IReadOnlyList<string> Displaced(UnitConfiguration config, MagicItemEntry entry)
     {
+        if (MagicItemGear.IsMissileWeapon(entry)) return [];
+
         Func<string, bool>? displaces = entry.Category switch
         {
             MagicItemCategories.MagicWeapon => n => OptionLayout.KindOf(n) == GearKind.CloseCombatWeapon,

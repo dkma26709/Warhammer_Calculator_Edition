@@ -381,6 +381,63 @@ public class ArmyRosterBuilderTests
         Assert.DoesNotContain(entry.Saves, s => s.StartsWith("Parry"));
     }
 
+    /// <summary>The wap-v3 Empire General as shipped, with the named choices bought and the named items equipped.</summary>
+    private static async Task<UnitConfiguration> V3GeneralAsync(string[] bought, string[] items)
+    {
+        var repo = TestHelpers.RepoFor(GameSystems.WapV3);
+        var config = new UnitConfiguration((await repo.GetUnitsAsync(FactionKey.TheEmpire)).First(u => u.Name == "General"))
+        {
+            Loadout = { IsGeneral = true },
+        };
+        foreach (var name in bought)
+        {
+            var (group, choice) = Wargear.Groups(config, OptionSection.Armour)
+                .SelectMany(g => g.Choices.Select(c => (g, c)))
+                .Single(x => x.c.Name == name);
+            Wargear.Set(config, group.OptionIndex, choice.ChoiceIndex, true);
+        }
+        var common = await repo.GetCommonMagicItemsAsync();
+        foreach (var name in items)
+            Armoury.Equip(config, ArmourySlot.Armour, common.Single(i => i.Name == name));
+        return config;
+    }
+
+    [Fact]
+    public async Task A_SuitReplacedByMagicArmour_IsListedAsReplaced_AndTheMagicSuitIsNotListedAsArmour()
+    {
+        var config = await V3GeneralAsync(["Heavy armour"], ["Armour of Fortune"]);
+
+        var entry = Only(MakeBuilder(GameSystems.WapV3).Build(MakeList(config)));
+
+        Assert.Contains("Heavy Armour (replaced)", entry.Equipment);
+        Assert.DoesNotContain(entry.Equipment, e => e.StartsWith("Medium Armour"));
+        Assert.Contains("Armour 5+", entry.Saves);
+        Assert.Contains(entry.MagicItems, i => i.Name == "Armour of Fortune");
+    }
+
+    [Fact]
+    public async Task A_MagicShieldAlone_AddsNoShieldToTheEquipment_AndABoughtOneIsReplaced()
+    {
+        var alone = Only(MakeBuilder(GameSystems.WapV3).Build(MakeList(await V3GeneralAsync([], ["Enchanted Shield"]))));
+        Assert.DoesNotContain(alone.Equipment, e => e.Contains("Shield"));
+        Assert.Contains("Armour 6+", alone.Saves);
+
+        var both = Only(MakeBuilder(GameSystems.WapV3).Build(MakeList(await V3GeneralAsync(["Shield"], ["Enchanted Shield"]))));
+        Assert.Contains("Shields (replaced)", both.Equipment);
+    }
+
+    [Fact]
+    public async Task Armour_UntouchedByAHelm_IsListedPlainly()
+    {
+        var config = await V3GeneralAsync(["Heavy armour", "Shield"], ["Dragonhelm"]);
+
+        var entry = Only(MakeBuilder(GameSystems.WapV3).Build(MakeList(config)));
+
+        Assert.Contains("Heavy Armour", entry.Equipment);
+        Assert.Contains("Shields", entry.Equipment);
+        Assert.DoesNotContain(entry.Equipment, e => e.EndsWith("(replaced)"));
+    }
+
     /// <summary>
     /// Gear the equipment parser has no key for — a book's own invention — has nowhere else to
     /// appear, so it has to survive as the name the book gave it.

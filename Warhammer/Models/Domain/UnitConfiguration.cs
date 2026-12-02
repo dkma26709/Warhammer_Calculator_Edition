@@ -622,9 +622,30 @@ public class UnitConfiguration
 
     // ─── Magic gear ──────────────────────────────────────────────
 
-    /// <summary>The magic weapon the model carries, the first in <see cref="SelectedMagicItems"/>; null when none.</summary>
+    /// <summary>
+    /// The magic weapon the model fights with, the first in <see cref="SelectedMagicItems"/> that is
+    /// not a missile weapon; null when none. A magic bow or pistol leaves its weapon alone.
+    /// </summary>
     public SelectedMagicItem? MagicWeapon =>
-        SelectedMagicItems.FirstOrDefault(i => i.Category == MagicItemCategories.MagicWeapon);
+        SelectedMagicItems.FirstOrDefault(i => i.Category == MagicItemCategories.MagicWeapon && !i.IsMissile);
+
+    /// <summary>
+    /// Make the carried <see cref="MagicWeapon"/> count as <paramref name="key"/>, on foot and mounted
+    /// alike, for items whose description names no type (WAR); false when it carries none. Lasts
+    /// until the item is replaced: an item equipped afterwards counts as its own type.
+    /// </summary>
+    public bool SetMagicWeaponCountsAs(CloseCombatWeaponKey key)
+    {
+        if (MagicWeapon is not { } magic) return false;
+
+        int index = SelectedMagicItems.FindIndex(i => ReferenceEquals(i, magic));
+        SelectedMagicItems[index] = magic with
+        {
+            CountsAs = key == CloseCombatWeaponKey.HandWeapon ? null : key,
+            CountsAsMounted = null,
+        };
+        return true;
+    }
 
     /// <summary>The magic armour the model wears as its suit of body armour; null when none.</summary>
     public SelectedMagicItem? MagicBodyArmour =>
@@ -817,10 +838,23 @@ public class UnitConfiguration
     {
         get
         {
+            var armour = BoughtArmour;
+            ApplyMagicArmour(armour);
+            return armour;
+        }
+    }
+
+    /// <summary>
+    /// The mundane armour the unit has from base equipment and selected upgrades, one suit at most,
+    /// before any magic armour replaces a piece of it; see <see cref="EffectiveArmour"/>.
+    /// </summary>
+    public List<ArmourKey> BoughtArmour
+    {
+        get
+        {
             var armour = new List<ArmourKey>(BaseArmourKeys);
             ApplyArmourUpgrades(armour);
             KeepBestBodyArmour(armour);
-            ApplyMagicArmour(armour);
             return armour;
         }
     }

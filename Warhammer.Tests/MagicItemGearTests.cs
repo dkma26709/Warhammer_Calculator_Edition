@@ -91,6 +91,64 @@ public class MagicItemGearTests
         Assert.Null(MagicItemGear.WeaponOf(Armour("Great weapon. Not really a weapon.")));
     }
 
+    // ─── Missile weapons ─────────────────────────────────────────
+
+    [Theory]
+    [InlineData("Asp Bow", "Bow. All shots from this item are resolved at Strength 4 with the Poisoned Attacks special rule.")]
+    [InlineData("Headsplitter", "Clan Eshin only. Sling. Against models with Toughness 5+, Headsplitter wounds on a 2+.")]
+    [InlineData("The Bow of Loren", "Elven longbow. All shots from the Bow of Loren are resolved at Strength 5.")]
+    [InlineData("Lifetaker", "Deathrain crossbow. Lifetaker fires using the following profile: Range: Strength: Special Rules: 30\" 4")]
+    [InlineData("Sky-Titan Scatter Pistols", "Brace of Ogre Pistols. These weapons have the following profile.")]
+    [InlineData("Keening Bone", "Strigoi only. Throwing weapon. All shots with this weapon automatically Hit.")]
+    [InlineData("Lash of Despair", "The Lash of Despair uses the following profile: Range: Strength: Special Rules: 12\" As user")]
+    [InlineData("SWORD OF SORROW", "This weapon has the following profile: RANGE | STRENGTH | SPECIAL RULES 30\" | 5 | Multiple Wounds (2)")]
+    [InlineData("SILVER MOON BOW", "The wielder may re-roll failed To Hit rolls.")]
+    [InlineData("VON TRICKSCHOTTE'S WONDROUS ARQUEBUS", "This weapon has the following profile.")]
+    public void IsMissileWeapon_ForATypeAWordOrAProfileThatShoots(string name, string description)
+    {
+        Assert.True(MagicItemGear.IsMissileWeapon(Weapon(description, name)));
+    }
+
+    [Theory]
+    [InlineData("Sword of Might", "The wielder gains +1 Strength.")]
+    [InlineData("Hunting Spear", "Spear. The Hunting Spear can be thrown following the rules for javelins with a range of 24\".")]
+    [InlineData("HUNTING SPEAR", "The Hunting Spear can be thrown following the rules for javelins with a range of 24\".")]
+    [InlineData("Spear of Daith", "Light lance/spear. The Spear of Daith gives the wielder the Parry (5+) special rule.")]
+    [InlineData("Bow-Breaker Axe", "Great weapon. The wielder gains the Killing Blow special rule.")]
+    [InlineData("Things-Bane", "This weapon gives the bearer the Multiple Wounds (2) special rule. WARPSTONE STARS* 15 points Range: Strength: Special Rules: 6/9\"")]
+    [InlineData("Blade of Darting Steel", "The Blade of Darting Steel gives the wielder +1 To Hit.")]
+    public void IsMissileWeapon_IsFalse_ForCloseCombatWeapons(string name, string description)
+    {
+        Assert.False(MagicItemGear.IsMissileWeapon(Weapon(description, name)));
+    }
+
+    [Fact]
+    public void IsMissileWeapon_ReadsOnlyMagicWeapons()
+    {
+        Assert.False(MagicItemGear.IsMissileWeapon(Armour("Bow. A bow filed as armour.", "Asp Bow")));
+    }
+
+    /// <summary>The shipped items the rule must sort right, including WAR's typeless descriptions and text that bled in from the next item.</summary>
+    [Theory]
+    [InlineData(GameSystems.WapV3, "wood-elves", "The Bow Of Loren", true)]
+    [InlineData(GameSystems.WapV3, "dark-elves", "Lifetaker", true)]
+    [InlineData(GameSystems.WapV3, "daemons-of-chaos", "Lash Of Despair", true)]
+    [InlineData(GameSystems.WapV3, "beastmen", "Hunting Spear", false)]
+    [InlineData(GameSystems.WapV3, "skaven", "Things-Bane", false)]
+    [InlineData(GameSystems.War, "grand-cathay", "SILVER MOON BOW", true)]
+    [InlineData(GameSystems.War, "beastmen", "HUNTING SPEAR", false)]
+    [InlineData(GameSystems.War, "dogs-of-war", "CATHAYAN DRAGONSWORD", false)]
+    [InlineData(GameSystems.War, "chaos-dwarfs", "HASHUT'S BLADE OF GREED", false)]
+    public async Task IsMissileWeapon_SortsTheShippedItems(string system, string faction, string name, bool expected)
+    {
+        Assert.True(FactionKeyExtensions.TryFromJsonKey(faction, out var key));
+        var extras = await TestHelpers.RepoFor(system).GetFactionExtrasAsync(key);
+
+        var entry = extras.MagicItems.Single(i => i.Name == name && i.Category == MagicItemCategories.MagicWeapon);
+
+        Assert.Equal(expected, MagicItemGear.IsMissileWeapon(entry));
+    }
+
     // ─── Armour ──────────────────────────────────────────────────
 
     [Theory]
@@ -188,6 +246,8 @@ public class MagicItemGearTests
         Assert.Equal(MagicArmourKind.Other, item.ArmourKind);
 
         Assert.Null(item.CountsAsMounted);
+        Assert.False(item.IsMissile);
+        Assert.True(MagicItemGear.Select(Weapon("Bow. Twang.", "Asp Bow"), 20).IsMissile);
 
         var spear = MagicItemGear.Select(Weapon("Light lance/spear. Twilight.", "Spear of Twilight"), 35);
         Assert.Equal(CloseCombatWeaponKey.Spear, spear.CountsAs);
@@ -220,5 +280,14 @@ public class MagicItemGearTests
 
         Assert.Equal(CloseCombatWeaponKey.Spear, restored.CountsAs);
         Assert.Equal(CloseCombatWeaponKey.LightLance, restored.CountsAsMounted);
+    }
+
+    [Fact]
+    public void WithGearFrom_CarriesTheMissileFlag()
+    {
+        List<MagicItemEntry> pool = [Weapon("Elven longbow. Far.", "Bow of Tor Alessi")];
+        var saved = new SelectedMagicItem { Name = "Bow of Tor Alessi", Category = MagicItemCategories.MagicWeapon, PointsCost = 30 };
+
+        Assert.True(MagicItemGear.WithGearFrom(saved, pool).IsMissile);
     }
 }
