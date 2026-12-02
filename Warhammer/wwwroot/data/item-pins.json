@@ -47,6 +47,20 @@
     "witch-hunter-general": { "magic_weapon": [213, 324], "magic_armour": [156, 162], "talisman": [165, 128], "enchanted_item": [169, 221], "arcane_item": [65, 100] },
     "wizard-lord": { "magic_weapon": [46, 212], "magic_armour": [160, 232], "talisman": [106, 190], "enchanted_item": [150, 262], "arcane_item": [264, 30] }
   },
+  "high-elves": {
+    "althran-stormrider": { "magic_weapon": [58, 300], "magic_armour": [155, 150], "talisman": [150, 105], "enchanted_item": [160, 190], "arcane_item": [255, 205] },
+    "arch-mage": { "magic_weapon": [58, 300], "magic_armour": [180, 135], "talisman": [158, 100], "enchanted_item": [165, 172], "arcane_item": [270, 72] },
+    "dragon-mages-of-caledor": { "magic_weapon": [113, 110], "magic_armour": [138, 165], "talisman": [142, 128], "enchanted_item": [140, 200], "arcane_item": [160, 148] },
+    "handmaidens-of-the-everqueen": { "magic_weapon": [226, 70], "magic_armour": [170, 175], "talisman": [165, 128], "enchanted_item": [160, 215], "arcane_item": [78, 148] },
+    "lords-of-aenarion": { "magic_weapon": [85, 300], "magic_armour": [160, 180], "talisman": [162, 130], "enchanted_item": [160, 225], "arcane_item": [245, 255] },
+    "loremasters-of-hoeth": { "magic_weapon": [133, 330], "magic_armour": [195, 160], "talisman": [160, 115], "enchanted_item": [200, 240], "arcane_item": [105, 190] },
+    "mage": { "magic_weapon": [58, 300], "magic_armour": [180, 135], "talisman": [158, 100], "enchanted_item": [165, 172], "arcane_item": [270, 72] },
+    "mist-weaver": { "magic_weapon": [52, 290], "magic_armour": [150, 155], "talisman": [152, 112], "enchanted_item": [155, 200], "arcane_item": [262, 110] },
+    "noble": { "magic_weapon": [80, 330], "magic_armour": [175, 165], "talisman": [165, 122], "enchanted_item": [150, 215], "arcane_item": [240, 250] },
+    "prince": { "magic_weapon": [80, 330], "magic_armour": [175, 165], "talisman": [165, 122], "enchanted_item": [150, 215], "arcane_item": [240, 250] },
+    "sea-lord-aislinn": { "magic_weapon": [55, 310], "magic_armour": [150, 160], "talisman": [150, 112], "enchanted_item": [150, 195], "arcane_item": [255, 285] },
+    "storm-weaver": { "magic_weapon": [52, 290], "magic_armour": [150, 155], "talisman": [152, 112], "enchanted_item": [155, 200], "arcane_item": [262, 110] }
+  },
   "lizardmen": {
     "chameleon-stalker": { "magic_weapon": [276, 156], "magic_armour": [180, 205], "talisman": [190, 170], "enchanted_item": [160, 250], "arcane_item": [68, 240] },
     "chief": { "magic_weapon": [260, 175], "magic_armour": [112, 205], "talisman": [140, 172], "enchanted_item": [150, 280], "arcane_item": [50, 195] },
