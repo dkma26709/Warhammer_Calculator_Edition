@@ -1,10 +1,13 @@
 {
   "bretonnia": {
+    "alberic-of-bordeleaux": { "magic_weapon": [80, 60], "magic_armour": [200, 185], "talisman": [165, 135], "enchanted_item": [170, 228], "arcane_item": [222, 245] },
     "baron": { "magic_weapon": [97, 72], "magic_armour": [165, 198], "talisman": [160, 152], "enchanted_item": [162, 242], "arcane_item": [244, 292] },
     "grail-damsel": { "magic_weapon": [55, 365], "magic_armour": [160, 160], "talisman": [150, 118], "enchanted_item": [160, 202], "arcane_item": [268, 82] },
+    "odo-of-outremer": { "magic_weapon": [60, 90], "magic_armour": [162, 192], "talisman": [155, 142], "enchanted_item": [150, 250], "arcane_item": [225, 180] },
     "paladin": { "magic_weapon": [97, 72], "magic_armour": [165, 198], "talisman": [160, 152], "enchanted_item": [162, 242], "arcane_item": [244, 292] },
-    "priestesses-of-shallya": { "magic_weapon": [55, 105], "magic_armour": [155, 185], "talisman": [160, 140], "enchanted_item": [128, 242], "arcane_item": [265, 105] },
-    "prophetess": { "magic_weapon": [55, 365], "magic_armour": [160, 160], "talisman": [150, 118], "enchanted_item": [160, 202], "arcane_item": [268, 82] }
+    "priestesses-of-shallya": { "magic_weapon": [55, 105], "magic_armour": [160, 168], "talisman": [160, 140], "enchanted_item": [128, 242], "arcane_item": [265, 105] },
+    "prophetess": { "magic_weapon": [55, 365], "magic_armour": [160, 160], "talisman": [150, 118], "enchanted_item": [160, 202], "arcane_item": [268, 82] },
+    "tristan-the-trobadour": { "magic_weapon": [212, 110], "magic_armour": [160, 205], "talisman": [152, 165], "enchanted_item": [150, 245], "arcane_item": [100, 215] }
   },
   "chaos-dwarfs": {
     "bull-centaur-taur-ruk": { "magic_weapon": [215, 50], "magic_armour": [160, 220], "talisman": [205, 160], "enchanted_item": [200, 255], "arcane_item": [276, 256] },
