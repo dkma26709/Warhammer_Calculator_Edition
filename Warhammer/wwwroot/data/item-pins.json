@@ -116,5 +116,19 @@
     "tomb-heralds": { "magic_weapon": [48, 300], "magic_armour": [160, 165], "talisman": [160, 125], "enchanted_item": [155, 205], "arcane_item": [240, 240] },
     "tomb-king": { "magic_weapon": [55, 80], "magic_armour": [165, 160], "talisman": [165, 120], "enchanted_item": [170, 195], "arcane_item": [250, 260] },
     "tomb-prince": { "magic_weapon": [55, 80], "magic_armour": [165, 160], "talisman": [165, 120], "enchanted_item": [170, 195], "arcane_item": [250, 260] }
+  },
+  "warriors-of-chaos": {
+    "aspiring-champion": { "magic_weapon": [65, 340], "magic_armour": [192, 152], "talisman": [165, 113], "enchanted_item": [180, 200], "arcane_item": [260, 245] },
+    "atarus": { "magic_weapon": [55, 90], "magic_armour": [160, 200], "talisman": [150, 158], "enchanted_item": [155, 240], "arcane_item": [195, 240] },
+    "daemon-prince": { "magic_weapon": [100, 330], "magic_armour": [160, 200], "talisman": [165, 140], "enchanted_item": [165, 240], "arcane_item": [255, 280] },
+    "exalted-champion": { "magic_weapon": [65, 340], "magic_armour": [192, 152], "talisman": [165, 113], "enchanted_item": [180, 200], "arcane_item": [260, 245] },
+    "gutrot-spume": { "magic_weapon": [60, 100], "magic_armour": [175, 215], "talisman": [165, 165], "enchanted_item": [160, 285], "arcane_item": [255, 200] },
+    "maledictor": { "magic_weapon": [50, 280], "magic_armour": [165, 170], "talisman": [160, 125], "enchanted_item": [160, 230], "arcane_item": [270, 110] },
+    "marakarr-blood-sky": { "magic_weapon": [55, 300], "magic_armour": [150, 160], "talisman": [150, 120], "enchanted_item": [150, 195], "arcane_item": [245, 215] },
+    "marauder-chieftain": { "magic_weapon": [60, 100], "magic_armour": [150, 160], "talisman": [170, 126], "enchanted_item": [178, 218], "arcane_item": [255, 255] },
+    "slaughterpriest-of-khorne": { "magic_weapon": [60, 95], "magic_armour": [200, 175], "talisman": [190, 135], "enchanted_item": [190, 240], "arcane_item": [115, 265] },
+    "soulflayer": { "magic_weapon": [50, 280], "magic_armour": [165, 170], "talisman": [160, 125], "enchanted_item": [160, 230], "arcane_item": [270, 110] },
+    "vardek-crom": { "magic_weapon": [55, 310], "magic_armour": [185, 140], "talisman": [125, 130], "enchanted_item": [165, 168], "arcane_item": [250, 200] },
+    "warlord": { "magic_weapon": [60, 330], "magic_armour": [175, 180], "talisman": [160, 125], "enchanted_item": [175, 262], "arcane_item": [255, 220] }
   }
 }
