@@ -78,6 +78,19 @@
     "skink-priest": { "magic_weapon": [262, 195], "magic_armour": [205, 232], "talisman": [190, 200], "enchanted_item": [200, 278], "arcane_item": [265, 70] },
     "slann-mage-priest": { "magic_weapon": [80, 175], "magic_armour": [170, 250], "talisman": [168, 212], "enchanted_item": [170, 318], "arcane_item": [172, 100] }
   },
+  "ogre-kingdoms": {
+    "bragg-the-gutsman": { "magic_weapon": [265, 140], "magic_armour": [165, 260], "talisman": [155, 160], "enchanted_item": [180, 302], "arcane_item": [70, 315] },
+    "bruiser": { "magic_weapon": [200, 80], "magic_armour": [180, 240], "talisman": [170, 140], "enchanted_item": [195, 300], "arcane_item": [58, 282] },
+    "butcher": { "magic_weapon": [60, 100], "magic_armour": [165, 190], "talisman": [165, 125], "enchanted_item": [170, 265], "arcane_item": [270, 245] },
+    "firebelly": { "magic_weapon": [55, 140], "magic_armour": [180, 265], "talisman": [172, 192], "enchanted_item": [165, 320], "arcane_item": [265, 80] },
+    "ghark-ironskin": { "magic_weapon": [115, 150], "magic_armour": [200, 265], "talisman": [180, 215], "enchanted_item": [170, 305], "arcane_item": [240, 60] },
+    "groth-onefinger": { "magic_weapon": [50, 330], "magic_armour": [175, 250], "talisman": [170, 140], "enchanted_item": [155, 310], "arcane_item": [265, 80] },
+    "honcho": { "magic_weapon": [62, 170], "magic_armour": [150, 240], "talisman": [150, 190], "enchanted_item": [165, 300], "arcane_item": [260, 320] },
+    "huntmaster": { "magic_weapon": [125, 285], "magic_armour": [200, 215], "talisman": [180, 130], "enchanted_item": [215, 295], "arcane_item": [272, 250] },
+    "jhared-the-red": { "magic_weapon": [70, 120], "magic_armour": [180, 245], "talisman": [165, 160], "enchanted_item": [165, 300], "arcane_item": [262, 295] },
+    "slaughtermaster": { "magic_weapon": [60, 100], "magic_armour": [165, 190], "talisman": [165, 125], "enchanted_item": [170, 265], "arcane_item": [270, 245] },
+    "tyrant": { "magic_weapon": [200, 80], "magic_armour": [180, 240], "talisman": [170, 140], "enchanted_item": [195, 300], "arcane_item": [58, 282] }
+  },
   "orcs-and-goblins": {
     "dankhold-trollboss": { "magic_weapon": [75, 70], "magic_armour": [140, 200], "talisman": [170, 160], "enchanted_item": [165, 235], "arcane_item": [245, 365] },
     "giant-river-troll-hag": { "magic_weapon": [120, 150], "magic_armour": [140, 260], "talisman": [205, 320], "enchanted_item": [100, 315], "arcane_item": [250, 60] },
