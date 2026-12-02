@@ -1,4 +1,11 @@
 {
+  "bretonnia": {
+    "baron": { "magic_weapon": [97, 72], "magic_armour": [165, 198], "talisman": [160, 152], "enchanted_item": [162, 242], "arcane_item": [244, 292] },
+    "grail-damsel": { "magic_weapon": [55, 365], "magic_armour": [160, 160], "talisman": [150, 118], "enchanted_item": [160, 202], "arcane_item": [268, 82] },
+    "paladin": { "magic_weapon": [97, 72], "magic_armour": [165, 198], "talisman": [160, 152], "enchanted_item": [162, 242], "arcane_item": [244, 292] },
+    "priestesses-of-shallya": { "magic_weapon": [55, 105], "magic_armour": [155, 185], "talisman": [160, 140], "enchanted_item": [128, 242], "arcane_item": [265, 105] },
+    "prophetess": { "magic_weapon": [55, 365], "magic_armour": [160, 160], "talisman": [150, 118], "enchanted_item": [160, 202], "arcane_item": [268, 82] }
+  },
   "chaos-dwarfs": {
     "bull-centaur-taur-ruk": { "magic_weapon": [215, 50], "magic_armour": [160, 220], "talisman": [205, 160], "enchanted_item": [200, 255], "arcane_item": [276, 256] },
     "daemonsmith": { "magic_weapon": [45, 140], "magic_armour": [225, 225], "talisman": [165, 200], "enchanted_item": [175, 260], "arcane_item": [275, 205] },
