@@ -1,5 +1,8 @@
 @using Warhammer.Models.Domain
 @using Warhammer.Models.Json
+@using Warhammer.Services
+
+@inject IGameDataRepository Repo
 
 @if (Unit != null && Configuration != null)
 {
@@ -60,7 +63,8 @@
                        Configuration="Configuration"
                        ConfigurationChanged="ConfigurationChanged"
                        FactionExtras="FactionExtras"
-                       ForArmyList="ForArmyList" />
+                       ForArmyList="ForArmyList"
+                       SectionFooter="SectionFooter" />
 
     @if (!ForArmyList)
     {
@@ -77,7 +81,9 @@
 
     @if (UsesArmoury)
     {
+        var inline = InlineSlots;
         var carried = Armoury.Slots(Configuration)
+            .Where(s => !inline.Contains(s.Slot))
             .SelectMany(s => (s.Item is null ? s.Extras : s.Extras.Prepend(s.Item))
                 .Select(item => (State: s, Item: item, Why: Armoury.NotAllowedReason(Configuration, s, item))))
             .ToList();
@@ -112,7 +118,7 @@
             }
             else
             {
-                <div class="small text-body-secondary fst-italic">No magic items yet</div>
+                <div class="small text-body-secondary fst-italic">@(inline.Count > 0 ? "No other magic items yet" : "No magic items yet")</div>
             }
         </div>
     }
@@ -189,6 +195,93 @@
     // A character with an allowance picks its items in the Armoury window; a rune list (Dwarfs)
     // keeps the dropdown, since runes combine on one item and the window has one box per slot.
     private bool UsesArmoury => Configuration is not null && Armoury.UsesWindow(Configuration, AllMagicItems);
+
+    // ─── The magic weapon and armour inside the Builder's Weapons and Armour sections ──
+
+    /// <summary>
+    /// The slots whose magic item the Builder shows inside the options editor's own section, beside
+    /// the bought gear it can leave unused; the summary below lists the rest.
+    /// </summary>
+    private IReadOnlySet<ArmourySlot> InlineSlots
+    {
+        get
+        {
+            var slots = new HashSet<ArmourySlot>();
+            if (!ForArmyList || !UsesArmoury || Unit is null) return slots;
+            var sections = OptionLayout.Arrange(Unit.Options).Select(p => p.Section).ToHashSet();
+            if (sections.Contains(OptionSection.Weapons)) slots.Add(ArmourySlot.Weapon);
+            if (sections.Contains(OptionSection.Armour)) slots.Add(ArmourySlot.Armour);
+            return slots;
+        }
+    }
+
+    private RenderFragment<OptionSection>? SectionFooter =>
+        InlineSlots.Count > 0 ? new RenderFragment<OptionSection>(SectionGear) : null;
+
+    private RenderFragment SectionGear(OptionSection section) => section switch
+    {
+        OptionSection.Weapons when InlineSlots.Contains(ArmourySlot.Weapon) => SlotGear(ArmourySlot.Weapon, section),
+        OptionSection.Armour when InlineSlots.Contains(ArmourySlot.Armour) => SlotGear(ArmourySlot.Armour, section),
+        _ => builder => { },
+    };
+
+    /// <summary>The slot's magic item with a way into the Armoury, the bought gear it leaves unused, and what the model ends up with.</summary>
+    private RenderFragment SlotGear(ArmourySlot slot, OptionSection section)
+    {
+        var cfg = Configuration!;
+        var options = Wargear.Groups(cfg, section).Select(g => g.OptionIndex).ToHashSet();
+        var unused = Wargear.Unused(cfg).Where(u => options.Contains(u.Group.OptionIndex)).ToList();
+        var item = Armoury.Slot(cfg, slot).Item;
+        var label = ArmourySlots.Label(slot);
+        var fact = slot == ArmourySlot.Weapon
+            ? $"Fights with {FightsWith(cfg)}"
+            : Wargear.ArmourSave(cfg) is { } save ? $"Armour save {save}+" : "No armour save";
+
+        return @<div class="unit-slot-gear">
+            @foreach (var gear in unused)
+            {
+                <div class="unit-gear-warn" role="note">
+                    <StatusIcon Severity="ValidationSeverity.Warning" Size="13" />
+                    <span class="flex-grow-1"><strong>@gear.Choice.Name</strong>: @gear.Choice.NotUsedReason</span>
+                    <button type="button" class="btn btn-sm btn-outline-warning py-0 text-nowrap"
+                            @onclick="() => DropAsync(gear)">Drop it · −@GearCost(gear.Choice).ToString("0.#") pts</button>
+                </div>
+            }
+            <div class="unit-magic-line">
+                <span class="unit-magic-label">@label</span>
+                <span class="unit-magic-name @(item is null ? "is-empty" : null)">@(item?.Name ?? "None")</span>
+                @if (item is not null)
+                {
+                    <span class="unit-magic-pts">@item.PointsCost.ToString("F0") pts</span>
+                }
+                <ArmouryButton Configuration="cfg"
+                               ConfigurationChanged="ConfigurationChanged"
+                               MagicItems="AllMagicItems"
+                               Slot="slot"
+                               class="btn btn-outline-secondary btn-sm py-0"
+                               aria-label="@($"Choose the {label.ToLowerInvariant()} in the Armoury")">Armoury</ArmouryButton>
+            </div>
+            <div class="small text-body-secondary">@fact</div>
+        </div>;
+    }
+
+    private double GearCost(WargearChoice choice) =>
+        choice.PerModel ? choice.Points * Configuration!.ModelCount : choice.Points;
+
+    private async Task DropAsync(UnusedWargear gear)
+    {
+        if (Configuration is null) return;
+        if (Wargear.Set(Configuration, gear.Group.OptionIndex, gear.Choice.ChoiceIndex, false))
+            await ConfigurationChanged.InvokeAsync(Configuration);
+    }
+
+    /// <summary>The weapon the model fights with: its magic weapon, else its own weapon by the core table's name.</summary>
+    private string FightsWith(UnitConfiguration cfg)
+    {
+        if (cfg.MagicWeapon is { } magic) return magic.Name;
+        var name = Repo.GetWeapon(cfg.FightingWeapon)?.Name ?? "hand weapon";
+        return name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..].ToLowerInvariant();
+    }
 
     private async Task OnCustomNameChanged(ChangeEventArgs e)
     {

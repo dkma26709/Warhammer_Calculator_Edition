@@ -147,7 +147,7 @@
                             <div class="fw-bold text-truncate">@opp.Unit.Name</div>
                             <div class="small text-body-secondary text-truncate">
                                 @FactionKeyExtensions.DisplayNameForJsonKey(opp.FactionKey) · @opp.Config.ModelCount model@(opp.Config.ModelCount == 1 ? "" : "s") ·
-                                @opp.Config.SelectedWeapon.ToJsonKey()
+                                @opp.Config.FightingWeapon.ToJsonKey()
                             </div>
                         </div>
                         <span class="wr-entry-pts">@($"{opp.Config.TotalPointsCost:F0}") <span class="small fw-normal text-body-secondary">pts</span></span>

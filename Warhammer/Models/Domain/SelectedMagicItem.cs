@@ -1,3 +1,5 @@
+using Warhammer.Models.Enums;
+
 namespace Warhammer.Models.Domain;
 
 /// <summary>
@@ -17,4 +19,13 @@ public record SelectedMagicItem
 
     /// <summary>The combat modifier this item applies. Configured by the user via the modifier editor.</summary>
     public UnitModifier Modifier { get; init; } = new();
+
+    /// <summary>
+    /// The close combat weapon a magic weapon counts as; null for a hand weapon. Read from the
+    /// item pool by <see cref="MagicItemGear"/>, never saved with a list.
+    /// </summary>
+    public CloseCombatWeaponKey? CountsAs { get; init; }
+
+    /// <summary>What a magic armour is worn as. Read from the item pool by <see cref="MagicItemGear"/>, never saved with a list.</summary>
+    public MagicArmourKind ArmourKind { get; init; }
 }

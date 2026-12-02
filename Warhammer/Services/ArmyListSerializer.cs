@@ -147,6 +147,7 @@ public class ArmyListSerializer
                 g => g.FirstOrDefault(u => u.Category != UnitCategory.CharacterMounts) ?? g.First(),
                 StringComparer.OrdinalIgnoreCase);
         var upgradeCosts = await LoadFactionUpgradeCostsAsync(faction);
+        var itemPool = await LoadMagicItemPoolAsync(faction);
 
         var list = new ArmyList
         {
@@ -164,7 +165,7 @@ public class ArmyListSerializer
                 continue;
             }
 
-            var cfg = ApplyUnitDto(unit, entry, upgradeCosts, warnings);
+            var cfg = ApplyUnitDto(unit, entry, upgradeCosts, itemPool, warnings);
             list.Units.Add(cfg);
         }
 
@@ -200,10 +201,39 @@ public class ArmyListSerializer
         return costs;
     }
 
+    /// <summary>
+    /// The common and faction magic items. Saved lists store only an item's name, category and
+    /// price, so the gear it counts as (<see cref="MagicItemGear"/>) is read again from here.
+    /// </summary>
+    private async Task<List<MagicItemEntry>> LoadMagicItemPoolAsync(FactionKey faction)
+    {
+        var pool = new List<MagicItemEntry>();
+        try
+        {
+            pool.AddRange(await _repo.GetCommonMagicItemsAsync());
+        }
+        catch (Exception)
+        {
+            // No common list: faction items still match.
+        }
+
+        try
+        {
+            pool.AddRange((await _repo.GetFactionExtrasAsync(faction)).MagicItems);
+        }
+        catch (Exception)
+        {
+            // No extras: items keep the default gear.
+        }
+
+        return pool;
+    }
+
     private static UnitConfiguration ApplyUnitDto(
         Unit unit,
         ArmyListUnitDto dto,
         Dictionary<string, Dictionary<string, string>> upgradeCosts,
+        IReadOnlyList<MagicItemEntry> itemPool,
         List<string> warnings)
     {
         var cfg = new UnitConfiguration(unit)
@@ -279,13 +309,13 @@ public class ArmyListSerializer
 
         foreach (var mi in dto.MagicItems)
         {
-            cfg.SelectedMagicItems.Add(new SelectedMagicItem
+            cfg.SelectedMagicItems.Add(MagicItemGear.WithGearFrom(new SelectedMagicItem
             {
                 Name = mi.Name,
                 Category = mi.Category,
                 PointsCost = mi.PointsCost,
                 Modifier = mi.Modifier,
-            });
+            }, itemPool));
         }
 
         if (dto.Banner != null)

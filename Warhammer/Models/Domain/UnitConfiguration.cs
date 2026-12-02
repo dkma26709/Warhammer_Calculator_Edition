@@ -620,13 +620,36 @@ public class UnitConfiguration
             .FirstOrDefault(CloseCombatWeaponKey.HandWeapon);
     }
 
+    // ─── Magic gear ──────────────────────────────────────────────
+
+    /// <summary>The magic weapon the model carries, the first in <see cref="SelectedMagicItems"/>; null when none.</summary>
+    public SelectedMagicItem? MagicWeapon =>
+        SelectedMagicItems.FirstOrDefault(i => i.Category == MagicItemCategories.MagicWeapon);
+
+    /// <summary>The magic armour the model wears as its suit of body armour; null when none.</summary>
+    public SelectedMagicItem? MagicBodyArmour =>
+        SelectedMagicItems.FirstOrDefault(i =>
+            i.Category == MagicItemCategories.MagicArmour && MagicItemGear.IsSuit(i.ArmourKind));
+
+    /// <summary>The magic armour the model carries as its shield; null when none.</summary>
+    public SelectedMagicItem? MagicShield =>
+        SelectedMagicItems.FirstOrDefault(i =>
+            i.Category == MagicItemCategories.MagicArmour && i.ArmourKind == MagicArmourKind.Shield);
+
+    /// <summary>
+    /// The weapon the model fights with: what its magic weapon counts as when it carries one,
+    /// else <see cref="SelectedWeapon"/>. A weapon it bought besides a magic one is carried but not used.
+    /// </summary>
+    public CloseCombatWeaponKey FightingWeapon =>
+        MagicWeapon is { } magic ? magic.CountsAs ?? CloseCombatWeaponKey.HandWeapon : SelectedWeapon;
+
     // ─── Resolved equipment access ───────────────────────────────
 
-    /// <summary>Get the selected weapon as a resolved <see cref="Weapon"/> domain object.</summary>
+    /// <summary>Get the <see cref="FightingWeapon"/> as a resolved <see cref="Weapon"/> domain object.</summary>
     public Weapon? GetSelectedResolvedWeapon()
     {
         return ResolvedUnit.BaseModel.Weapons
-            .FirstOrDefault(w => w.Key == SelectedWeapon);
+            .FirstOrDefault(w => w.Key == FightingWeapon);
     }
 
     /// <summary>
@@ -636,7 +659,7 @@ public class UnitConfiguration
     /// belong to the attack and are applied by <c>AttackResolver</c>, not here.
     /// </summary>
     /// <param name="selectedWeapon">
-    /// The resolved <see cref="SelectedWeapon"/>. Passed in because falling back to the core
+    /// The resolved <see cref="FightingWeapon"/>. Passed in because falling back to the core
     /// weapon table needs the repository, which this type has no handle on.
     /// </param>
     public int? BaseParry(Weapon? selectedWeapon)
@@ -646,7 +669,7 @@ public class UnitConfiguration
         if (selectedWeapon?.Rules.Parry is { } weaponParry)
             parry = parry is { } own ? Math.Min(own, weaponParry) : weaponParry;
 
-        if (SelectedWeapon == CloseCombatWeaponKey.HandWeapon)
+        if (FightingWeapon == CloseCombatWeaponKey.HandWeapon)
         {
             foreach (var armourKey in EffectiveArmour)
             {
@@ -764,7 +787,8 @@ public class UnitConfiguration
         choice.Name.Any(n => OptionLayout.KindOf(n) == GearKind.CloseCombatWeapon);
 
     /// <summary>
-    /// All armour keys the unit currently has, considering base equipment and selected upgrades.
+    /// All armour keys the unit currently has, considering base equipment, selected upgrades and
+    /// magic armour worn as a suit or carried as a shield.
     /// </summary>
     public List<ArmourKey> EffectiveArmour
     {
@@ -773,8 +797,26 @@ public class UnitConfiguration
             var armour = new List<ArmourKey>(BaseArmourKeys);
             ApplyArmourUpgrades(armour);
             KeepBestBodyArmour(armour);
+            ApplyMagicArmour(armour);
             return armour;
         }
+    }
+
+    /// <summary>
+    /// A magic suit replaces every other suit, in the place of the first; a magic shield is the
+    /// model's one shield. Helms, cloaks and other magic armour change nothing here.
+    /// </summary>
+    private void ApplyMagicArmour(List<ArmourKey> keys)
+    {
+        if (MagicBodyArmour is { } suit && MagicItemGear.ArmourKeyOf(suit.ArmourKind) is { } suitKey)
+        {
+            int at = keys.FindIndex(IsBodyArmour);
+            keys.RemoveAll(IsBodyArmour);
+            keys.Insert(at >= 0 ? at : keys.Count, suitKey);
+        }
+
+        if (MagicShield is not null && !keys.Contains(ArmourKey.Shields))
+            keys.Add(ArmourKey.Shields);
     }
 
     /// <summary>True for the mutually exclusive body armour suits.</summary>

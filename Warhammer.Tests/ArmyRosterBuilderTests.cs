@@ -332,6 +332,55 @@ public class ArmyRosterBuilderTests
         Assert.Contains("Hand Weapon", equipment);
     }
 
+    /// <summary>A General who bought a great weapon and carries a shield, as the Builder leaves the entry.</summary>
+    private static UnitConfiguration GreatWeaponGeneral(bool withMagicSword)
+    {
+        var options = new List<UnitOption>
+        {
+            new()
+            {
+                Type = "equipment",
+                Action = "add",
+                Choices = [new OptionChoice { Name = ["Great weapon"], Points = 15 }],
+            },
+        };
+        var unit = TestHelpers.MakeUnit(
+                name: "General", troopType: "Infantry (Character)", equipment: "Hand weapon, Shield", options: options)
+            with { Category = UnitCategory.Characters };
+
+        return Configure(unit, c =>
+        {
+            c.SelectedUpgrades[0] = 0;
+            c.SelectedWeapon = c.ListedWeapon;
+            if (withMagicSword)
+                c.SelectedMagicItems.Add(new SelectedMagicItem
+                {
+                    Name = "Sword of Might", Category = MagicItemCategories.MagicWeapon, PointsCost = 15,
+                });
+        });
+    }
+
+    [Fact]
+    public void A_WeaponAMagicWeaponLeavesUnused_IsListedLastAsNotUsed()
+    {
+        var entry = Only(MakeBuilder().Build(MakeList(GreatWeaponGeneral(withMagicSword: true))));
+
+        Assert.Equal("Hand Weapon", entry.Equipment[0]);
+        Assert.Equal("Great Weapon (not used)", entry.Equipment[1]);
+        Assert.DoesNotContain("Great Weapon", entry.Equipment);
+        Assert.Contains("Parry 6+", entry.Saves);
+    }
+
+    [Fact]
+    public void Without_AMagicWeapon_TheBoughtGreatWeaponLeads_AndTheShieldGivesNoParry()
+    {
+        var entry = Only(MakeBuilder().Build(MakeList(GreatWeaponGeneral(withMagicSword: false))));
+
+        Assert.Equal("Great Weapon", entry.Equipment[0]);
+        Assert.DoesNotContain(entry.Equipment, e => e.EndsWith("(not used)"));
+        Assert.DoesNotContain(entry.Saves, s => s.StartsWith("Parry"));
+    }
+
     /// <summary>
     /// Gear the equipment parser has no key for — a book's own invention — has nowhere else to
     /// appear, so it has to survive as the name the book gave it.

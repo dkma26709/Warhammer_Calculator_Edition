@@ -6,6 +6,7 @@
 
 @inject PortraitService Portraits
 @inject ItemPinService ItemPins
+@inject IGameDataRepository Repo
 @inject IJSRuntime JS
 
 @* The magic item window: the unit card in the middle, the item slots in two rails beside it, each
@@ -54,7 +55,7 @@
                     @foreach (var box in _plan.Boxes)
                     {
                         if (!IsShown(box.Slot) || box.PinX is not double px || box.PinY is not double py) continue;
-                        var active = box.Slot == _active;
+                        var active = IsActive(box.Slot);
                         var icon = active ? 18 : 14;
                         <g class="armoury-pin @StatusClass(StateOf(box.Slot)) @(active ? "is-active" : null)">
                             <circle cx="@Num(px)" cy="@Num(py)" r="@(active ? 17 : 13)" />
@@ -70,12 +71,13 @@
                 {
                     if (!IsShown(box.Slot)) continue;
                     var state = StateOf(box.Slot);
-                    var active = box.Slot == _active;
+                    var active = IsActive(box.Slot);
+                    var gear = GearTag(box.Slot);
                     <button type="button"
                             class="armoury-slot @StatusClass(state) @(active ? "is-active" : null)"
                             style="--x:@Pct(box.CentreX - RailsLayout.Tile / 2, RailsLayout.StageWidth); --y:@Pct(box.CentreY - RailsLayout.Tile / 2, RailsLayout.StageHeight)"
                             aria-pressed="@(active ? "true" : "false")"
-                            aria-label="@SlotLabel(state)"
+                            aria-label="@(SlotLabel(state) + GearLabel(gear))"
                             @onclick="() => Select(box.Slot)">
                         <span class="armoury-slot-frame">
                             <span class="armoury-slot-face">
@@ -84,6 +86,16 @@
                                 <span class="armoury-slot-name">@ShortText(state)</span>
                             </span>
                         </span>
+                        @if (gear.Count > 0)
+                        {
+                            @* The bought gear the slot also holds, on a steel tag across the box's foot; a piece a magic item puts out of use is struck through. *@
+                            <span class="armoury-slot-gear" aria-hidden="true">
+                                @for (int i = 0; i < gear.Count; i++)
+                                {
+                                    @(i > 0 ? " + " : "")<span class="@(gear[i].Unused ? "is-unused" : null)">@gear[i].Text</span>
+                                }
+                            </span>
+                        }
                         @if (state.Item is { } item)
                         {
                             <span class="armoury-badge" aria-hidden="true">@Pts(item.PointsCost)</span>
@@ -96,6 +108,27 @@
                         }
                     </button>
                 }
+                @if (GearOf(OptionSection.Mount).Count > 0)
+                {
+                    @* The mount has no spot on the painting: a steel bar under the card's feet. *@
+                    var mount = Selected(OptionSection.Mount).FirstOrDefault();
+                    var mountLabel = mount is null ? "Mount: on foot" : $"Mount: {mount.Choice.Name}, {Pts(CostOf(mount.Choice))} points";
+                    <button type="button"
+                            class="armoury-mount @(mount is null ? "is-empty" : "is-equipped") @(_onMount ? "is-active" : null)"
+                            aria-pressed="@(_onMount ? "true" : "false")"
+                            aria-label="@mountLabel"
+                            @onclick="SelectMount">
+                        <svg class="armoury-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="@MountGlyph" /></svg>
+                        <span class="armoury-mount-text">
+                            <span class="armoury-slot-cap">Mount</span>
+                            <span class="armoury-mount-name">@(mount?.Choice.Name ?? "On foot")</span>
+                        </span>
+                        @if (mount is { } ridden)
+                        {
+                            <span class="armoury-mount-pts">+@Pts(CostOf(ridden.Choice))</span>
+                        }
+                    </button>
+                }
             </div>
         }
     </section>
@@ -103,12 +136,18 @@
     <section class="armoury-list" aria-labelledby="armoury-list-title">
         <div class="armoury-list-head">
             <span class="armoury-diamond" aria-hidden="true"></span>
-            <h3 id="armoury-list-title">@MagicItemCategories.Plural(ArmourySlots.CategoryOf(_active))</h3>
-            <span class="armoury-count">@(ActiveState.IsLocked ? "locked" : $"{Rows.Count} items")</span>
-            <span class="armoury-rule-note">one per model</span>
+            <h3 id="armoury-list-title">@ListTitle</h3>
+            <span class="armoury-count">@ListCount</span>
+            <span class="armoury-rule-note">@ListNote</span>
         </div>
 
-        @if (ActiveState.IsLocked)
+        @if (_onMount)
+        {
+            <div class="armoury-rows">
+                @GearGroups(GearOf(OptionSection.Mount))
+            </div>
+        }
+        else if (ActiveState.IsLocked)
         {
             <div class="armoury-locked">
                 <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="@LockGlyph" /></svg>
@@ -138,15 +177,24 @@
                     </span>
                 </div>
             }
-            <div class="armoury-search">
-                <label for="armoury-q" class="visually-hidden">Search @Noun(_active)</label>
-                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M21 21l-4.3-4.3" /></svg>
-                <input id="armoury-q" type="search" placeholder="Search @Noun(_active)" autocomplete="off"
-                       value="@_query" @oninput="e => _query = e.Value?.ToString() ?? string.Empty"
-                       @onkeydown="OnSearchKeyDown" @onkeydown:stopPropagation="true" />
-            </div>
+            var gear = GearOf(SectionOf(_active));
+            @if (gear.Count == 0)
+            {
+                @SearchBox
+            }
 
             <div class="armoury-rows">
+                @if (gear.Count > 0)
+                {
+                    @* The slot's bought gear first, then its magic items, which come out of the allowance. *@
+                    @GearGroups(gear)
+                    <div class="armoury-magic-head">
+                        <svg class="armoury-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="@Glyph(_active)" /></svg>
+                        <span class="armoury-magic-title">@MagicItemCategories.Plural(ArmourySlots.CategoryOf(_active))</span>
+                        <span class="armoury-gear-note">from the allowance</span>
+                    </div>
+                    @SearchBox
+                }
                 @foreach (var choice in Rows)
                 {
                     var current = ActiveState.Item;
@@ -189,6 +237,13 @@
                             {
                                 <span class="armoury-row-state">Swaps out @HeldNames · @SwapCost(choice.Cost - HeldCost)</span>
                             }
+                            @if (!choice.IsEquipped && !over && DisplacedNote(choice) is { } displaced)
+                            {
+                                <span class="armoury-row-state is-gear">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="@SwapGlyph" /></svg>
+                                    @displaced
+                                </span>
+                            }
                         </span>
                         <span class="armoury-row-pts">
                             <span class="armoury-row-cost">@Pts(choice.Cost)</span>
@@ -211,9 +266,13 @@
     <aside class="armoury-load" aria-label="Loadout">
         <div class="armoury-load-head">
             <h3>Loadout</h3>
-            <span><strong>@Pts(Spent)</strong> / @Budget pts</span>
+            <span>Unit <strong>@Pts(Configuration.TotalPointsCost)</strong> pts</span>
         </div>
         <div>
+            <div class="armoury-meter-label">
+                <span>Magic items</span>
+                <span>@Pts(Spent) / @Budget pts</span>
+            </div>
             <div class="armoury-meter" role="meter" aria-label="Magic item allowance spent"
                  aria-valuemin="0" aria-valuemax="@Budget" aria-valuenow="@Pts(Spent)">
                 <div class="armoury-meter-fill" style="width:@MeterWidth"></div>
@@ -315,6 +374,45 @@
             }
         </ul>
 
+        @if (HasGear)
+        {
+            var bought = ArmourySections.SelectMany(Selected).ToList();
+            <div class="armoury-wargear">
+                <div class="armoury-wargear-head">
+                    <span>Wargear</span>
+                    <span>+@Pts(Wargear.Points(Configuration)) pts · unit points</span>
+                </div>
+                @if (bought.Count == 0)
+                {
+                    <div class="armoury-wargear-empty">Nothing bought</div>
+                }
+                else
+                {
+                    <ul class="armoury-wargear-list">
+                        @foreach (var pick in bought)
+                        {
+                            var unused = pick.Choice.NotUsedReason is not null;
+                            <li>
+                                <button type="button" class="armoury-wargear-go"
+                                        aria-label="@($"Change {pick.Group.Label.ToLowerInvariant()}: {pick.Choice.Name}{(unused ? ", not in use" : "")}")"
+                                        @onclick="() => GoTo(pick.Section)">
+                                    <span class="armoury-wargear-text">
+                                        <span class="armoury-wargear-cap">@pick.Group.Label</span>
+                                        <span class="armoury-wargear-name @(unused ? "is-unused" : null)">@pick.Choice.Name</span>
+                                    </span>
+                                    @if (unused)
+                                    {
+                                        <span class="armoury-wargear-flag">@(pick.Section == OptionSection.Weapons ? "not used" : "replaced")</span>
+                                    }
+                                </button>
+                                <span class="armoury-ledger-pts">+@Pts(CostOf(pick.Choice))</span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+
         <div class="armoury-profile">
             <div class="armoury-profile-label">Profile with this loadout</div>
             <div class="armoury-profile-grid">
@@ -328,13 +426,20 @@
                 }
             </div>
         </div>
+
+        <dl class="armoury-facts">
+            <dt>Fights with</dt>
+            <dd>@FightsWith</dd>
+            <dt>Armour save</dt>
+            <dd>@(Wargear.ArmourSave(Configuration) is { } save ? $"{save}+" : "none")</dd>
+        </dl>
     </aside>
 
     <footer class="armoury-foot">
-        <span class="armoury-foot-note">One item from each list per model · most items once per army</span>
+        <span class="armoury-foot-note">One magic item from each list per model · wargear costs unit points</span>
         <div class="armoury-foot-actions">
             <button type="button" class="armoury-btn" disabled="@(!_slots.Any(s => s.Item is not null))"
-                    @onclick="ClearAllAsync">Take off all</button>
+                    @onclick="ClearAllAsync">Take off magic items</button>
             <button type="button" class="armoury-btn is-primary" @ref="_doneButton" @onclick="CloseAsync">Done</button>
         </div>
     </footer>
@@ -359,9 +464,27 @@
 
     [Parameter] public EventCallback OnClose { get; set; }
 
+    /// <summary>The slot the window opens at; the magic weapon when null or not shown.</summary>
+    [Parameter] public ArmourySlot? InitialSlot { get; set; }
+
+    /// <summary>True to open at the mount, where the unit has a mount option.</summary>
+    [Parameter] public bool OpenAtMount { get; set; }
+
     private const string LockGlyph = "M7 11V8a5 5 0 0 1 10 0v3 M5 11h14v10H5z";
     private const string WarnGlyph = "M12 3L22 20H2Z M12 10v4 M12 17v.5";
     private const string InfoGlyph = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 11v6 M12 7.5v.5";
+    private const string SwapGlyph = "M4 9h15l-4-4 M20 15H5l4 4";
+    private const string MountGlyph = "M6 20V11a6 6 0 0 1 12 0v9 M4 20h4 M16 20h4 M9 9v.5 M15 9v.5";
+
+    /// <summary>The editor sections the window offers as bought gear, in display order.</summary>
+    private static readonly OptionSection[] ArmourySections = [OptionSection.Weapons, OptionSection.Armour, OptionSection.Mount];
+
+    /// <summary>One bought choice with the group and section it sits in.</summary>
+    private sealed record Picked(OptionSection Section, WargearGroup Group, WargearChoice Choice);
+
+    private bool _onMount;
+    private IReadOnlyDictionary<OptionSection, IReadOnlyList<WargearGroup>> _gear =
+        new Dictionary<OptionSection, IReadOnlyList<WargearGroup>>();
 
     private ElementReference _dialog;
     private ElementReference _closeButton;
@@ -385,13 +508,14 @@
         string.Join(" and ", Configuration.AllowanceUpgradeCategories.Select(c => c.Replace('_', ' ')));
 
     private ArmourySlotState ActiveState => StateOf(_active);
-    private RailsBox? ActiveBox => _plan.Boxes.FirstOrDefault(b => b.Slot == _active);
+    private RailsBox? ActiveBox => _onMount ? null : _plan.Boxes.FirstOrDefault(b => b.Slot == _active);
+    private bool IsActive(ArmourySlot slot) => !_onMount && slot == _active;
 
     private string FaintLeads
     {
         get
         {
-            var paths = _plan.Boxes.Where(b => b.Slot != _active && b.LeaderPath is not null).Select(b => b.LeaderPath);
+            var paths = _plan.Boxes.Where(b => !IsActive(b.Slot) && b.LeaderPath is not null).Select(b => b.LeaderPath);
             var joined = string.Join(" ", paths);
             return joined.Length == 0 ? "M0 0" : joined;
         }
@@ -417,7 +541,9 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (InitialSlot is { } slot) _active = slot;
         RefreshSlots();
+        _onMount = OpenAtMount && GearOf(OptionSection.Mount).Count > 0;
         await Task.WhenAll(Portraits.EnsureLoadedAsync(), ItemPins.EnsureLoadedAsync());
         _hasCard = Portraits.HasPortrait(Unit.Faction, Unit.Name) && await IsCardAsync();
         // A card without circle spots yet shows its boxes without leaders; the drawn figure always has them.
@@ -446,6 +572,8 @@
     {
         _slots = Armoury.Slots(Configuration);
         if (!IsShown(_active)) _active = ArmourySlot.Weapon;
+        _gear = ArmourySections.ToDictionary(section => section, section => Wargear.Groups(Configuration, section));
+        if (_onMount && GearOf(OptionSection.Mount).Count == 0) _onMount = false;
     }
 
     private bool IsShown(ArmourySlot slot) => _slots.Any(s => s.Slot == slot);
@@ -464,10 +592,183 @@
 
     private void Select(ArmourySlot slot)
     {
-        if (_active == slot) return;
+        if (IsActive(slot)) return;
+        _onMount = false;
         _active = slot;
         _query = string.Empty;
     }
+
+    private void SelectMount()
+    {
+        _onMount = true;
+        _query = string.Empty;
+    }
+
+    private void GoTo(OptionSection section)
+    {
+        if (section == OptionSection.Mount) SelectMount();
+        else Select(section == OptionSection.Armour ? ArmourySlot.Armour : ArmourySlot.Weapon);
+    }
+
+    // ─── Bought gear ─────────────────────────────────────────────
+
+    private IReadOnlyList<WargearGroup> GearOf(OptionSection section) =>
+        _gear.TryGetValue(section, out var groups) ? groups : [];
+
+    private IEnumerable<Picked> Selected(OptionSection section) =>
+        GearOf(section).SelectMany(g => g.Choices.Where(c => c.IsSelected).Select(c => new Picked(section, g, c)));
+
+    private bool HasGear => ArmourySections.Any(section => GearOf(section).Count > 0);
+
+    /// <summary>The editor section whose bought gear a slot's list shows above its magic items; Upgrades (none) for the other slots.</summary>
+    private static OptionSection SectionOf(ArmourySlot slot) => slot switch
+    {
+        ArmourySlot.Weapon => OptionSection.Weapons,
+        ArmourySlot.Armour => OptionSection.Armour,
+        _ => OptionSection.Upgrades,
+    };
+
+    /// <summary>
+    /// What a box's steel tag names: each piece of the slot's bought gear and whether a magic item puts
+    /// it out of use. Beside another piece a suit drops its "armour" ("Heavy + Shield") to fit the tag.
+    /// </summary>
+    private IReadOnlyList<(string Text, bool Unused)> GearTag(ArmourySlot slot)
+    {
+        var picks = Selected(SectionOf(slot)).ToList();
+        string Short(string name) => picks.Count > 1 && name.EndsWith(" armour", StringComparison.OrdinalIgnoreCase)
+            ? name[..^" armour".Length]
+            : name;
+        return picks.Select(p => (Short(p.Choice.Name), p.Choice.NotUsedReason is not null)).ToList();
+    }
+
+    private static string GearLabel(IReadOnlyList<(string Text, bool Unused)> tag) =>
+        tag.Count == 0 ? "" : "; bought: " + string.Join(", ", tag.Select(t => t.Unused ? $"{t.Text} (not in use)" : t.Text));
+
+    /// <summary>What a choice costs the unit: per model times the models where the book prices it so.</summary>
+    private double CostOf(WargearChoice choice) =>
+        choice.PerModel ? choice.Points * Configuration.ModelCount : choice.Points;
+
+    private static string GearCost(WargearChoice choice) =>
+        choice.Points == 0 ? "free" : $"+{Pts(choice.Points)}{(choice.PerModel ? "/model" : "")}";
+
+    private static string NoneLabel(WargearGroup group) => group.Label == "Mount" ? "On foot" : "None";
+
+    private async Task ToggleGearAsync(WargearGroup group, WargearChoice choice)
+    {
+        // One of several stays chosen when clicked again; "None" is how it is cleared.
+        if (choice.IsSelected && group.Control == WargearControl.Pick) return;
+        if (Wargear.Set(Configuration, group.OptionIndex, choice.ChoiceIndex, !choice.IsSelected))
+            await NotifyAsync();
+    }
+
+    private async Task ClearGroupAsync(WargearGroup group)
+    {
+        var changed = false;
+        foreach (var choice in group.Choices.Where(c => c.IsSelected))
+            changed |= Wargear.Set(Configuration, group.OptionIndex, choice.ChoiceIndex, false);
+        if (changed) await NotifyAsync();
+    }
+
+    private async Task DropAsync(WargearGroup group, WargearChoice choice)
+    {
+        if (!Wargear.Set(Configuration, group.OptionIndex, choice.ChoiceIndex, false)) return;
+        _refocus = true;
+        await NotifyAsync();
+    }
+
+    /// <summary>What a magic item not yet taken would put out of use among the bought gear, when that gear is still in use.</summary>
+    private string? DisplacedNote(ArmouryChoice choice)
+    {
+        var inUse = Wargear.Displaced(Configuration, choice.Entry)
+            .Except(Wargear.Unused(Configuration).Select(u => u.Choice.Name))
+            .ToList();
+        if (inUse.Count == 0) return null;
+        var names = string.Join(" and ", inUse.Select(n => n.ToLowerInvariant()));
+        return choice.Entry.Category == MagicItemCategories.MagicWeapon
+            ? $"Fought with instead of the {names} bought"
+            : $"Takes the place of the {names} bought";
+    }
+
+    /// <summary>The weapon the model fights with: its magic weapon, and what that counts as, or its own weapon.</summary>
+    private string FightsWith
+    {
+        get
+        {
+            if (Configuration.MagicWeapon is { } magic)
+                return magic.CountsAs is { } key ? $"{magic.Name} ({WeaponName(key).ToLowerInvariant()})" : magic.Name;
+            return WeaponName(Configuration.FightingWeapon);
+        }
+    }
+
+    private string WeaponName(CloseCombatWeaponKey key)
+    {
+        var name = Repo.GetWeapon(key)?.Name ?? key.ToJsonKey();
+        return name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..].ToLowerInvariant();
+    }
+
+    private string ListTitle =>
+        _onMount ? "Mount"
+        : GearOf(SectionOf(_active)).Count > 0 ? (_active == ArmourySlot.Armour ? "Armour" : "Weapons")
+        : MagicItemCategories.Plural(ArmourySlots.CategoryOf(_active));
+
+    private string ListCount =>
+        _onMount || GearOf(SectionOf(_active)).Count > 0 ? ""
+        : ActiveState.IsLocked ? "locked" : $"{Rows.Count} items";
+
+    private string ListNote =>
+        _onMount ? ""
+        : GearOf(SectionOf(_active)).Count > 0 ? "bought and magic"
+        : "one per model";
+
+    private RenderFragment SearchBox => @<div class="armoury-search">
+        <label for="armoury-q" class="visually-hidden">Search @Noun(_active)</label>
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M21 21l-4.3-4.3" /></svg>
+        <input id="armoury-q" type="search" placeholder="Search @Noun(_active)" autocomplete="off"
+               value="@_query" @oninput="e => _query = e.Value?.ToString() ?? string.Empty"
+               @onkeydown="OnSearchKeyDown" @onkeydown:stopPropagation="true" />
+    </div>;
+
+    /// <summary>Bought gear as chips, one group per option, with what a magic item puts out of use and a button to drop it.</summary>
+    private RenderFragment GearGroups(IReadOnlyList<WargearGroup> groups) => @<div class="armoury-gear">
+        @foreach (var group in groups)
+        {
+            var none = !group.Choices.Any(c => c.IsSelected);
+            <div class="armoury-gear-group" role="group" aria-label="@group.Label">
+                <div class="armoury-gear-head">
+                    <span class="armoury-gear-title">@group.Label</span>
+                    <span class="armoury-gear-note">@(group.Control == WargearControl.Many ? "any of" : "unit points")</span>
+                </div>
+                <div class="armoury-chips">
+                    @if (group.Control == WargearControl.Pick)
+                    {
+                        <button type="button" class="armoury-chip @(none ? "is-on" : null)"
+                                aria-pressed="@(none ? "true" : "false")"
+                                @onclick="() => ClearGroupAsync(group)">
+                            <span class="armoury-chip-name">@NoneLabel(group)</span>
+                        </button>
+                    }
+                    @foreach (var choice in group.Choices)
+                    {
+                        <button type="button"
+                                class="armoury-chip @(choice.IsSelected ? "is-on" : null) @(choice.NotUsedReason is null ? null : "is-unused")"
+                                aria-pressed="@(choice.IsSelected ? "true" : "false")"
+                                @onclick="() => ToggleGearAsync(group, choice)">
+                            <span class="armoury-chip-name">@choice.Name</span>
+                            <span class="armoury-chip-pts">@GearCost(choice)</span>
+                        </button>
+                    }
+                </div>
+                @foreach (var choice in group.Choices.Where(c => c.NotUsedReason is not null))
+                {
+                    <div class="armoury-gear-warn" role="note">
+                        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="@WarnGlyph" /></svg>
+                        <span>@choice.Name: @choice.NotUsedReason</span>
+                        <button type="button" class="armoury-gear-drop" @onclick="() => DropAsync(group, choice)">Drop it · −@Pts(CostOf(choice)) pts</button>
+                    </div>
+                }
+            </div>
+        }
+    </div>;
 
     private async Task PickAsync(ArmouryChoice choice)
     {

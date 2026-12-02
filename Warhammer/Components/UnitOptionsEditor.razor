@@ -12,7 +12,15 @@
 
 @if (Unit != null && Configuration != null)
 {
-    @if (!ForArmyList && AvailableWeapons.Count > 1)
+    @if (!ForArmyList && Configuration.MagicWeapon is { } magicWeapon)
+    {
+        @* A magic weapon is what the model fights with; the others it carries are not used. *@
+        <div class="mb-2 small">
+            <span class="text-body-secondary">Fights with</span> @magicWeapon.Name
+            <span class="text-body-secondary">(magic weapon; other close combat weapons are carried but not used)</span>
+        </div>
+    }
+    else if (!ForArmyList && AvailableWeapons.Count > 1)
     {
         <div class="mb-2">
             <label class="form-label small text-body-secondary">Fight with</label>
@@ -36,6 +44,7 @@
         {
             @RenderOptionControl(placement)
         }
+        @(SectionFooter?.Invoke(section.Key))
     }
 }
 
@@ -50,6 +59,9 @@
     /// calculator's "Fight with", and the sections are headed.
     /// </summary>
     [Parameter] public bool ForArmyList { get; set; }
+
+    /// <summary>Rendered after each section's controls; the Builder puts the slot's magic item there.</summary>
+    [Parameter] public RenderFragment<OptionSection>? SectionFooter { get; set; }
 
     private string _id = Guid.NewGuid().ToString("N")[..8];
 

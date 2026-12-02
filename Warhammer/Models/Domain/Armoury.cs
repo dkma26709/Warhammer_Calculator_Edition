@@ -231,7 +231,7 @@ public static class Armoury
         // The item already there at the same price keeps the effect the user configured on it.
         var item = IsSame(state.Item, entry, cost.Value)
             ? state.Item!
-            : new SelectedMagicItem { Name = entry.Name, Category = entry.Category, PointsCost = cost.Value };
+            : MagicItemGear.Select(entry, cost.Value);
 
         if (slot == ArmourySlot.Banner)
         {

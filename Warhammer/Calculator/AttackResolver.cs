@@ -550,7 +550,7 @@ public class AttackResolver
         // Own rule, weapon, and shield/buckler with a hand weapon — folded together by
         // UnitConfiguration so the roster sheet prints the figure this rolls against.
         var defenderWeapon = defender.GetSelectedResolvedWeapon()
-            ?? _repo.GetWeapon(defender.SelectedWeapon);
+            ?? _repo.GetWeapon(defender.FightingWeapon);
         int parryValue = defender.BaseParry(defenderWeapon) ?? 7;
 
         int defenderS = defender.PrimaryProfile.S ?? 3;

@@ -153,7 +153,7 @@ public class ArmyRosterBuilder
 
         // Parry and Dodge are save-type rules like the two above; the engine folds Dodge into
         // the ward roll, so leaving it off the sheet loses a save the model actually gets.
-        var weapon = cfg.GetSelectedResolvedWeapon() ?? _repo.GetWeapon(cfg.SelectedWeapon);
+        var weapon = cfg.GetSelectedResolvedWeapon() ?? _repo.GetWeapon(cfg.FightingWeapon);
         if (cfg.BaseParry(weapon) is { } parry) saves.Add($"Parry {parry}+");
         if (rules.Dodge is { } dodge) saves.Add($"Dodge {dodge}+");
 
@@ -162,15 +162,19 @@ public class ArmyRosterBuilder
 
     /// <summary>
     /// What the models carry: close combat weapons, then the rest of the kit, then armour. The
-    /// weapon the list was built around leads, and the effective lists already account for
-    /// upgrades that add or replace gear.
+    /// weapon the model fights with leads, and the effective lists already account for
+    /// upgrades that add or replace gear. Beside a magic weapon every weapon but the hand
+    /// weapon is carried but not used: it follows the used weapons, marked "(not used)".
     /// </summary>
     private IReadOnlyList<string> Equipment(UnitConfiguration cfg)
     {
         var items = new List<string>();
+        bool hasMagicWeapon = cfg.MagicWeapon is not null;
+        bool NotUsed(CloseCombatWeaponKey key) => hasMagicWeapon && key != CloseCombatWeaponKey.HandWeapon;
 
-        foreach (var key in cfg.EffectiveWeapons.OrderByDescending(k => k == cfg.SelectedWeapon))
-            if (_repo.GetWeapon(key) is { } weapon) items.Add(BookCase(weapon.Name));
+        foreach (var key in cfg.EffectiveWeapons.OrderBy(NotUsed).ThenByDescending(k => k == cfg.FightingWeapon))
+            if (_repo.GetWeapon(key) is { } weapon)
+                items.Add(NotUsed(key) ? $"{BookCase(weapon.Name)} (not used)" : BookCase(weapon.Name));
 
         items.AddRange(UnmodelledEquipment(cfg));
 

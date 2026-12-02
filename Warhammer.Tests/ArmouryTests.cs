@@ -973,6 +973,21 @@ public class ArmouryTests
     }
 
     [Fact]
+    public void Equip_CarriesTheGearTheItemCountsAs()
+    {
+        var config = Character(allowance: 100);
+        var maul = Item("Black Maul", "30", MagicItemCategories.MagicWeapon) with { Description = "Great weapon. Crush." };
+        var plate = Item("Plate of Fate", "30", MagicItemCategories.MagicArmour) with { Description = "Heavy armour. Fate." };
+
+        Assert.True(Armoury.Equip(config, ArmourySlot.Weapon, maul));
+        Assert.True(Armoury.Equip(config, ArmourySlot.Armour, plate));
+
+        Assert.Equal(CloseCombatWeaponKey.GreatWeapon, config.MagicWeapon?.CountsAs);
+        Assert.Equal(MagicArmourKind.HeavyArmour, config.MagicBodyArmour?.ArmourKind);
+        Assert.Equal(CloseCombatWeaponKey.GreatWeapon, config.FightingWeapon);
+    }
+
+    [Fact]
     public void Equip_TheBanner_SetsTheSelectedBanner()
     {
         var config = UnitWithStandard();

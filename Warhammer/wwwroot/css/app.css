@@ -1236,6 +1236,12 @@ body {
     --ar-line: #75685a;
     --ar-lead: #8c2f24;
     --ar-hatch: repeating-linear-gradient(135deg, #15110d 0 5px, #1e1914 5px 10px);
+    /* Bought gear (wargear, the mount) is steel, so it never reads as a brass magic slot. */
+    --ar-steel: #25292c;
+    --ar-steel-line: #8d949a;
+    --ar-steel-ink: #e3e7ea;
+    --ar-steel-cap: #c3cacf;
+    --ar-steel-dim: #a9b0b5;
     position: fixed;
     inset: 0;
     z-index: 1056;
@@ -1451,6 +1457,63 @@ body {
     border: 1px solid #8a7c67;
 }
 .armoury-lock-badge svg { width: 13px; height: 13px; fill: none; stroke: var(--wr-text-2); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* The bought gear a slot also holds: a steel tag across the box's foot, struck through when a magic item puts it out of use. */
+.armoury-slot-gear {
+    position: absolute;
+    left: 50%;
+    top: calc(100% - 8 / 528 * 100cqw);
+    width: calc(84 / 528 * 100cqw);
+    height: calc(18 / 528 * 100cqw);
+    transform: translateX(-50%);
+    box-sizing: border-box;
+    padding: 0 calc(3 / 528 * 100cqw);
+    background: var(--ar-steel);
+    border: 1px solid var(--ar-steel-line);
+    border-radius: 2px;
+    box-shadow: 0 1px 3px rgba(46, 30, 16, 0.35);
+    color: var(--ar-steel-ink);
+    font-size: calc(9.5 / 528 * 100cqw);
+    font-weight: 700;
+    line-height: calc(16 / 528 * 100cqw);
+    letter-spacing: 0.03em;
+    text-align: center;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.armoury-slot-gear .is-unused { color: var(--ar-steel-dim); text-decoration: line-through; }
+
+/* The mount has no spot on the painting: a steel bar under the card's feet, outside the rails. */
+.armoury-mount {
+    position: absolute;
+    left: calc(154 / 528 * 100%);
+    top: calc(740 / 792 * 100%);
+    width: calc(220 / 528 * 100cqw);
+    height: calc(44 / 528 * 100cqw);
+    box-sizing: border-box;
+    padding: 0 calc(12 / 528 * 100cqw);
+    display: flex;
+    align-items: center;
+    gap: calc(10 / 528 * 100cqw);
+    background: var(--ar-steel);
+    border: 1px solid var(--ar-steel-line);
+    border-radius: 2px;
+    box-shadow: 0 2px 6px rgba(46, 30, 16, 0.35);
+    color: var(--ar-steel-ink);
+    font: inherit;
+    text-align: left;
+    pointer-events: auto;
+}
+.armoury-mount:hover { filter: brightness(1.15); }
+.armoury-mount.is-active { border: 2px solid var(--wr-brass); box-shadow: 0 0 0 3px rgba(140, 47, 36, 0.35); }
+.armoury-mount .armoury-glyph { flex: none; width: calc(20 / 528 * 100cqw); height: calc(20 / 528 * 100cqw); stroke: var(--ar-steel-cap); }
+.armoury-mount .armoury-slot-cap { font-size: calc(10 / 528 * 100cqw); color: var(--ar-steel-cap); }
+.armoury-mount.is-active .armoury-slot-cap { color: var(--wr-brass-hover); }
+.armoury-mount-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
+.armoury-mount-name { font-size: calc(14 / 528 * 100cqw); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.armoury-mount.is-empty .armoury-mount-name { font-style: italic; color: var(--ar-steel-dim); }
+.armoury-mount-pts { flex: none; font-size: calc(13 / 528 * 100cqw); font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
 
 /* Item list for the chosen slot */
 .armoury-list {
@@ -1550,6 +1613,77 @@ body {
 .armoury-row-state svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .armoury-row-state.is-equipped { font-weight: 700; color: var(--wr-brass-hover); }
 .armoury-row-state.is-over { color: var(--wr-error); }
+.armoury-row-state.is-gear { color: var(--ar-steel-cap); }
+
+/* Bought gear in a slot's list: one group of chips per option, above the slot's magic items. */
+.armoury-rows > .armoury-gear,
+.armoury-rows > .armoury-magic-head,
+.armoury-rows > .armoury-search { flex: none; }
+.armoury-gear { display: flex; flex-direction: column; gap: 10px; }
+.armoury-gear-group {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--wr-rule-soft);
+}
+.armoury-gear-head,
+.armoury-magic-head { display: flex; align-items: center; gap: 8px; }
+.armoury-magic-head { margin-top: 4px; }
+.armoury-gear-title,
+.armoury-magic-title { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.armoury-gear-title { color: var(--ar-steel-cap); }
+.armoury-magic-title { color: var(--wr-brass-hover); white-space: nowrap; }
+.armoury-magic-head .armoury-glyph { flex: none; width: 16px; height: 16px; stroke: var(--wr-brass); }
+.armoury-gear-note { margin-left: auto; font-size: 13px; color: var(--wr-muted); white-space: nowrap; }
+.armoury-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.armoury-chip {
+    min-height: 44px;
+    box-sizing: border-box;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--wr-surface);
+    border: 1px solid var(--ar-line);
+    border-radius: 3px;
+    color: var(--wr-text);
+    font: inherit;
+    text-align: left;
+}
+.armoury-chip:hover { background: var(--wr-surface-hover); }
+.armoury-chip.is-on { padding: 5px 9px; background: #2a2117; border: 2px solid var(--wr-brass); }
+.armoury-chip-name { flex: 1; min-width: 0; font-size: 14px; line-height: 1.2; }
+.armoury-chip-pts { flex: none; font-size: 14px; font-weight: 700; color: var(--wr-text-2); font-variant-numeric: lining-nums tabular-nums; }
+.armoury-chip.is-on .armoury-chip-pts { color: var(--wr-brass-hover); }
+.armoury-chip.is-unused .armoury-chip-name { text-decoration: line-through; }
+.armoury-gear-warn {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 8px 8px 10px;
+    background: #241d12;
+    border: 1px solid #7d6224;
+    border-radius: 3px;
+    font-size: 14px;
+    line-height: 1.35;
+    color: #f4e2b0;
+}
+.armoury-gear-warn > span { flex: 1; }
+.armoury-gear-warn svg { flex: none; margin-top: 2px; fill: none; stroke: var(--wr-warning); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.armoury-gear-drop {
+    flex: none;
+    height: 32px;
+    padding: 0 10px;
+    background: none;
+    border: 1px solid var(--wr-brass);
+    border-radius: 3px;
+    color: var(--wr-brass-hover);
+    font: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+}
+.armoury-gear-drop:hover { background: var(--wr-surface-hover); }
 .armoury-row-pts { flex: none; display: flex; flex-direction: column; align-items: flex-end; padding-top: 1px; }
 .armoury-row-cost { font-size: 22px; font-weight: 700; line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
 .armoury-row.is-equipped .armoury-row-cost { color: var(--wr-brass-hover); }
@@ -1600,6 +1734,58 @@ body {
 .armoury-left.is-over { color: var(--wr-error); font-weight: 700; }
 .armoury-left svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .armoury-note { margin-top: 4px; font-size: 13px; color: var(--wr-muted); }
+.armoury-meter-label {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 5px;
+    font-size: 13px;
+    color: var(--wr-muted);
+    font-variant-numeric: lining-nums tabular-nums;
+}
+.armoury-wargear { display: flex; flex-direction: column; gap: 2px; }
+.armoury-wargear-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ar-steel-cap);
+}
+.armoury-wargear-empty { font-size: 14px; font-style: italic; color: var(--wr-muted); }
+.armoury-wargear-list { list-style: none; margin: 0; padding: 0; }
+.armoury-wargear-list > li { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--wr-rule-soft); }
+.armoury-wargear-go {
+    flex: 1;
+    min-width: 0;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+}
+.armoury-wargear-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.armoury-wargear-cap {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--wr-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.armoury-wargear-name { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.armoury-wargear-name.is-unused { color: var(--wr-muted); text-decoration: line-through; }
+.armoury-wargear-flag { flex: none; padding: 0 6px; border: 1px solid var(--wr-brass); border-radius: 8px; font-size: 11.5px; color: var(--wr-brass-hover); }
+.armoury-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; margin: 0; font-size: 14px; }
+.armoury-facts dt { font-weight: 400; color: var(--wr-muted); }
+.armoury-facts dd { margin: 0; color: var(--wr-text); }
 .armoury-ledger { list-style: none; margin: 0; padding: 0; }
 .armoury-ledger > li { border-bottom: 1px solid var(--wr-rule-soft); padding-bottom: 4px; }
 .armoury-ledger-row { display: flex; align-items: center; gap: 6px; }
@@ -1711,6 +1897,32 @@ body {
 /* Summary in the unit panel */
 .armoury-summary-list { margin: 0 0 6px; padding: 0; list-style: none; }
 
+/* The slot's magic item inside the Builder's Weapons and Armour sections, with the bought gear it leaves unused. */
+.unit-slot-gear { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 12px; }
+.unit-magic-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 4px 4px 4px 12px;
+    background: var(--wr-surface);
+    border: 1px solid var(--wr-rule);
+    border-radius: 3px;
+}
+.unit-magic-label { flex: none; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--wr-brass); }
+.unit-magic-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unit-magic-name.is-empty { font-style: italic; color: var(--wr-muted); }
+.unit-magic-pts { flex: none; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+.unit-gear-warn {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--wr-warning);
+    border-radius: 3px;
+    font-size: 14px;
+}
+
 /* Narrower windows: the loadout goes under the list. */
 @media (max-width: 1199.98px) {
     .armoury {
@@ -1769,6 +1981,34 @@ body {
     .armoury-slot.is-locked .armoury-slot-name { font-style: italic; color: var(--wr-muted); }
     .armoury-badge,
     .armoury-lock-badge { left: auto; right: 4px; top: -8px; }
+    .armoury-slots { row-gap: 14px; }
+    .armoury-slot-gear {
+        left: 12px;
+        top: auto;
+        bottom: -8px;
+        width: auto;
+        max-width: calc(100% - 24px);
+        height: 18px;
+        padding: 0 6px;
+        transform: none;
+        font-size: 10px;
+        line-height: 16px;
+    }
+    .armoury-mount {
+        position: relative;
+        left: auto;
+        top: auto;
+        grid-column: 1 / -1;
+        width: auto;
+        height: auto;
+        min-height: 56px;
+        padding: 6px 12px;
+        gap: 10px;
+    }
+    .armoury-mount .armoury-glyph { width: 20px; height: 20px; }
+    .armoury-mount .armoury-slot-cap { font-size: 10px; }
+    .armoury-mount-name { font-size: 14px; }
+    .armoury-mount-pts { font-size: 13px; }
     .armoury-list { margin: 8px; padding: 16px 14px 0; max-height: 70dvh; }
     .armoury-load { margin: 8px; }
     .armoury-foot { margin: 8px; padding: 12px; flex-wrap: wrap; }

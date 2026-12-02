@@ -911,6 +911,70 @@ public class ArmyListSerializerTests
         Assert.Equal(UnitCategory.Rare, imported.ResolvedUnit.Category);
     }
 
+    // ─── Magic item gear ─────────────────────────────────────────
+
+    /// <summary>What an item counts as is read again from the item pool on import; the saved file keeps its schema.</summary>
+    [Fact]
+    public async Task MagicItemGear_IsRestoredFromTheItemPool_NotSaved()
+    {
+        var repo = TestHelpers.RepoFor(GameSystems.WapV3);
+        var system = new GameSystemService();
+        system.Initialize(GameSystems.WapV3);
+        var general = (await repo.GetUnitsAsync(FactionKey.TheEmpire)).First(u => u.Name == "General");
+        var pool = (await repo.GetCommonMagicItemsAsync())
+            .Concat((await repo.GetFactionExtrasAsync(FactionKey.TheEmpire)).MagicItems)
+            .ToList();
+        var config = new UnitConfiguration(general);
+        Assert.True(Armoury.Equip(config, ArmourySlot.Armour, pool.Single(i => i.Name == "Armour of Destiny")));
+        Assert.True(Armoury.Equip(config, ArmourySlot.Weapon, pool.Single(i => i.Name == "The Mace Of Helsturm")));
+        var list = new ArmyList { Faction = FactionKey.TheEmpire, PointsTarget = 2000, Units = { config } };
+
+        var serializer = new ArmyListSerializer(repo, system);
+        var json = serializer.Serialize(list);
+        var result = await serializer.DeserializeAsync(json);
+
+        Assert.DoesNotContain("countsAs", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("armourKind", json, StringComparison.OrdinalIgnoreCase);
+        Assert.True(result.Success);
+        var items = Assert.Single(result.List!.Units).SelectedMagicItems;
+        Assert.Equal(MagicArmourKind.HeavyArmour, items.Single(i => i.Name == "Armour of Destiny").ArmourKind);
+        Assert.Equal(CloseCombatWeaponKey.GreatWeapon, items.Single(i => i.Name == "The Mace Of Helsturm").CountsAs);
+    }
+
+    [Fact]
+    public async Task MagicItemGear_MatchesFactionItemsIgnoringCase_AndUnknownItemsKeepTheDefaults()
+    {
+        var unit = TestHelpers.MakeUnit(name: "Captain", troopType: "Infantry (Character)");
+        var original = new UnitConfiguration(unit);
+        original.SelectedMagicItems.Add(new SelectedMagicItem
+        {
+            Name = "ENCHANTED SHIELD", Category = MagicItemCategories.MagicArmour, PointsCost = 10,
+        });
+        original.SelectedMagicItems.Add(new SelectedMagicItem
+        {
+            Name = "Lost Blade", Category = MagicItemCategories.MagicWeapon, PointsCost = 10,
+        });
+        var list = new ArmyList { Faction = FactionKey.TheEmpire, PointsTarget = 2000, Units = { original } };
+        var repo = new StubRepo(unit)
+        {
+            Extras = new FactionExtrasData
+            {
+                MagicItems =
+                [
+                    new MagicItemEntry { Name = "Enchanted Shield", Category = MagicItemCategories.MagicArmour, Description = "Shield. Shiny." },
+                ],
+            },
+        };
+
+        var serializer = new ArmyListSerializer(repo, WapV2System());
+        var result = await serializer.DeserializeAsync(serializer.Serialize(list));
+
+        var items = Assert.Single(result.List!.Units).SelectedMagicItems;
+        Assert.Equal(MagicArmourKind.Shield, items[0].ArmourKind);
+        Assert.Null(items[1].CountsAs);
+        Assert.Equal(MagicArmourKind.Other, items[1].ArmourKind);
+    }
+
     /// <summary>
     /// Every unit a list can hold must survive export and import against the shipped data, so a
     /// faction whose roster repeats a name cannot fault the Builder's autosave restore.

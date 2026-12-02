@@ -11,6 +11,8 @@
     <ArmouryWindow Configuration="Configuration"
                    ConfigurationChanged="ConfigurationChanged"
                    MagicItems="MagicItems"
+                   InitialSlot="Slot"
+                   OpenAtMount="AtMount"
                    OnClose="Close" />
 }
 
@@ -22,6 +24,12 @@
     [Parameter] public List<MagicItemEntry> MagicItems { get; set; } = [];
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>The slot the window opens at; null opens at the magic weapon.</summary>
+    [Parameter] public ArmourySlot? Slot { get; set; }
+
+    /// <summary>True to open the window at the mount instead of a slot.</summary>
+    [Parameter] public bool AtMount { get; set; }
 
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? Attributes { get; set; }

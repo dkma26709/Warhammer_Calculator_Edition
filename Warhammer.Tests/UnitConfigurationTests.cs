@@ -911,4 +911,72 @@ public class UnitConfigurationTests
         Assert.Equal([1], config.SelectedMultiUpgrades[0]);
         Assert.False(config.SelectedUpgrades.ContainsKey(0));
     }
+
+    // ─── Fighting with a magic weapon ────────────────────────────
+
+    private static SelectedMagicItem MagicWeapon(string name, CloseCombatWeaponKey? countsAs = null) => new()
+    {
+        Name = name, Category = MagicItemCategories.MagicWeapon, PointsCost = 15, CountsAs = countsAs,
+    };
+
+    [Fact]
+    public void FightingWeapon_WithoutAMagicWeapon_IsTheSelectedWeapon()
+    {
+        var config = new UnitConfiguration(MakeUnit(equipment: "Hand weapon, Great weapon"))
+        {
+            SelectedWeapon = CloseCombatWeaponKey.GreatWeapon,
+        };
+
+        Assert.Equal(CloseCombatWeaponKey.GreatWeapon, config.FightingWeapon);
+        Assert.Null(config.MagicWeapon);
+    }
+
+    [Fact]
+    public void FightingWeapon_WithAMagicSword_IsTheHandWeapon_AndTheBoughtWeaponStaysSelected()
+    {
+        var config = new UnitConfiguration(MakeUnit(equipment: "Hand weapon, Great weapon"))
+        {
+            SelectedWeapon = CloseCombatWeaponKey.GreatWeapon,
+        };
+        config.SelectedMagicItems.Add(MagicWeapon("Sword of Might"));
+
+        Assert.Equal(CloseCombatWeaponKey.HandWeapon, config.FightingWeapon);
+        Assert.Equal(CloseCombatWeaponKey.GreatWeapon, config.SelectedWeapon);
+        Assert.Equal(CloseCombatWeaponKey.HandWeapon, config.GetSelectedResolvedWeapon()?.Key);
+        Assert.Contains(CloseCombatWeaponKey.GreatWeapon, config.EffectiveWeapons);
+    }
+
+    [Fact]
+    public void FightingWeapon_IsWhatTheMagicWeaponCountsAs()
+    {
+        var config = new UnitConfiguration(MakeUnit(equipment: "Hand weapon"));
+        config.SelectedMagicItems.Add(MagicWeapon("Headsmasher", CloseCombatWeaponKey.GreatWeapon));
+
+        Assert.Equal(CloseCombatWeaponKey.GreatWeapon, config.FightingWeapon);
+    }
+
+    [Fact]
+    public void ResolveWeapon_FallsBackToTheCoreTable_ForTheFightingWeapon()
+    {
+        var config = new UnitConfiguration(MakeUnit(equipment: "Great weapon"));
+        config.SelectedMagicItems.Add(MagicWeapon("Sword of Might"));
+
+        Assert.Null(config.GetSelectedResolvedWeapon());
+        Assert.Equal(CloseCombatWeaponKey.HandWeapon,
+            Warhammer.Calculator.CombatResolver.ResolveWeapon(config, TestHelpers.Repo).Key);
+    }
+
+    [Fact]
+    public void BaseParry_TakesTheShield_WhenAMagicSwordReplacesTheGreatWeapon()
+    {
+        var config = new UnitConfiguration(MakeUnit(equipment: "Hand weapon, Great weapon, Shield"))
+        {
+            SelectedWeapon = CloseCombatWeaponKey.GreatWeapon,
+        };
+        Assert.Null(config.BaseParry(config.GetSelectedResolvedWeapon()));
+
+        config.SelectedMagicItems.Add(MagicWeapon("Sword of Might"));
+
+        Assert.Equal(6, config.BaseParry(config.GetSelectedResolvedWeapon()));
+    }
 }

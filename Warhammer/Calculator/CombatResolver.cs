@@ -359,8 +359,8 @@ public class CombatResolver
     }
 
     /// <summary>
-    /// Resolve a unit's selected weapon to a domain Weapon object.
-    /// Uses resolved unit path first, falls back to enum key lookup.
+    /// Resolve the weapon a unit fights with (<see cref="UnitConfiguration.FightingWeapon"/>) to a
+    /// domain Weapon object. Uses resolved unit path first, falls back to enum key lookup.
     /// </summary>
     public static Weapon ResolveWeapon(UnitConfiguration unit, IGameDataRepository repo)
     {
@@ -369,7 +369,7 @@ public class CombatResolver
         if (resolved != null) return resolved;
 
         // Fall back to repository lookup by enum key
-        var weapon = repo.GetWeapon(unit.SelectedWeapon);
+        var weapon = repo.GetWeapon(unit.FightingWeapon);
         if (weapon != null) return weapon;
 
         // Final fallback: hand weapon

@@ -192,8 +192,9 @@ Item effects are **not** derived from the item's description text. Each selectio
 
 The Armoury window lays a character's items out as six slots, one per printed category
 (`Armoury` and `ArmourySlot` in `Models/Domain/Armoury.cs`). In the Builder it opens from the
-Armoury button on the unit row, beside General, BSB and F/C, and the expanded editor keeps only
-the list of items carried; the Matchup and Gauntlet configurators open it with their own
+Armoury button on the unit row, beside General, BSB and F/C, and the expanded editor shows the
+magic weapon and armour in its Weapons and Armour sections and lists the other items carried; the
+Matchup and Gauntlet configurators open it with their own
 "Open armoury" button. Who gets the button is `Armoury.UsesWindow`. A slot holds one item: equipping
 into a filled slot replaces everything it holds, whose points count as freed, so the window
 cannot raise `MAGIC_ITEM_CATEGORY_REPEATED`. A list saved by the old pickers may hold more: a
@@ -233,6 +234,21 @@ shows (`Armoury.Profile`) adds the stat bonuses only of the items the slot rules
 item of a category, an item in a locked slot and anything in the banner slot count for nothing.
 A list holding runes (Dwarfs) keeps the old dropdown picker, since runes combine on one model —
 see Dwarf runes below.
+
+The window also buys the character's own gear (`Wargear` in `Models/Domain/Wargear.cs`). The
+Weapon box's list opens with the options the editor puts under Weapons, the Armour box's with
+those under Armour, as chips above the magic items, and a steel bar under the card's feet holds
+the Mount options; a steel tag on the Weapon and Armour boxes names what was bought. These write
+the same `SelectedUpgrades` the expanded editor's dropdowns do, so a pick in either shows in the
+other, and wargear is paid from unit points, never from the allowance. Magic gear replaces bought
+gear (`MagicItemGear` reads what a magic item counts as from its description;
+`UnitConfiguration.FightingWeapon` and `EffectiveArmour` apply it): a model with a magic weapon
+fights with it, and a close combat weapon it also bought is carried but not used; a magic suit
+replaces any other suit and gives its own save; a magic shield is the model's one shield; other
+magic armour (helms, cloaks) adds to what it wears. The window, and in the Builder the Weapons
+and Armour sections of the expanded editor, which now show the slot's magic item with an
+Armoury button that opens the window at that slot, name each bought piece left unused
+(`Wargear.Unused`) with a button to drop it.
 
 Validated by `ArmyListValidator`:
 

@@ -106,12 +106,7 @@
         var cost = MagicItemPricing.NextCopyCost(Configuration.SelectedMagicItems, entry);
         if (cost is null || cost > PointsRemaining) return;
 
-        Configuration.SelectedMagicItems.Add(new SelectedMagicItem
-        {
-            Name = entry.Name,
-            Category = entry.Category,
-            PointsCost = cost.Value,
-        });
+        Configuration.SelectedMagicItems.Add(MagicItemGear.Select(entry, cost.Value));
 
         _expandedIndex = Configuration.SelectedMagicItems.Count - 1;
         await ConfigurationChanged.InvokeAsync(Configuration);
