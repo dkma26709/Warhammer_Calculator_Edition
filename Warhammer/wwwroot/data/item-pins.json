@@ -1,4 +1,14 @@
 {
+  "bretonnia": {
+    "alberic-of-bordeleaux": { "magic_weapon": [80, 60], "magic_armour": [200, 185], "talisman": [165, 135], "enchanted_item": [170, 228], "arcane_item": [222, 245] },
+    "baron": { "magic_weapon": [97, 72], "magic_armour": [165, 198], "talisman": [160, 152], "enchanted_item": [162, 242], "arcane_item": [244, 292] },
+    "grail-damsel": { "magic_weapon": [55, 365], "magic_armour": [160, 160], "talisman": [150, 118], "enchanted_item": [160, 202], "arcane_item": [268, 82] },
+    "odo-of-outremer": { "magic_weapon": [60, 90], "magic_armour": [162, 192], "talisman": [155, 142], "enchanted_item": [150, 250], "arcane_item": [225, 180] },
+    "paladin": { "magic_weapon": [97, 72], "magic_armour": [165, 198], "talisman": [160, 152], "enchanted_item": [162, 242], "arcane_item": [244, 292] },
+    "priestesses-of-shallya": { "magic_weapon": [55, 105], "magic_armour": [160, 168], "talisman": [160, 140], "enchanted_item": [128, 242], "arcane_item": [265, 105] },
+    "prophetess": { "magic_weapon": [55, 365], "magic_armour": [160, 160], "talisman": [150, 118], "enchanted_item": [160, 202], "arcane_item": [268, 82] },
+    "tristan-the-trobadour": { "magic_weapon": [212, 110], "magic_armour": [160, 205], "talisman": [152, 165], "enchanted_item": [150, 245], "arcane_item": [100, 215] }
+  },
   "chaos-dwarfs": {
     "bull-centaur-taur-ruk": { "magic_weapon": [215, 50], "magic_armour": [160, 220], "talisman": [205, 160], "enchanted_item": [200, 255], "arcane_item": [276, 256] },
     "daemonsmith": { "magic_weapon": [45, 140], "magic_armour": [225, 225], "talisman": [165, 200], "enchanted_item": [175, 260], "arcane_item": [275, 205] },
@@ -8,6 +18,16 @@
     "rykarth-the-unbreakable": { "magic_weapon": [130, 390], "magic_armour": [110, 240], "talisman": [160, 165], "enchanted_item": [210, 275], "arcane_item": [160, 212] },
     "sorcerer-priest": { "magic_weapon": [48, 145], "magic_armour": [200, 215], "talisman": [150, 195], "enchanted_item": [140, 292], "arcane_item": [268, 160] },
     "sorcerer-prophet": { "magic_weapon": [48, 145], "magic_armour": [200, 215], "talisman": [150, 195], "enchanted_item": [140, 292], "arcane_item": [268, 160] }
+  },
+  "dwarfs": {
+    "brewmaster": { "magic_weapon": [55, 140], "magic_armour": [200, 275], "talisman": [160, 205], "enchanted_item": [270, 140], "arcane_item": [222, 325] },
+    "daemon-slayer": { "magic_weapon": [75, 135], "magic_armour": [230, 250], "talisman": [165, 210], "enchanted_item": [170, 328], "arcane_item": [255, 330] },
+    "dragon-slayer": { "magic_weapon": [75, 135], "magic_armour": [230, 250], "talisman": [165, 210], "enchanted_item": [170, 328], "arcane_item": [255, 330] },
+    "king": { "magic_weapon": [58, 158], "magic_armour": [232, 225], "talisman": [185, 195], "enchanted_item": [184, 265], "arcane_item": [262, 308] },
+    "master-engineer": { "magic_weapon": [75, 90], "magic_armour": [240, 180], "talisman": [155, 230], "enchanted_item": [170, 295], "arcane_item": [245, 135] },
+    "runelord": { "magic_weapon": [75, 62], "magic_armour": [242, 195], "talisman": [124, 208], "enchanted_item": [150, 285], "arcane_item": [250, 298] },
+    "runesmith": { "magic_weapon": [75, 62], "magic_armour": [242, 195], "talisman": [124, 208], "enchanted_item": [150, 285], "arcane_item": [250, 298] },
+    "thane": { "magic_weapon": [58, 158], "magic_armour": [232, 225], "talisman": [185, 195], "enchanted_item": [184, 265], "arcane_item": [262, 308] }
   },
   "the-empire": {
     "arch-lector": { "magic_weapon": [45, 120], "magic_armour": [170, 180], "talisman": [165, 145], "enchanted_item": [165, 240], "arcane_item": [238, 165] },
@@ -27,6 +47,20 @@
     "witch-hunter-general": { "magic_weapon": [213, 324], "magic_armour": [156, 162], "talisman": [165, 128], "enchanted_item": [169, 221], "arcane_item": [65, 100] },
     "wizard-lord": { "magic_weapon": [46, 212], "magic_armour": [160, 232], "talisman": [106, 190], "enchanted_item": [150, 262], "arcane_item": [264, 30] }
   },
+  "high-elves": {
+    "althran-stormrider": { "magic_weapon": [58, 300], "magic_armour": [155, 150], "talisman": [150, 105], "enchanted_item": [160, 190], "arcane_item": [255, 205] },
+    "arch-mage": { "magic_weapon": [58, 300], "magic_armour": [180, 135], "talisman": [158, 100], "enchanted_item": [165, 172], "arcane_item": [270, 72] },
+    "dragon-mages-of-caledor": { "magic_weapon": [113, 110], "magic_armour": [138, 165], "talisman": [142, 128], "enchanted_item": [140, 200], "arcane_item": [160, 148] },
+    "handmaidens-of-the-everqueen": { "magic_weapon": [226, 70], "magic_armour": [170, 175], "talisman": [165, 128], "enchanted_item": [160, 215], "arcane_item": [78, 148] },
+    "lords-of-aenarion": { "magic_weapon": [85, 300], "magic_armour": [160, 180], "talisman": [162, 130], "enchanted_item": [160, 225], "arcane_item": [245, 255] },
+    "loremasters-of-hoeth": { "magic_weapon": [133, 330], "magic_armour": [195, 160], "talisman": [160, 115], "enchanted_item": [200, 240], "arcane_item": [105, 190] },
+    "mage": { "magic_weapon": [58, 300], "magic_armour": [180, 135], "talisman": [158, 100], "enchanted_item": [165, 172], "arcane_item": [270, 72] },
+    "mist-weaver": { "magic_weapon": [52, 290], "magic_armour": [150, 155], "talisman": [152, 112], "enchanted_item": [155, 200], "arcane_item": [262, 110] },
+    "noble": { "magic_weapon": [80, 330], "magic_armour": [175, 165], "talisman": [165, 122], "enchanted_item": [150, 215], "arcane_item": [240, 250] },
+    "prince": { "magic_weapon": [80, 330], "magic_armour": [175, 165], "talisman": [165, 122], "enchanted_item": [150, 215], "arcane_item": [240, 250] },
+    "sea-lord-aislinn": { "magic_weapon": [55, 310], "magic_armour": [150, 160], "talisman": [150, 112], "enchanted_item": [150, 195], "arcane_item": [255, 285] },
+    "storm-weaver": { "magic_weapon": [52, 290], "magic_armour": [150, 155], "talisman": [152, 112], "enchanted_item": [155, 200], "arcane_item": [262, 110] }
+  },
   "lizardmen": {
     "chameleon-stalker": { "magic_weapon": [276, 156], "magic_armour": [180, 205], "talisman": [190, 170], "enchanted_item": [160, 250], "arcane_item": [68, 240] },
     "chief": { "magic_weapon": [260, 175], "magic_armour": [112, 205], "talisman": [140, 172], "enchanted_item": [150, 280], "arcane_item": [50, 195] },
@@ -44,6 +78,19 @@
     "skink-priest": { "magic_weapon": [262, 195], "magic_armour": [205, 232], "talisman": [190, 200], "enchanted_item": [200, 278], "arcane_item": [265, 70] },
     "slann-mage-priest": { "magic_weapon": [80, 175], "magic_armour": [170, 250], "talisman": [168, 212], "enchanted_item": [170, 318], "arcane_item": [172, 100] }
   },
+  "ogre-kingdoms": {
+    "bragg-the-gutsman": { "magic_weapon": [265, 140], "magic_armour": [165, 260], "talisman": [155, 160], "enchanted_item": [180, 302], "arcane_item": [70, 315] },
+    "bruiser": { "magic_weapon": [200, 80], "magic_armour": [180, 240], "talisman": [170, 140], "enchanted_item": [195, 300], "arcane_item": [58, 282] },
+    "butcher": { "magic_weapon": [60, 100], "magic_armour": [165, 190], "talisman": [165, 125], "enchanted_item": [170, 265], "arcane_item": [270, 245] },
+    "firebelly": { "magic_weapon": [55, 140], "magic_armour": [180, 265], "talisman": [172, 192], "enchanted_item": [165, 320], "arcane_item": [265, 80] },
+    "ghark-ironskin": { "magic_weapon": [115, 150], "magic_armour": [200, 265], "talisman": [180, 215], "enchanted_item": [170, 305], "arcane_item": [240, 60] },
+    "groth-onefinger": { "magic_weapon": [50, 330], "magic_armour": [175, 250], "talisman": [170, 140], "enchanted_item": [155, 310], "arcane_item": [265, 80] },
+    "honcho": { "magic_weapon": [62, 170], "magic_armour": [150, 240], "talisman": [150, 190], "enchanted_item": [165, 300], "arcane_item": [260, 320] },
+    "huntmaster": { "magic_weapon": [125, 285], "magic_armour": [200, 215], "talisman": [180, 130], "enchanted_item": [215, 295], "arcane_item": [272, 250] },
+    "jhared-the-red": { "magic_weapon": [70, 120], "magic_armour": [180, 245], "talisman": [165, 160], "enchanted_item": [165, 300], "arcane_item": [262, 295] },
+    "slaughtermaster": { "magic_weapon": [60, 100], "magic_armour": [165, 190], "talisman": [165, 125], "enchanted_item": [170, 265], "arcane_item": [270, 245] },
+    "tyrant": { "magic_weapon": [200, 80], "magic_armour": [180, 240], "talisman": [170, 140], "enchanted_item": [195, 300], "arcane_item": [58, 282] }
+  },
   "orcs-and-goblins": {
     "dankhold-trollboss": { "magic_weapon": [75, 70], "magic_armour": [140, 200], "talisman": [170, 160], "enchanted_item": [165, 235], "arcane_item": [245, 365] },
     "giant-river-troll-hag": { "magic_weapon": [120, 150], "magic_armour": [140, 260], "talisman": [205, 320], "enchanted_item": [100, 315], "arcane_item": [250, 60] },
@@ -57,6 +104,18 @@
     "warchanter": { "magic_weapon": [85, 65], "magic_armour": [165, 270], "talisman": [140, 240], "enchanted_item": [165, 305], "arcane_item": [245, 65] },
     "weirdboy": { "magic_weapon": [275, 190], "magic_armour": [185, 245], "talisman": [205, 205], "enchanted_item": [165, 298], "arcane_item": [60, 55] },
     "weirdnob": { "magic_weapon": [275, 190], "magic_armour": [185, 245], "talisman": [205, 205], "enchanted_item": [165, 298], "arcane_item": [60, 55] }
+  },
+  "tomb-kings": {
+    "high-queen-khalida-neferher": { "magic_weapon": [250, 300], "magic_armour": [145, 160], "talisman": [150, 110], "enchanted_item": [150, 200], "arcane_item": [65, 60] },
+    "liche-high-priest": { "magic_weapon": [55, 80], "magic_armour": [155, 175], "talisman": [160, 135], "enchanted_item": [165, 215], "arcane_item": [270, 95] },
+    "liche-priest": { "magic_weapon": [55, 80], "magic_armour": [155, 175], "talisman": [160, 135], "enchanted_item": [165, 215], "arcane_item": [270, 95] },
+    "necrotects": { "magic_weapon": [85, 160], "magic_armour": [170, 185], "talisman": [175, 135], "enchanted_item": [170, 230], "arcane_item": [256, 262] },
+    "prince-tutankhanut": { "magic_weapon": [108, 180], "magic_armour": [150, 150], "talisman": [145, 100], "enchanted_item": [155, 200], "arcane_item": [258, 110] },
+    "ramhotep-the-visionary": { "magic_weapon": [70, 110], "magic_armour": [160, 195], "talisman": [165, 150], "enchanted_item": [160, 240], "arcane_item": [215, 275] },
+    "the-herald-nekaph": { "magic_weapon": [272, 330], "magic_armour": [165, 150], "talisman": [165, 110], "enchanted_item": [165, 195], "arcane_item": [85, 140] },
+    "tomb-heralds": { "magic_weapon": [48, 300], "magic_armour": [160, 165], "talisman": [160, 125], "enchanted_item": [155, 205], "arcane_item": [240, 240] },
+    "tomb-king": { "magic_weapon": [55, 80], "magic_armour": [165, 160], "talisman": [165, 120], "enchanted_item": [170, 195], "arcane_item": [250, 260] },
+    "tomb-prince": { "magic_weapon": [55, 80], "magic_armour": [165, 160], "talisman": [165, 120], "enchanted_item": [170, 195], "arcane_item": [250, 260] }
   },
   "warriors-of-chaos": {
     "aspiring-champion": { "magic_weapon": [65, 340], "magic_armour": [192, 152], "talisman": [165, 113], "enchanted_item": [180, 200], "arcane_item": [260, 245] },
