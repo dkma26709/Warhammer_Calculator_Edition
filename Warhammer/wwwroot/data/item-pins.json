@@ -59,9 +59,13 @@
     "weirdnob": { "magic_weapon": [275, 190], "magic_armour": [185, 245], "talisman": [205, 205], "enchanted_item": [165, 298], "arcane_item": [60, 55] }
   },
   "tomb-kings": {
+    "high-queen-khalida-neferher": { "magic_weapon": [250, 300], "magic_armour": [145, 160], "talisman": [150, 110], "enchanted_item": [150, 200], "arcane_item": [65, 60] },
     "liche-high-priest": { "magic_weapon": [55, 80], "magic_armour": [155, 175], "talisman": [160, 135], "enchanted_item": [165, 215], "arcane_item": [270, 95] },
     "liche-priest": { "magic_weapon": [55, 80], "magic_armour": [155, 175], "talisman": [160, 135], "enchanted_item": [165, 215], "arcane_item": [270, 95] },
-    "necrotects": { "magic_weapon": [85, 160], "magic_armour": [170, 185], "talisman": [175, 135], "enchanted_item": [170, 230], "arcane_item": [265, 275] },
+    "necrotects": { "magic_weapon": [85, 160], "magic_armour": [170, 185], "talisman": [175, 135], "enchanted_item": [170, 230], "arcane_item": [256, 262] },
+    "prince-tutankhanut": { "magic_weapon": [108, 180], "magic_armour": [150, 150], "talisman": [145, 100], "enchanted_item": [155, 200], "arcane_item": [258, 110] },
+    "ramhotep-the-visionary": { "magic_weapon": [70, 110], "magic_armour": [160, 195], "talisman": [165, 150], "enchanted_item": [160, 240], "arcane_item": [215, 275] },
+    "the-herald-nekaph": { "magic_weapon": [272, 330], "magic_armour": [165, 150], "talisman": [165, 110], "enchanted_item": [165, 195], "arcane_item": [85, 140] },
     "tomb-heralds": { "magic_weapon": [48, 300], "magic_armour": [160, 165], "talisman": [160, 125], "enchanted_item": [155, 205], "arcane_item": [240, 240] },
     "tomb-king": { "magic_weapon": [55, 80], "magic_armour": [165, 160], "talisman": [165, 120], "enchanted_item": [170, 195], "arcane_item": [250, 260] },
     "tomb-prince": { "magic_weapon": [55, 80], "magic_armour": [165, 160], "talisman": [165, 120], "enchanted_item": [170, 195], "arcane_item": [250, 260] }
