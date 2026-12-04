@@ -20,17 +20,17 @@
     "sorcerer-prophet": { "magic_weapon": [48, 145], "magic_armour": [200, 215], "talisman": [150, 195], "enchanted_item": [140, 292], "arcane_item": [268, 160] }
   },
   "daemons-of-chaos": {
-    "bloodmaster": { "magic_weapon": [62, 285], "magic_armour": [150, 300], "talisman": [135, 195], "enchanted_item": [200, 285], "arcane_item": [92, 330] },
+    "bloodmaster": { "magic_weapon": [62, 285], "magic_armour": [150, 300], "talisman": [135, 195], "enchanted_item": [200, 285], "arcane_item": [275, 265] },
     "bloodthirster": { "magic_weapon": [252, 220], "magic_armour": [110, 222], "talisman": [175, 200], "enchanted_item": [165, 258], "arcane_item": [75, 245] },
-    "changecaster": { "magic_weapon": [228, 62], "magic_armour": [195, 288], "talisman": [170, 225], "enchanted_item": [235, 265], "arcane_item": [95, 275] },
+    "changecaster": { "magic_weapon": [228, 62], "magic_armour": [135, 320], "talisman": [148, 277], "enchanted_item": [235, 265], "arcane_item": [95, 275] },
     "daemon-prince": { "magic_weapon": [58, 190], "magic_armour": [238, 168], "talisman": [150, 192], "enchanted_item": [155, 245], "arcane_item": [178, 292] },
     "exalted-daemon": { "magic_weapon": [55, 272], "magic_armour": [88, 180], "talisman": [155, 125], "enchanted_item": [150, 215], "arcane_item": [245, 285] },
     "gaunt-summoner": { "magic_weapon": [55, 110], "magic_armour": [155, 195], "talisman": [160, 130], "enchanted_item": [165, 245], "arcane_item": [240, 85] },
-    "great-unclean-one": { "magic_weapon": [180, 50], "magic_armour": [160, 265], "talisman": [175, 195], "enchanted_item": [100, 235], "arcane_item": [240, 175] },
-    "infernal-enrapturess": { "magic_weapon": [225, 262], "magic_armour": [150, 165], "talisman": [150, 120], "enchanted_item": [152, 215], "arcane_item": [80, 110] },
+    "great-unclean-one": { "magic_weapon": [180, 50], "magic_armour": [160, 265], "talisman": [175, 195], "enchanted_item": [100, 235], "arcane_item": [270, 272] },
+    "infernal-enrapturess": { "magic_weapon": [225, 262], "magic_armour": [178, 175], "talisman": [195, 131], "enchanted_item": [152, 215], "arcane_item": [80, 110] },
     "keeper-of-secrets": { "magic_weapon": [63, 290], "magic_armour": [160, 190], "talisman": [155, 140], "enchanted_item": [155, 238], "arcane_item": [245, 250] },
     "lord-of-change": { "magic_weapon": [250, 300], "magic_armour": [165, 215], "talisman": [152, 175], "enchanted_item": [165, 260], "arcane_item": [100, 65] },
-    "poxbringer": { "magic_weapon": [52, 250], "magic_armour": [120, 225], "talisman": [178, 205], "enchanted_item": [125, 285], "arcane_item": [180, 112] },
+    "poxbringer": { "magic_weapon": [52, 250], "magic_armour": [120, 225], "talisman": [155, 250], "enchanted_item": [262, 250], "arcane_item": [180, 112] },
     "sloppity-bilepiper": { "magic_weapon": [145, 45], "magic_armour": [150, 262], "talisman": [120, 200], "enchanted_item": [75, 250], "arcane_item": [210, 205] },
     "spoilpox-scrivener": { "magic_weapon": [232, 262], "magic_armour": [175, 230], "talisman": [175, 135], "enchanted_item": [185, 330], "arcane_item": [72, 95] },
     "viceleader": { "magic_weapon": [60, 170], "magic_armour": [180, 200], "talisman": [168, 140], "enchanted_item": [180, 245], "arcane_item": [250, 235] }
