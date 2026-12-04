@@ -113,7 +113,7 @@ public class ItemPinTests
     [Theory]
     [InlineData("the-empire/captain.webp", 320, 480)]
     // The next two are old wiki portraits: when one gets a watercolour card, swap in another of that size.
-    [InlineData("beastmen/beastlord.webp", 60, 130)]
+    [InlineData("dark-elves/dreadlord.webp", 60, 130)]
     [InlineData("beastmen/bestigor.webp", 120, 260)]
     public void WebPSize_ReadsTheShippedImages(string file, int width, int height)
     {
