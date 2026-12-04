@@ -146,7 +146,8 @@ public class ArmyListSerializer
                 g => g.Key,
                 g => g.FirstOrDefault(u => u.Category != UnitCategory.CharacterMounts) ?? g.First(),
                 StringComparer.OrdinalIgnoreCase);
-        var upgradeCosts = await LoadFactionUpgradeCostsAsync(faction);
+        var upgrades = await LoadFactionUpgradesAsync(faction);
+        var itemNames = await LoadMagicItemNamesAsync(faction);
 
         var list = new ArmyList
         {
@@ -164,7 +165,7 @@ public class ArmyListSerializer
                 continue;
             }
 
-            var cfg = ApplyUnitDto(unit, entry, upgradeCosts, warnings);
+            var cfg = ApplyUnitDto(unit, entry, upgrades, itemNames, warnings);
             list.Units.Add(cfg);
         }
 
@@ -172,38 +173,66 @@ public class ArmyListSerializer
     }
 
     /// <summary>
-    /// Upgrade points text per category, keyed by upgrade name. Saved lists store only the names,
-    /// so costs are re-resolved from faction data on import — per unit, since a tiered price
-    /// depends on the troop type taking it.
+    /// Upgrade entries per category, in data order. Saved lists store only the names, so costs are
+    /// re-resolved from faction data on import — per unit, since a tiered price depends on the troop
+    /// type taking it — and each pick takes the data's spelling of its name.
     /// </summary>
-    private async Task<Dictionary<string, Dictionary<string, string>>> LoadFactionUpgradeCostsAsync(FactionKey faction)
+    private async Task<Dictionary<string, List<UpgradeEntry>>> LoadFactionUpgradesAsync(FactionKey faction)
     {
-        var costs = new Dictionary<string, Dictionary<string, string>>();
-        FactionExtrasData extras;
         try
         {
-            extras = await _repo.GetFactionExtrasAsync(faction);
+            return (await _repo.GetFactionExtrasAsync(faction)).FactionUpgrades;
         }
         catch (Exception)
         {
-            return costs;
+            return new();
         }
-
-        foreach (var (category, entries) in extras.FactionUpgrades)
-        {
-            var byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var entry in entries)
-                byName[entry.Name] = entry.Points;
-            costs[category] = byName;
-        }
-
-        return costs;
     }
+
+    /// <summary>
+    /// Every magic item name in the builder's pool order, common items then the faction's, so an item
+    /// or banner saved under another spelling loads under the one the builder's pickers would find.
+    /// </summary>
+    private async Task<List<string>> LoadMagicItemNamesAsync(FactionKey faction)
+    {
+        var names = new List<string>();
+        try
+        {
+            foreach (var item in await _repo.GetCommonMagicItemsAsync())
+                names.Add(item.Name);
+        }
+        catch (Exception)
+        {
+            // No common items: they keep the names they were saved under.
+        }
+
+        try
+        {
+            foreach (var item in (await _repo.GetFactionExtrasAsync(faction)).MagicItems)
+                names.Add(item.Name);
+        }
+        catch (Exception)
+        {
+            // No faction extras: their items keep the names they were saved under.
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// <paramref name="saved"/> when an item has exactly that name, else the first spelling in pool order
+    /// that matches it ignoring case, else the saved name.
+    /// </summary>
+    private static string DataSpelling(List<string> itemNames, string saved) =>
+        string.IsNullOrEmpty(saved) || itemNames.Contains(saved)
+            ? saved
+            : itemNames.FirstOrDefault(n => string.Equals(n, saved, StringComparison.OrdinalIgnoreCase)) ?? saved;
 
     private static UnitConfiguration ApplyUnitDto(
         Unit unit,
         ArmyListUnitDto dto,
-        Dictionary<string, Dictionary<string, string>> upgradeCosts,
+        Dictionary<string, List<UpgradeEntry>> upgrades,
+        List<string> itemNames,
         List<string> warnings)
     {
         var cfg = new UnitConfiguration(unit)
@@ -240,13 +269,29 @@ public class ArmyListSerializer
         foreach (var p in dto.CommandUpgrades ?? [])
             cfg.SelectedCommandUpgrades.Add(new CommandUpgradePick(p.OptionIndex, p.SubOptionIndex, p.ChoiceIndex));
 
-        foreach (var (category, names) in dto.SelectedFactionUpgrades)
+        foreach (var (category, names) in dto.SelectedFactionUpgrades ?? new())
         {
-            upgradeCosts.TryGetValue(category, out var byName);
-            var picks = new List<SelectedFactionUpgrade>();
-            foreach (var name in names)
+            if (names is null)
             {
-                var text = byName is not null && byName.TryGetValue(name, out var t) ? t : null;
+                warnings.Add($"Unit '{cfg.DisplayName}' has no list of {category.Replace('_', ' ')} — skipped.");
+                continue;
+            }
+
+            upgrades.TryGetValue(category, out var entries);
+            var picks = new List<SelectedFactionUpgrade>();
+            foreach (var saved in names)
+            {
+                if (string.IsNullOrWhiteSpace(saved))
+                {
+                    warnings.Add($"Unit '{cfg.DisplayName}' has a {category.Replace('_', ' ')} pick with no name — skipped.");
+                    continue;
+                }
+
+                // An exact spelling wins, else the first entry in data order that matches ignoring case (older capitals).
+                var entry = entries?.FirstOrDefault(e => e.Name == saved)
+                    ?? entries?.FirstOrDefault(e => string.Equals(e.Name, saved, StringComparison.OrdinalIgnoreCase));
+                var name = entry?.Name ?? saved;
+                var text = entry?.Points;
                 if (UpgradePrice.TryParseCumulative(text, out var perCopy))
                 {
                     // A cumulative rune saved n times is one pick of n copies; later copies were counted with the first.
@@ -281,7 +326,7 @@ public class ArmyListSerializer
         {
             cfg.SelectedMagicItems.Add(new SelectedMagicItem
             {
-                Name = mi.Name,
+                Name = DataSpelling(itemNames, mi.Name),
                 Category = mi.Category,
                 PointsCost = mi.PointsCost,
                 Modifier = mi.Modifier,
@@ -292,7 +337,7 @@ public class ArmyListSerializer
         {
             cfg.Loadout.SelectedBanner = new SelectedMagicItem
             {
-                Name = dto.Banner.Name,
+                Name = DataSpelling(itemNames, dto.Banner.Name),
                 Category = dto.Banner.Category,
                 PointsCost = dto.Banner.PointsCost,
                 Modifier = dto.Banner.Modifier,

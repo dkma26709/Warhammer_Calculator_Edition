@@ -44,7 +44,7 @@ public class CumulativeRuneTests
     public async Task War_Thane_RuneOfFury_CostsTheTotalForItsCopies(int copies, double expected)
     {
         var thane = await WarThane();
-        var fury = await WarRune("RUNE OF FURY");
+        var fury = await WarRune("Rune of Fury");
 
         thane.SetFactionUpgradeCopies(RunicItems, fury.Name, copies, fury.Points);
 
@@ -57,7 +57,7 @@ public class CumulativeRuneTests
     public async Task War_Thane_ChangingCopies_ReplacesThePick_AndZeroRemovesIt()
     {
         var thane = await WarThane();
-        var fury = await WarRune("RUNE OF FURY");
+        var fury = await WarRune("Rune of Fury");
 
         thane.SetFactionUpgradeCopies(RunicItems, fury.Name, 3, fury.Points);
         thane.SetFactionUpgradeCopies(RunicItems, fury.Name, 2, fury.Points);
@@ -73,7 +73,7 @@ public class CumulativeRuneTests
     public async Task War_Thane_MoreCopiesThanFigures_TakesTheMost()
     {
         var thane = await WarThane();
-        var might = await WarRune("RUNE OF MIGHT");
+        var might = await WarRune("Rune of Might");
 
         thane.SetFactionUpgradeCopies(RunicItems, might.Name, 3, might.Points);
 
@@ -85,7 +85,7 @@ public class CumulativeRuneTests
     public async Task War_MasterRune_HasOneFigure_AndAllowsOneCopy()
     {
         var thane = await WarThane();
-        var smiting = await WarRune("MASTER RUNE OF SMITING");
+        var smiting = await WarRune("Master Rune of Smiting");
         Assert.Equal(1, UpgradePrice.MaxCopies(smiting.Points));
 
         thane.SetFactionUpgradeCopies(RunicItems, smiting.Name, 2, smiting.Points);
@@ -99,8 +99,8 @@ public class CumulativeRuneTests
     public async Task War_RunesOfDifferentNames_AddUp()
     {
         var thane = await WarThane();
-        var fury = await WarRune("RUNE OF FURY");
-        var smiting = await WarRune("MASTER RUNE OF SMITING");
+        var fury = await WarRune("Rune of Fury");
+        var smiting = await WarRune("Master Rune of Smiting");
 
         thane.SetFactionUpgradeCopies(RunicItems, fury.Name, 2, fury.Points);
         thane.SetFactionUpgradeCopies(RunicItems, smiting.Name, 1, smiting.Points);
@@ -114,7 +114,7 @@ public class CumulativeRuneTests
     {
         // "A Thane may take Magic Items and/or Runic Items up to a total of 50 points".
         var thane = await WarThane();
-        var fury = await WarRune("RUNE OF FURY");
+        var fury = await WarRune("Rune of Fury");
 
         thane.SetFactionUpgradeCopies(RunicItems, fury.Name, 2, fury.Points);
 
@@ -129,7 +129,7 @@ public class CumulativeRuneTests
     public async Task War_Thane_RuneCopies_FitTheAllowanceByTheirTotal(int copies, bool fits)
     {
         var thane = await WarThane();
-        var fury = await WarRune("RUNE OF FURY");
+        var fury = await WarRune("Rune of Fury");
         var candidate = new SelectedFactionUpgrade(
             fury.Name, UpgradePrice.CumulativeTotal(fury.Points, copies), false, copies);
 
@@ -140,8 +140,8 @@ public class CumulativeRuneTests
     public async Task War_Thane_ChangingCopies_IsCheckedAgainstTheAllowance_WithoutCountingTheOldCopies()
     {
         var thane = await WarThane();
-        var fury = await WarRune("RUNE OF FURY");
-        var smiting = await WarRune("MASTER RUNE OF SMITING");
+        var fury = await WarRune("Rune of Fury");
+        var smiting = await WarRune("Master Rune of Smiting");
         thane.SetFactionUpgradeCopies(RunicItems, fury.Name, 2, fury.Points);
 
         // 40 + 35 is over 50, but cutting Fury to one copy replaces the two: 15.
@@ -154,9 +154,9 @@ public class CumulativeRuneTests
     {
         // "May take engineering runes up to 50 points"; Rune of Penetrating is "30/50".
         var units = await TestHelpers.RepoFor(GameSystems.War).GetUnitsAsync(FactionKey.Dwarfs);
-        var cannon = new UnitConfiguration(units.Single(u => u.Name == "CANNON"));
-        var penetrating = await WarRune("RUNE OF PENETRATING");
-        var rapidFire = await WarRune("RUNE OF RAPID FIRE");
+        var cannon = new UnitConfiguration(units.Single(u => u.Name == "Cannon"));
+        var penetrating = await WarRune("Rune of Penetrating");
+        var rapidFire = await WarRune("Rune of Rapid Fire");
         SelectedFactionUpgrade Copies(int n) =>
             new(penetrating.Name, UpgradePrice.CumulativeTotal(penetrating.Points, n), false, n);
 
