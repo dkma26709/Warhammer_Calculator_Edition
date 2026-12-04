@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Warhammer.Models.Domain;
 using Warhammer.Models.Enums;
 using Warhammer.Models.Json;
@@ -922,6 +923,32 @@ public class ArmyListSerializerTests
         Assert.Equal(75, unit.FactionUpgradeCost);
     }
 
+    [Fact]
+    public async Task DeserializeAsync_FactionUpgradeSavedUnderAnExactName_KeepsIt_ElseTakesTheFirstMatchInDataOrder()
+    {
+        var serializer = new ArmyListSerializer(new StubRepo(Thane)
+        {
+            Extras = new FactionExtrasData
+            {
+                FactionUpgrades = new Dictionary<string, List<UpgradeEntry>>
+                {
+                    ["runic_items"] =
+                    [
+                        new UpgradeEntry { Name = "Rune of Fury", Points = "10" },
+                        new UpgradeEntry { Name = "Rune Of Fury", Points = "20" },
+                    ],
+                },
+            },
+        }, WapV2System());
+
+        var result = await serializer.DeserializeAsync(ThaneWithRunes("Rune Of Fury", "RUNE OF FURY", "Rune of Fury"));
+
+        Assert.True(result.Success);
+        Assert.Empty(result.Warnings);
+        Assert.Equal([("Rune Of Fury", 20d), ("Rune of Fury", 10d), ("Rune of Fury", 10d)],
+            result.List!.Units[0].Loadout.SelectedFactionUpgrades["runic_items"].Select(p => (p.Name, p.PointsCost)));
+    }
+
     private static readonly Unit ItemBearer = TestHelpers.MakeUnit(name: "Warriors", points: 8);
 
     private static MagicItemEntry Item(string name, string category, string points) =>
@@ -969,12 +996,14 @@ public class ArmyListSerializerTests
     }
 
     [Fact]
-    public async Task DeserializeAsync_ItemSavedInCapitals_TakesTheCommonItemsSpelling_UnlessAFactionItemSharesTheName()
+    public async Task DeserializeAsync_ItemSavedUnderAnExactName_KeepsIt_ElseTakesTheCommonSpellingBeforeTheFactions()
     {
         var json = ListWithItems(
         [
             new SelectedMagicItem { Name = "GIANT BLADE", Category = MagicItemCategories.MagicWeapon, PointsCost = 60 },
             new SelectedMagicItem { Name = "SWORD OF MIGHT", Category = MagicItemCategories.MagicWeapon, PointsCost = 40 },
+            new SelectedMagicItem { Name = "Sword Of Might", Category = MagicItemCategories.MagicWeapon, PointsCost = 40 },
+            new SelectedMagicItem { Name = "Sword of Might", Category = MagicItemCategories.MagicWeapon, PointsCost = 40 },
         ]);
         var serializer = ItemSerializer(
             [Item("Sword Of Might", MagicItemCategories.MagicWeapon, "40")],
@@ -983,7 +1012,8 @@ public class ArmyListSerializerTests
         var result = await serializer.DeserializeAsync(json);
 
         Assert.True(result.Success);
-        Assert.Equal(["Giant Blade", "Sword Of Might"], result.List!.Units[0].SelectedMagicItems.Select(i => i.Name));
+        Assert.Equal(["Giant Blade", "Sword of Might", "Sword Of Might", "Sword of Might"],
+            result.List!.Units[0].SelectedMagicItems.Select(i => i.Name));
     }
 
     [Fact]
@@ -999,6 +1029,63 @@ public class ArmyListSerializerTests
 
         Assert.True(result.Success);
         Assert.Equal("RETIRED BLADE", Assert.Single(result.List!.Units[0].SelectedMagicItems).Name);
+    }
+
+    // ─── Null names in saved faction upgrades are skipped ───────────
+
+    /// <summary>The list the serializer saves for a Thane with one Rune of Fury, its unit then edited as no export would.</summary>
+    private static string ThaneListEdited(Action<JsonObject> editUnit)
+    {
+        var config = new UnitConfiguration(Thane);
+        config.SetFactionUpgradeCopies("runic_items", "RUNE OF FURY", 1, "15/25/50");
+        var list = new ArmyList { Faction = FactionKey.Dwarfs, PointsTarget = 2000, Units = { config } };
+        var root = JsonNode.Parse(RuneSerializer().Serialize(list))!;
+        editUnit(root["units"]![0]!.AsObject());
+        return root.ToJsonString();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    public async Task DeserializeAsync_FactionUpgradePickWithNoName_IsSkipped_WithAWarning(string? blank)
+    {
+        var json = ThaneListEdited(unit =>
+            unit["selectedFactionUpgrades"]!["runic_items"] = new JsonArray(JsonValue.Create(blank), "RUNE OF FURY"));
+
+        var result = await RuneSerializer().DeserializeAsync(json);
+
+        Assert.True(result.Success);
+        var pick = Assert.Single(result.List!.Units[0].Loadout.SelectedFactionUpgrades["runic_items"]);
+        Assert.Equal(("RUNE OF FURY", 1, 15d), (pick.Name, pick.Copies, pick.PointsCost));
+        var warning = Assert.Single(result.Warnings);
+        Assert.Contains("'Thane'", warning);
+        Assert.Contains("runic items", warning);
+    }
+
+    [Fact]
+    public async Task DeserializeAsync_FactionUpgradeListNull_ImportsNoPicksForIt_WithAWarning()
+    {
+        var json = ThaneListEdited(unit => unit["selectedFactionUpgrades"]!["runic_items"] = null);
+
+        var result = await RuneSerializer().DeserializeAsync(json);
+
+        Assert.True(result.Success);
+        Assert.Empty(result.List!.Units[0].Loadout.SelectedFactionUpgrades);
+        var warning = Assert.Single(result.Warnings);
+        Assert.Contains("'Thane'", warning);
+        Assert.Contains("runic items", warning);
+    }
+
+    [Fact]
+    public async Task DeserializeAsync_SelectedFactionUpgradesNull_ImportsTheUnitWithoutPicks()
+    {
+        var json = ThaneListEdited(unit => unit["selectedFactionUpgrades"] = null);
+
+        var result = await RuneSerializer().DeserializeAsync(json);
+
+        Assert.True(result.Success);
+        Assert.Empty(Assert.Single(result.List!.Units).Loadout.SelectedFactionUpgrades);
+        Assert.Empty(result.Warnings);
     }
 
     // ─── Duplicate unit names ───────────────────────────────────────

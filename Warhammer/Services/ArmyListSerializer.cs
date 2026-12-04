@@ -173,73 +173,66 @@ public class ArmyListSerializer
     }
 
     /// <summary>
-    /// Upgrade entries per category, keyed by upgrade name ignoring case. Saved lists store only the
-    /// names, so costs are re-resolved from faction data on import — per unit, since a tiered price
-    /// depends on the troop type taking it — and each pick takes the data's spelling of its name.
+    /// Upgrade entries per category, in data order. Saved lists store only the names, so costs are
+    /// re-resolved from faction data on import — per unit, since a tiered price depends on the troop
+    /// type taking it — and each pick takes the data's spelling of its name.
     /// </summary>
-    private async Task<Dictionary<string, Dictionary<string, UpgradeEntry>>> LoadFactionUpgradesAsync(FactionKey faction)
+    private async Task<Dictionary<string, List<UpgradeEntry>>> LoadFactionUpgradesAsync(FactionKey faction)
     {
-        var upgrades = new Dictionary<string, Dictionary<string, UpgradeEntry>>();
-        FactionExtrasData extras;
         try
         {
-            extras = await _repo.GetFactionExtrasAsync(faction);
+            return (await _repo.GetFactionExtrasAsync(faction)).FactionUpgrades;
         }
         catch (Exception)
         {
-            return upgrades;
+            return new();
         }
-
-        foreach (var (category, entries) in extras.FactionUpgrades)
-        {
-            var byName = new Dictionary<string, UpgradeEntry>(StringComparer.OrdinalIgnoreCase);
-            foreach (var entry in entries)
-                byName[entry.Name] = entry;
-            upgrades[category] = byName;
-        }
-
-        return upgrades;
     }
 
     /// <summary>
-    /// The data's spelling of each magic item name, keyed ignoring case, so an item or banner saved
-    /// under another spelling loads under the current one. Faction items win over common ones.
+    /// Every magic item name in the builder's pool order, common items then the faction's, so an item
+    /// or banner saved under another spelling loads under the one the builder's pickers would find.
     /// </summary>
-    private async Task<Dictionary<string, string>> LoadMagicItemNamesAsync(FactionKey faction)
+    private async Task<List<string>> LoadMagicItemNamesAsync(FactionKey faction)
     {
-        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            foreach (var item in (await _repo.GetFactionExtrasAsync(faction)).MagicItems)
-                names.TryAdd(item.Name, item.Name);
-        }
-        catch (Exception)
-        {
-            // No faction extras: their items keep the names they were saved under.
-        }
-
+        var names = new List<string>();
         try
         {
             foreach (var item in await _repo.GetCommonMagicItemsAsync())
-                names.TryAdd(item.Name, item.Name);
+                names.Add(item.Name);
         }
         catch (Exception)
         {
             // No common items: they keep the names they were saved under.
         }
 
+        try
+        {
+            foreach (var item in (await _repo.GetFactionExtrasAsync(faction)).MagicItems)
+                names.Add(item.Name);
+        }
+        catch (Exception)
+        {
+            // No faction extras: their items keep the names they were saved under.
+        }
+
         return names;
     }
 
-    /// <summary>The data's spelling of <paramref name="saved"/>, or the saved name when the data has no such item.</summary>
-    private static string DataSpelling(Dictionary<string, string> itemNames, string saved) =>
-        !string.IsNullOrEmpty(saved) && itemNames.TryGetValue(saved, out var name) ? name : saved;
+    /// <summary>
+    /// <paramref name="saved"/> when an item has exactly that name, else the first spelling in pool order
+    /// that matches it ignoring case, else the saved name.
+    /// </summary>
+    private static string DataSpelling(List<string> itemNames, string saved) =>
+        string.IsNullOrEmpty(saved) || itemNames.Contains(saved)
+            ? saved
+            : itemNames.FirstOrDefault(n => string.Equals(n, saved, StringComparison.OrdinalIgnoreCase)) ?? saved;
 
     private static UnitConfiguration ApplyUnitDto(
         Unit unit,
         ArmyListUnitDto dto,
-        Dictionary<string, Dictionary<string, UpgradeEntry>> upgrades,
-        Dictionary<string, string> itemNames,
+        Dictionary<string, List<UpgradeEntry>> upgrades,
+        List<string> itemNames,
         List<string> warnings)
     {
         var cfg = new UnitConfiguration(unit)
@@ -276,14 +269,27 @@ public class ArmyListSerializer
         foreach (var p in dto.CommandUpgrades ?? [])
             cfg.SelectedCommandUpgrades.Add(new CommandUpgradePick(p.OptionIndex, p.SubOptionIndex, p.ChoiceIndex));
 
-        foreach (var (category, names) in dto.SelectedFactionUpgrades)
+        foreach (var (category, names) in dto.SelectedFactionUpgrades ?? new())
         {
-            upgrades.TryGetValue(category, out var byName);
+            if (names is null)
+            {
+                warnings.Add($"Unit '{cfg.DisplayName}' has no list of {category.Replace('_', ' ')} — skipped.");
+                continue;
+            }
+
+            upgrades.TryGetValue(category, out var entries);
             var picks = new List<SelectedFactionUpgrade>();
             foreach (var saved in names)
             {
-                var entry = byName is not null && byName.TryGetValue(saved, out var e) ? e : null;
-                // A name the data spells differently (older capitals) takes the data's spelling.
+                if (string.IsNullOrWhiteSpace(saved))
+                {
+                    warnings.Add($"Unit '{cfg.DisplayName}' has a {category.Replace('_', ' ')} pick with no name — skipped.");
+                    continue;
+                }
+
+                // An exact spelling wins, else the first entry in data order that matches ignoring case (older capitals).
+                var entry = entries?.FirstOrDefault(e => e.Name == saved)
+                    ?? entries?.FirstOrDefault(e => string.Equals(e.Name, saved, StringComparison.OrdinalIgnoreCase));
                 var name = entry?.Name ?? saved;
                 var text = entry?.Points;
                 if (UpgradePrice.TryParseCumulative(text, out var perCopy))
