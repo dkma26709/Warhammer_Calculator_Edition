@@ -1,4 +1,14 @@
 {
+  "beastmen": {
+    "beastlord": { "magic_weapon": [232, 60], "magic_armour": [135, 178], "talisman": [128, 130], "enchanted_item": [150, 212], "arcane_item": [182, 240] },
+    "bray-shaman": { "magic_weapon": [52, 262], "magic_armour": [145, 205], "talisman": [140, 170], "enchanted_item": [165, 240], "arcane_item": [228, 88] },
+    "doombull": { "magic_weapon": [240, 62], "magic_armour": [165, 185], "talisman": [118, 150], "enchanted_item": [183, 250], "arcane_item": [200, 300] },
+    "gorebull": { "magic_weapon": [240, 62], "magic_armour": [165, 185], "talisman": [118, 150], "enchanted_item": [183, 250], "arcane_item": [200, 300] },
+    "great-bray-shaman": { "magic_weapon": [52, 262], "magic_armour": [145, 205], "talisman": [140, 170], "enchanted_item": [165, 240], "arcane_item": [228, 88] },
+    "halfhorns": { "magic_weapon": [62, 105], "magic_armour": [175, 205], "talisman": [165, 165], "enchanted_item": [170, 238], "arcane_item": [232, 272] },
+    "wargor": { "magic_weapon": [232, 60], "magic_armour": [135, 178], "talisman": [128, 130], "enchanted_item": [150, 212], "arcane_item": [182, 240] },
+    "warhoofs": { "magic_weapon": [78, 58], "magic_armour": [160, 165], "talisman": [152, 128], "enchanted_item": [108, 208], "arcane_item": [205, 213] }
+  },
   "bretonnia": {
     "alberic-of-bordeleaux": { "magic_weapon": [80, 60], "magic_armour": [200, 185], "talisman": [165, 135], "enchanted_item": [170, 228], "arcane_item": [222, 245] },
     "baron": { "magic_weapon": [97, 72], "magic_armour": [165, 198], "talisman": [160, 152], "enchanted_item": [162, 242], "arcane_item": [244, 292] },
