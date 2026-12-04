@@ -80,16 +80,16 @@ public class SingleChoiceUpgradeTests
     [Fact]
     public async Task KnightlyOrder_PickingAnother_ReplacesTheFirst_AndUntickingLeavesNone()
     {
-        var knights = await WarUnit(FactionKey.TheEmpire, "KNIGHTS");
-        var panther = await WarPick(knights, FactionKey.TheEmpire, "knightly_orders", "KNIGHTS PANTHER");
-        var whiteWolf = await WarPick(knights, FactionKey.TheEmpire, "knightly_orders", "KNIGHTS OF THE WHITE WOLF");
+        var knights = await WarUnit(FactionKey.TheEmpire, "Knights");
+        var panther = await WarPick(knights, FactionKey.TheEmpire, "knightly_orders", "Knights Panther");
+        var whiteWolf = await WarPick(knights, FactionKey.TheEmpire, "knightly_orders", "Knights of the White Wolf");
 
         Assert.Equal(1, knights.MaxPicks("knightly_orders"));
         knights.ToggleFactionUpgrade("knightly_orders", panther, true);
         knights.ToggleFactionUpgrade("knightly_orders", whiteWolf, true);
 
         var pick = Assert.Single(knights.Loadout.SelectedFactionUpgrades["knightly_orders"]);
-        Assert.Equal("KNIGHTS OF THE WHITE WOLF", pick.Name);
+        Assert.Equal("Knights of the White Wolf", pick.Name);
         Assert.Equal(1 * knights.ModelCount, knights.FactionUpgradeCost);
 
         knights.ToggleFactionUpgrade("knightly_orders", whiteWolf, false);
@@ -102,15 +102,15 @@ public class SingleChoiceUpgradeTests
     public async Task QuirksOfCharacter_StayMultiPick()
     {
         var general = await WarUnit(FactionKey.DogsOfWar, "Mercenary General");
-        var grizzled = await WarPick(general, FactionKey.DogsOfWar, "quirks_of_character", "GRIZZLED WARRIOR");
-        var charismatic = await WarPick(general, FactionKey.DogsOfWar, "quirks_of_character", "CHARISMATIC LEADER");
+        var grizzled = await WarPick(general, FactionKey.DogsOfWar, "quirks_of_character", "Grizzled Warrior");
+        var charismatic = await WarPick(general, FactionKey.DogsOfWar, "quirks_of_character", "Charismatic Leader");
 
         Assert.Null(general.MaxPicks("quirks_of_character"));
         general.ToggleFactionUpgrade("quirks_of_character", grizzled, true);
         general.ToggleFactionUpgrade("quirks_of_character", charismatic, true);
 
         Assert.Equal(
-            ["GRIZZLED WARRIOR", "CHARISMATIC LEADER"],
+            ["Grizzled Warrior", "Charismatic Leader"],
             general.Loadout.SelectedFactionUpgrades["quirks_of_character"].Select(p => p.Name));
     }
 
@@ -158,10 +158,10 @@ public class SingleChoiceUpgradeTests
     [Fact]
     public async Task SaurusWarriors_KeepTwoSpawnings_AndRefuseAThird()
     {
-        var warriors = await WarUnit(FactionKey.Lizardmen, "SAURUS WARRIORS");
-        var chotec = await WarPick(warriors, FactionKey.Lizardmen, Spawnings, "BLESSED SPAWNING OF CHOTEC");
-        var tepok = await WarPick(warriors, FactionKey.Lizardmen, Spawnings, "BLESSED SPAWNING OF TEPOK");
-        var sotek = await WarPick(warriors, FactionKey.Lizardmen, Spawnings, "BLESSED SPAWNING OF SOTEK");
+        var warriors = await WarUnit(FactionKey.Lizardmen, "Saurus Warriors");
+        var chotec = await WarPick(warriors, FactionKey.Lizardmen, Spawnings, "Blessed Spawning of Chotec");
+        var tepok = await WarPick(warriors, FactionKey.Lizardmen, Spawnings, "Blessed Spawning of Tepok");
+        var sotek = await WarPick(warriors, FactionKey.Lizardmen, Spawnings, "Blessed Spawning of Sotek");
 
         Assert.True(warriors.ToggleFactionUpgrade(Spawnings, chotec, true));
         Assert.True(warriors.ToggleFactionUpgrade(Spawnings, tepok, true));
@@ -181,9 +181,9 @@ public class SingleChoiceUpgradeTests
     [Fact]
     public async Task AggradonRiders_ASecondSpawning_ReplacesTheFirst()
     {
-        var riders = await WarUnit(FactionKey.Lizardmen, "AGGRADON RIDERS");
-        var chotec = await WarPick(riders, FactionKey.Lizardmen, Spawnings, "BLESSED SPAWNING OF CHOTEC");
-        var tepok = await WarPick(riders, FactionKey.Lizardmen, Spawnings, "BLESSED SPAWNING OF TEPOK");
+        var riders = await WarUnit(FactionKey.Lizardmen, "Aggradon Riders");
+        var chotec = await WarPick(riders, FactionKey.Lizardmen, Spawnings, "Blessed Spawning of Chotec");
+        var tepok = await WarPick(riders, FactionKey.Lizardmen, Spawnings, "Blessed Spawning of Tepok");
 
         Assert.True(riders.ToggleFactionUpgrade(Spawnings, chotec, true));
         Assert.True(riders.ToggleFactionUpgrade(Spawnings, tepok, true));

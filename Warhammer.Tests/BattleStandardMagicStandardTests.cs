@@ -87,7 +87,7 @@ public class BattleStandardMagicStandardTests
 
         // Bloodmaster and Crypt Ghast print the 25-point wording; the Dwarf Thane prints no note.
         Assert.Equal(
-            ["daemons-of-chaos/BLOODMASTER", "dwarfs/Thane", "vampire-counts/CRYPT GHAST"],
+            ["daemons-of-chaos/Bloodmaster", "dwarfs/Thane", "vampire-counts/Crypt Ghast"],
             unflagged);
         Assert.Equal(32, eligible.Count(u => u.BattleStandardMagicStandard));
     }

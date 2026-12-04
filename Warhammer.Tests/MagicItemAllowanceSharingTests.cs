@@ -81,7 +81,7 @@ public class MagicItemAllowanceSharingTests
     [Fact]
     public async Task MercenaryGeneral_QuirksSpendTheAllowance()
     {
-        var general = await General("GRIZZLED WARRIOR", "CHARISMATIC LEADER");
+        var general = await General("Grizzled Warrior", "Charismatic Leader");
         Assert.Equal(100, general.ResolvedUnit.MagicItemAllowance);
         Assert.Equal(50, general.AllowanceUpgradeCost);
         Assert.Equal(50, general.FactionUpgradeCost);
@@ -95,7 +95,7 @@ public class MagicItemAllowanceSharingTests
     [Fact]
     public async Task Knights_KnightlyOrder_DoesNotSpendAnAllowance()
     {
-        var knights = await WarUnitWith(FactionKey.TheEmpire, "KNIGHTS", "knightly_orders", "KNIGHTS PANTHER");
+        var knights = await WarUnitWith(FactionKey.TheEmpire, "Knights", "knightly_orders", "Knights Panther");
         Assert.True(knights.FactionUpgradeCost > 0);
         Assert.Equal(0, knights.AllowanceUpgradeCost);
         Assert.Empty(knights.AllowanceUpgradeCategories);
@@ -106,7 +106,7 @@ public class MagicItemAllowanceSharingTests
     [Fact]
     public async Task QuirksPlusItems_OverTheAllowance_FlagsOverBudget_NamingTheQuirks()
     {
-        var general = await General("GRIZZLED WARRIOR", "CHARISMATIC LEADER");
+        var general = await General("Grizzled Warrior", "Charismatic Leader");
         GiveItem(general, 60);
 
         var issue = Assert.Single(AllowanceIssues(general));
@@ -120,7 +120,7 @@ public class MagicItemAllowanceSharingTests
     [Fact]
     public async Task QuirksPlusItems_WithinTheAllowance_NoIssue()
     {
-        var general = await General("GRIZZLED WARRIOR", "CHARISMATIC LEADER");
+        var general = await General("Grizzled Warrior", "Charismatic Leader");
         GiveItem(general, 50);
 
         Assert.Empty(AllowanceIssues(general));
@@ -130,7 +130,7 @@ public class MagicItemAllowanceSharingTests
     public async Task QuirksAlone_OverTheAllowance_FlagsOverBudget()
     {
         // 25 + 25 + 20 + 20 + 15 = 105, with no magic item at all.
-        var general = await General("GRIZZLED WARRIOR", "CHARISMATIC LEADER", "GREEDY", "EAGLE EYE", "BEASTSLAYER");
+        var general = await General("Grizzled Warrior", "Charismatic Leader", "Greedy", "Eagle Eye", "Beastslayer");
 
         var issue = Assert.Single(AllowanceIssues(general));
 
@@ -152,7 +152,7 @@ public class MagicItemAllowanceSharingTests
     [Fact]
     public async Task RankAndFile_WithQuirks_RaiseNoAllowanceIssue()
     {
-        var pikemen = await WarUnitWith(FactionKey.DogsOfWar, "PIKEMEN", Quirks, "FEARLESS", "DRILLED");
+        var pikemen = await WarUnitWith(FactionKey.DogsOfWar, "Pikemen", Quirks, "Fearless", "Drilled");
         Assert.True(pikemen.FactionUpgradeCost > 0);
         Assert.Equal(0, pikemen.AllowanceUpgradeCost);
 
@@ -173,7 +173,7 @@ public class MagicItemAllowanceSharingTests
     [Fact]
     public async Task Remaining_IsNull_WithoutAnAllowance()
     {
-        var knights = await WarUnitWith(FactionKey.TheEmpire, "KNIGHTS", "knightly_orders");
+        var knights = await WarUnitWith(FactionKey.TheEmpire, "Knights", "knightly_orders");
 
         Assert.Null(knights.ResolvedUnit.MagicItemAllowance);
         Assert.Null(knights.MagicItemAllowanceRemaining);
@@ -185,39 +185,39 @@ public class MagicItemAllowanceSharingTests
         var general = await General();
         GiveItem(general, 80);
 
-        Assert.False(general.UpgradeFitsAllowance(Quirks, await PickFor(general, Quirks, "GRIZZLED WARRIOR")));
-        Assert.True(general.UpgradeFitsAllowance(Quirks, await PickFor(general, Quirks, "BERSERKER")));
+        Assert.False(general.UpgradeFitsAllowance(Quirks, await PickFor(general, Quirks, "Grizzled Warrior")));
+        Assert.True(general.UpgradeFitsAllowance(Quirks, await PickFor(general, Quirks, "Berserker")));
     }
 
     [Fact]
     public async Task Quirk_AlreadyPicked_IsNotCountedTwice()
     {
-        var general = await General("BERSERKER");
+        var general = await General("Berserker");
         GiveItem(general, 80);
         Assert.Equal(10, general.MagicItemAllowanceRemaining);
 
-        Assert.True(general.UpgradeFitsAllowance(Quirks, await PickFor(general, Quirks, "BERSERKER")));
+        Assert.True(general.UpgradeFitsAllowance(Quirks, await PickFor(general, Quirks, "Berserker")));
     }
 
     [Fact]
     public async Task Virtue_ReplacesThePickedOne_SoOnlyTheNewPriceCounts()
     {
-        var paladin = await Paladin("VIRTUE OF HEROISM");
+        var paladin = await Paladin("Virtue of Heroism");
         GiveItem(paladin, 15);
         Assert.Equal(0, paladin.MagicItemAllowanceRemaining);
 
         // 15 + 30 fits the 50, because the Ideal replaces the Heroism.
-        Assert.True(paladin.UpgradeFitsAllowance(Virtues, await PickFor(paladin, Virtues, "VIRTUE OF THE IDEAL")));
+        Assert.True(paladin.UpgradeFitsAllowance(Virtues, await PickFor(paladin, Virtues, "Virtue of the Ideal")));
     }
 
     [Fact]
     public async Task Virtue_OverTheAllowance_OnlyACheaperOneFits()
     {
-        var paladin = await Paladin("VIRTUE OF HEROISM");
+        var paladin = await Paladin("Virtue of Heroism");
         GiveItem(paladin, 25);
 
-        Assert.False(paladin.UpgradeFitsAllowance(Virtues, await PickFor(paladin, Virtues, "VIRTUE OF THE IDEAL")));
-        Assert.True(paladin.UpgradeFitsAllowance(Virtues, await PickFor(paladin, Virtues, "VIRTUE OF DEVOTION")));
+        Assert.False(paladin.UpgradeFitsAllowance(Virtues, await PickFor(paladin, Virtues, "Virtue of the Ideal")));
+        Assert.True(paladin.UpgradeFitsAllowance(Virtues, await PickFor(paladin, Virtues, "Virtue of Devotion")));
     }
 
     [Fact]
@@ -225,9 +225,9 @@ public class MagicItemAllowanceSharingTests
     {
         const string spawnings = "blessed_spawnings";
         var veteran = await WarUnitWith(FactionKey.Lizardmen, "Scar-Veteran", spawnings,
-            "BLESSED SPAWNING OF CHOTEC", "BLESSED SPAWNING OF TEPOK");
+            "Blessed Spawning of Chotec", "Blessed Spawning of Tepok");
         Assert.Equal(30, veteran.MagicItemAllowanceRemaining);
-        var third = await PickFor(veteran, spawnings, "BLESSED SPAWNING OF ITZL");
+        var third = await PickFor(veteran, spawnings, "Blessed Spawning of Itzl");
 
         // The limit refuses the third, not the allowance: it would fit the 30 left, and the picks stay as they are.
         Assert.Null(veteran.PicksAfterTick(spawnings, third));
@@ -239,10 +239,10 @@ public class MagicItemAllowanceSharingTests
     [Fact]
     public async Task Knights_AnyKnightlyOrderFits()
     {
-        var knights = await WarUnitWith(FactionKey.TheEmpire, "KNIGHTS", "knightly_orders", "KNIGHTS PANTHER");
+        var knights = await WarUnitWith(FactionKey.TheEmpire, "Knights", "knightly_orders", "Knights Panther");
 
         Assert.True(knights.UpgradeFitsAllowance("knightly_orders",
-            await PickFor(knights, "knightly_orders", "KNIGHTS OF THE TWIN-TAILED ORB")));
+            await PickFor(knights, "knightly_orders", "Knights of the Twin-Tailed Orb")));
     }
 
     [Fact]
@@ -254,6 +254,6 @@ public class MagicItemAllowanceSharingTests
         GiveItem(master, master.ResolvedUnit.MagicItemAllowance!.Value + 10);
 
         Assert.True(master.UpgradeFitsAllowance("knightly_orders",
-            await PickFor(master, "knightly_orders", "SONS OF MANANN")));
+            await PickFor(master, "knightly_orders", "Sons of Manann")));
     }
 }

@@ -13,8 +13,11 @@ public class ArmyListSerializerTests
         private readonly IReadOnlyList<Unit> _units;
         public StubRepo(params Unit[] units) => _units = units;
 
-        /// <summary>Faction upgrade entries the serializer resolves pick costs from.</summary>
+        /// <summary>Faction upgrade and magic item entries the serializer resolves picks against.</summary>
         public FactionExtrasData Extras { get; init; } = new();
+
+        /// <summary>The common magic items every faction may take.</summary>
+        public IReadOnlyList<MagicItemEntry> CommonItems { get; init; } = [];
 
         /// <summary>The factions the stubbed system ships; every enum member unless a test narrows it.</summary>
         public IReadOnlyList<FactionKey> Factions { get; init; } = FactionKeyExtensions.All;
@@ -26,7 +29,7 @@ public class ArmyListSerializerTests
         public Task<FactionExtrasData> GetFactionExtrasAsync(FactionKey faction) =>
             Task.FromResult(Extras);
         public Task<IReadOnlyList<MagicItemEntry>> GetCommonMagicItemsAsync() =>
-            Task.FromResult<IReadOnlyList<MagicItemEntry>>([]);
+            Task.FromResult(CommonItems);
         public Task<CompositionRules> GetCompositionRulesAsync() =>
             Task.FromResult(TestCompositionRules.WapV2);
         public Weapon? GetWeapon(CloseCombatWeaponKey key) => null;
@@ -708,7 +711,7 @@ public class ArmyListSerializerTests
         Assert.True(result.Success);
         Assert.Empty(result.Warnings);
         var picks = result.List!.Units[0].Loadout.SelectedFactionUpgrades["runic_items"];
-        Assert.Equal([("MASTER RUNE OF SMITING", 1, 35d), ("Rune Of Fury", 2, 40d)],
+        Assert.Equal([("MASTER RUNE OF SMITING", 1, 35d), ("RUNE OF FURY", 2, 40d)],
             picks.Select(p => (p.Name, p.Copies, p.PointsCost)));
     }
 
@@ -886,6 +889,116 @@ public class ArmyListSerializerTests
 
         Assert.Contains("Razor Standard", json);
         Assert.Contains("magic_standard", json);
+    }
+
+    // ─── Names saved in another spelling take the data's ───────────
+
+    [Fact]
+    public async Task DeserializeAsync_FactionUpgradesSavedInCapitals_TakeTheDataSpelling()
+    {
+        var serializer = new ArmyListSerializer(new StubRepo(Thane)
+        {
+            Extras = new FactionExtrasData
+            {
+                FactionUpgrades = new Dictionary<string, List<UpgradeEntry>>
+                {
+                    ["runic_items"] =
+                    [
+                        new UpgradeEntry { Name = "Rune of Fury", Points = "15/25/50" },
+                        new UpgradeEntry { Name = "Master Rune of Smiting", Points = "35" },
+                    ],
+                },
+            },
+        }, WapV2System());
+
+        var result = await serializer.DeserializeAsync(
+            ThaneWithRunes("RUNE OF FURY", "MASTER RUNE OF SMITING", "RUNE OF FURY"));
+
+        Assert.True(result.Success);
+        Assert.Empty(result.Warnings);
+        var unit = result.List!.Units[0];
+        Assert.Equal([("Rune of Fury", 2, 40d), ("Master Rune of Smiting", 1, 35d)],
+            unit.Loadout.SelectedFactionUpgrades["runic_items"].Select(p => (p.Name, p.Copies, p.PointsCost)));
+        Assert.Equal(75, unit.FactionUpgradeCost);
+    }
+
+    private static readonly Unit ItemBearer = TestHelpers.MakeUnit(name: "Warriors", points: 8);
+
+    private static MagicItemEntry Item(string name, string category, string points) =>
+        new() { Name = name, Category = category, Points = points };
+
+    /// <summary>A serializer whose faction offers <paramref name="faction"/> and whose system offers <paramref name="common"/>.</summary>
+    private static ArmyListSerializer ItemSerializer(MagicItemEntry[] faction, MagicItemEntry[]? common = null) =>
+        new(new StubRepo(ItemBearer)
+        {
+            Extras = new FactionExtrasData { MagicItems = [.. faction] },
+            CommonItems = common ?? [],
+        }, WapV2System());
+
+    /// <summary>A list saving <paramref name="items"/> and <paramref name="banner"/> on the stub unit, exported as the Builder does.</summary>
+    private static string ListWithItems(SelectedMagicItem[] items, SelectedMagicItem? banner = null)
+    {
+        var config = new UnitConfiguration(ItemBearer) { Loadout = { SelectedBanner = banner } };
+        config.SelectedMagicItems.AddRange(items);
+        var list = new ArmyList { Faction = FactionKey.Dwarfs, PointsTarget = 2000, Units = { config } };
+        return new ArmyListSerializer(new StubRepo(ItemBearer), WapV2System()).Serialize(list);
+    }
+
+    [Fact]
+    public async Task DeserializeAsync_ItemAndBannerSavedInCapitals_TakeTheFactionSpelling_KeepingTheRestAsSaved()
+    {
+        var modifier = new UnitModifier { Label = "SWORD OF MIGHT", Source = "Magic Item", StrengthBonus = 1 };
+        var json = ListWithItems(
+            [new SelectedMagicItem { Name = "SWORD OF MIGHT", Category = MagicItemCategories.MagicWeapon, PointsCost = 40, Modifier = modifier }],
+            new SelectedMagicItem { Name = "RAZOR STANDARD", Category = MagicItemCategories.MagicStandard, PointsCost = 45 });
+        var serializer = ItemSerializer(
+        [
+            Item("Sword of Might", MagicItemCategories.MagicWeapon, "45"),
+            Item("Razor Standard", MagicItemCategories.MagicStandard, "50"),
+        ]);
+
+        var result = await serializer.DeserializeAsync(json);
+
+        Assert.True(result.Success);
+        var unit = result.List!.Units[0];
+        var item = Assert.Single(unit.SelectedMagicItems);
+        Assert.Equal(("Sword of Might", MagicItemCategories.MagicWeapon, 40d), (item.Name, item.Category, item.PointsCost));
+        Assert.Equal(modifier, item.Modifier);
+        var banner = unit.Loadout.SelectedBanner!;
+        Assert.Equal(("Razor Standard", MagicItemCategories.MagicStandard, 45d), (banner.Name, banner.Category, banner.PointsCost));
+    }
+
+    [Fact]
+    public async Task DeserializeAsync_ItemSavedInCapitals_TakesTheCommonItemsSpelling_UnlessAFactionItemSharesTheName()
+    {
+        var json = ListWithItems(
+        [
+            new SelectedMagicItem { Name = "GIANT BLADE", Category = MagicItemCategories.MagicWeapon, PointsCost = 60 },
+            new SelectedMagicItem { Name = "SWORD OF MIGHT", Category = MagicItemCategories.MagicWeapon, PointsCost = 40 },
+        ]);
+        var serializer = ItemSerializer(
+            [Item("Sword Of Might", MagicItemCategories.MagicWeapon, "40")],
+            [Item("Giant Blade", MagicItemCategories.MagicWeapon, "60"), Item("Sword of Might", MagicItemCategories.MagicWeapon, "40")]);
+
+        var result = await serializer.DeserializeAsync(json);
+
+        Assert.True(result.Success);
+        Assert.Equal(["Giant Blade", "Sword Of Might"], result.List!.Units[0].SelectedMagicItems.Select(i => i.Name));
+    }
+
+    [Fact]
+    public async Task DeserializeAsync_ItemMatchingNoData_KeepsItsSavedName()
+    {
+        var json = ListWithItems(
+            [new SelectedMagicItem { Name = "RETIRED BLADE", Category = MagicItemCategories.MagicWeapon, PointsCost = 20 }]);
+        var serializer = ItemSerializer(
+            [Item("Sword of Might", MagicItemCategories.MagicWeapon, "40")],
+            [Item("Giant Blade", MagicItemCategories.MagicWeapon, "60")]);
+
+        var result = await serializer.DeserializeAsync(json);
+
+        Assert.True(result.Success);
+        Assert.Equal("RETIRED BLADE", Assert.Single(result.List!.Units[0].SelectedMagicItems).Name);
     }
 
     // ─── Duplicate unit names ───────────────────────────────────────

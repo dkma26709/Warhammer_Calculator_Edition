@@ -146,7 +146,8 @@ public class ArmyListSerializer
                 g => g.Key,
                 g => g.FirstOrDefault(u => u.Category != UnitCategory.CharacterMounts) ?? g.First(),
                 StringComparer.OrdinalIgnoreCase);
-        var upgradeCosts = await LoadFactionUpgradeCostsAsync(faction);
+        var upgrades = await LoadFactionUpgradesAsync(faction);
+        var itemNames = await LoadMagicItemNamesAsync(faction);
 
         var list = new ArmyList
         {
@@ -164,7 +165,7 @@ public class ArmyListSerializer
                 continue;
             }
 
-            var cfg = ApplyUnitDto(unit, entry, upgradeCosts, warnings);
+            var cfg = ApplyUnitDto(unit, entry, upgrades, itemNames, warnings);
             list.Units.Add(cfg);
         }
 
@@ -172,13 +173,13 @@ public class ArmyListSerializer
     }
 
     /// <summary>
-    /// Upgrade points text per category, keyed by upgrade name. Saved lists store only the names,
-    /// so costs are re-resolved from faction data on import — per unit, since a tiered price
-    /// depends on the troop type taking it.
+    /// Upgrade entries per category, keyed by upgrade name ignoring case. Saved lists store only the
+    /// names, so costs are re-resolved from faction data on import — per unit, since a tiered price
+    /// depends on the troop type taking it — and each pick takes the data's spelling of its name.
     /// </summary>
-    private async Task<Dictionary<string, Dictionary<string, string>>> LoadFactionUpgradeCostsAsync(FactionKey faction)
+    private async Task<Dictionary<string, Dictionary<string, UpgradeEntry>>> LoadFactionUpgradesAsync(FactionKey faction)
     {
-        var costs = new Dictionary<string, Dictionary<string, string>>();
+        var upgrades = new Dictionary<string, Dictionary<string, UpgradeEntry>>();
         FactionExtrasData extras;
         try
         {
@@ -186,24 +187,59 @@ public class ArmyListSerializer
         }
         catch (Exception)
         {
-            return costs;
+            return upgrades;
         }
 
         foreach (var (category, entries) in extras.FactionUpgrades)
         {
-            var byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var byName = new Dictionary<string, UpgradeEntry>(StringComparer.OrdinalIgnoreCase);
             foreach (var entry in entries)
-                byName[entry.Name] = entry.Points;
-            costs[category] = byName;
+                byName[entry.Name] = entry;
+            upgrades[category] = byName;
         }
 
-        return costs;
+        return upgrades;
     }
+
+    /// <summary>
+    /// The data's spelling of each magic item name, keyed ignoring case, so an item or banner saved
+    /// under another spelling loads under the current one. Faction items win over common ones.
+    /// </summary>
+    private async Task<Dictionary<string, string>> LoadMagicItemNamesAsync(FactionKey faction)
+    {
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var item in (await _repo.GetFactionExtrasAsync(faction)).MagicItems)
+                names.TryAdd(item.Name, item.Name);
+        }
+        catch (Exception)
+        {
+            // No faction extras: their items keep the names they were saved under.
+        }
+
+        try
+        {
+            foreach (var item in await _repo.GetCommonMagicItemsAsync())
+                names.TryAdd(item.Name, item.Name);
+        }
+        catch (Exception)
+        {
+            // No common items: they keep the names they were saved under.
+        }
+
+        return names;
+    }
+
+    /// <summary>The data's spelling of <paramref name="saved"/>, or the saved name when the data has no such item.</summary>
+    private static string DataSpelling(Dictionary<string, string> itemNames, string saved) =>
+        !string.IsNullOrEmpty(saved) && itemNames.TryGetValue(saved, out var name) ? name : saved;
 
     private static UnitConfiguration ApplyUnitDto(
         Unit unit,
         ArmyListUnitDto dto,
-        Dictionary<string, Dictionary<string, string>> upgradeCosts,
+        Dictionary<string, Dictionary<string, UpgradeEntry>> upgrades,
+        Dictionary<string, string> itemNames,
         List<string> warnings)
     {
         var cfg = new UnitConfiguration(unit)
@@ -242,11 +278,14 @@ public class ArmyListSerializer
 
         foreach (var (category, names) in dto.SelectedFactionUpgrades)
         {
-            upgradeCosts.TryGetValue(category, out var byName);
+            upgrades.TryGetValue(category, out var byName);
             var picks = new List<SelectedFactionUpgrade>();
-            foreach (var name in names)
+            foreach (var saved in names)
             {
-                var text = byName is not null && byName.TryGetValue(name, out var t) ? t : null;
+                var entry = byName is not null && byName.TryGetValue(saved, out var e) ? e : null;
+                // A name the data spells differently (older capitals) takes the data's spelling.
+                var name = entry?.Name ?? saved;
+                var text = entry?.Points;
                 if (UpgradePrice.TryParseCumulative(text, out var perCopy))
                 {
                     // A cumulative rune saved n times is one pick of n copies; later copies were counted with the first.
@@ -281,7 +320,7 @@ public class ArmyListSerializer
         {
             cfg.SelectedMagicItems.Add(new SelectedMagicItem
             {
-                Name = mi.Name,
+                Name = DataSpelling(itemNames, mi.Name),
                 Category = mi.Category,
                 PointsCost = mi.PointsCost,
                 Modifier = mi.Modifier,
@@ -292,7 +331,7 @@ public class ArmyListSerializer
         {
             cfg.Loadout.SelectedBanner = new SelectedMagicItem
             {
-                Name = dto.Banner.Name,
+                Name = DataSpelling(itemNames, dto.Banner.Name),
                 Category = dto.Banner.Category,
                 PointsCost = dto.Banner.PointsCost,
                 Modifier = dto.Banner.Modifier,

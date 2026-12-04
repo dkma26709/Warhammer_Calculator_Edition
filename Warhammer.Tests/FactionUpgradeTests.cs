@@ -154,7 +154,7 @@ public class FactionUpgradeTests
     [Fact]
     public async Task KnightlyOrder_OnCavalry_ChargesPerModel_AndScalesWithModelCount()
     {
-        var knights = await WarUnitWith(FactionKey.TheEmpire, "KNIGHTS", "knightly_orders", "KNIGHTS PANTHER");
+        var knights = await WarUnitWith(FactionKey.TheEmpire, "Knights", "knightly_orders", "Knights Panther");
         Assert.Equal(5, knights.ModelCount);
         Assert.Equal(5, knights.FactionUpgradeCost);
 
@@ -163,8 +163,8 @@ public class FactionUpgradeTests
     }
 
     [Theory]
-    [InlineData("KNIGHTS OF THE WHITE WOLF", 10)]
-    [InlineData("KNIGHTS PANTHER", 0)]
+    [InlineData("Knights of the White Wolf", 10)]
+    [InlineData("Knights Panther", 0)]
     public async Task KnightlyOrder_OnGrandMaster_ChargesTheCharactersLine(string order, double expected)
     {
         var grandMaster = await WarUnitWith(FactionKey.TheEmpire, "Grand Master", "knightly_orders", order);
@@ -175,26 +175,26 @@ public class FactionUpgradeTests
     public async Task KnightlyOrder_OnMonstrousCavalry_ChargesItsOwnRate()
     {
         var demigryphs = await WarUnitWith(
-            FactionKey.TheEmpire, "DEMIGRYPH KNIGHTS", "knightly_orders", "KNIGHTS OF THE BLAZING SUN");
+            FactionKey.TheEmpire, "Demigryph Knights", "knightly_orders", "Knights of the Blazing Sun");
         Assert.Equal(3 * demigryphs.ModelCount, demigryphs.FactionUpgradeCost);
     }
 
     [Fact]
     public async Task KnightlyOrder_OnFootKnights_IsOfferedOnlyWhereInfantryHaveATier()
     {
-        var footKnights = await WarUnit(FactionKey.TheEmpire, "FOOT KNIGHTS");
-        var panther = await WarUpgrade(FactionKey.TheEmpire, "knightly_orders", "KNIGHTS PANTHER");
+        var footKnights = await WarUnit(FactionKey.TheEmpire, "Foot Knights");
+        var panther = await WarUpgrade(FactionKey.TheEmpire, "knightly_orders", "Knights Panther");
         Assert.Null(footKnights.ResolveUpgradePrice(panther.Points));
 
         var reiksguard = await WarUnitWith(
-            FactionKey.TheEmpire, "FOOT KNIGHTS", "knightly_orders", "REIKSGUARD KNIGHTS");
+            FactionKey.TheEmpire, "Foot Knights", "knightly_orders", "Reiksguard Knights");
         Assert.Equal(1 * reiksguard.ModelCount, reiksguard.FactionUpgradeCost);
     }
 
     [Fact]
     public async Task QuirkOfCharacter_OnOgres_ChargesTheMonstrousInfantryRate()
     {
-        var ogres = await WarUnitWith(FactionKey.DogsOfWar, "OGRES", "quirks_of_character", "FEARLESS");
+        var ogres = await WarUnitWith(FactionKey.DogsOfWar, "Ogres", "quirks_of_character", "Fearless");
         Assert.Equal(3 * ogres.ModelCount, ogres.FactionUpgradeCost);
     }
 
@@ -202,15 +202,15 @@ public class FactionUpgradeTests
     public async Task QuirkOfCharacter_OnMercenaryGeneral_ChargesTheCharactersLine()
     {
         var general = await WarUnitWith(
-            FactionKey.DogsOfWar, "Mercenary General", "quirks_of_character", "GRIZZLED WARRIOR");
+            FactionKey.DogsOfWar, "Mercenary General", "quirks_of_character", "Grizzled Warrior");
         Assert.Equal(25, general.FactionUpgradeCost);
     }
 
     [Fact]
     public async Task TotalPointsCost_IncludesTieredUpgradeCost()
     {
-        var bare = await WarUnit(FactionKey.TheEmpire, "KNIGHTS");
-        var withOrder = await WarUnitWith(FactionKey.TheEmpire, "KNIGHTS", "knightly_orders", "KNIGHTS PANTHER");
+        var bare = await WarUnit(FactionKey.TheEmpire, "Knights");
+        var withOrder = await WarUnitWith(FactionKey.TheEmpire, "Knights", "knightly_orders", "Knights Panther");
 
         Assert.Equal(bare.TotalPointsCost + 5, withOrder.TotalPointsCost);
     }
