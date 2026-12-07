@@ -19,17 +19,28 @@
             <WarDataStampFile>$(MSBuildProjectDirectory)/../tools/war-data/.exported</WarDataStampFile>
             <WarDataPin Condition="Exists('$(WarDataPinFile)')">$([System.IO.File]::ReadAllText('$(WarDataPinFile)').Trim())</WarDataPin>
             <WarDataStamp Condition="Exists('$(WarDataStampFile)')">$([System.IO.File]::ReadAllText('$(WarDataStampFile)').Trim())</WarDataStamp>
-            <!-- The stamp is "<commit> pin" or "<commit> ref:<ref>". -->
+            <!-- The stamp is "<commit> <source> <fingerprint>", the source "pin" or "ref:<ref>". -->
             <WarDataCommit>$([System.Text.RegularExpressions.Regex]::Replace('$(WarDataStamp)', ' .*$', ''))</WarDataCommit>
-            <WarDataSource>$([System.Text.RegularExpressions.Regex]::Replace('$(WarDataStamp)', '^\S* ?', ''))</WarDataSource>
+            <WarDataSource>$([System.Text.RegularExpressions.Regex]::Replace('$(WarDataStamp)', '^\S* ?(\S*).*$', '$1'))</WarDataSource>
             <WarDataRef Condition="$(WarDataSource.StartsWith('ref:'))">$(WarDataSource.Substring(4))</WarDataRef>
+            <WarDataStampTicks Condition="Exists('$(WarDataStampFile)')">$([System.IO.File]::GetLastWriteTime('$(WarDataStampFile)').Ticks)</WarDataStampTicks>
         </PropertyGroup>
+        <!-- The converter's files written after the stamp; none when the folder is absent, as in the Docker build stage. -->
+        <ItemGroup Condition="'$(WarDataStampTicks)' != ''">
+            <WarLayoutFile Include="$(MSBuildProjectDirectory)/../tools/war-data/war_layout/**" Exclude="$(MSBuildProjectDirectory)/../tools/war-data/war_layout/**/__pycache__/**" />
+        </ItemGroup>
+        <!-- Its own group: batching over no files would still read one empty path. -->
+        <ItemGroup Condition="'@(WarLayoutFile)' != ''">
+            <WarLayoutChanged Include="@(WarLayoutFile)" Condition="$([System.IO.File]::GetLastWriteTime('%(WarLayoutFile.FullPath)').Ticks) &gt; $(WarDataStampTicks)" />
+        </ItemGroup>
         <Error Condition="!Exists('$(MSBuildProjectDirectory)/wwwroot/data/war/manifest.json') Or '$(WarDataStamp)' == ''"
                Text="The WAR army data is missing: run python tools/war-data/fetch.py" />
         <Error Condition="'$(WarDataSource)' == 'pin' And '$(WarDataCommit)' != '$(WarDataPin)'"
                Text="The WAR army data is from $(WarDataCommit), not the pin $(WarDataPin): run python tools/war-data/fetch.py" />
         <Warning Condition="'$(WarDataRef)' != '' And '$(WarDataCommit)' != '$(WarDataPin)'"
                  Text="The WAR army data is from $(WarDataRef) ($(WarDataCommit)), not the pin $(WarDataPin); run python tools/war-data/fetch.py to go back to it" />
+        <Error Condition="'@(WarLayoutChanged)' != ''"
+               Text="The WAR converter in tools/war-data/war_layout changed since the data was converted: run python tools/war-data/fetch.py" />
     </Target>
 
 </Project>
