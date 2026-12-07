@@ -6,9 +6,9 @@
 
 # ---- WAR data: run fetch.py at the pin --------------------------------------
 # The script downloads the upstream tarball and a checksum-verified typst
-# itself. This layer reruns whenever tools/war-data/ (the pin or the script)
-# changes. The output is platform-independent JSON, so this stage runs on the
-# build machine's own architecture.
+# itself. This layer reruns whenever tools/war-data/ (the pin, the script or
+# the converter) changes. The output is platform-independent JSON, so this
+# stage runs on the build machine's own architecture.
 FROM --platform=$BUILDPLATFORM python:3.13-slim AS war-data
 WORKDIR /src
 COPY tools/war-data/ tools/war-data/

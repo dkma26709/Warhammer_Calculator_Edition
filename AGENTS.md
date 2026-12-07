@@ -31,7 +31,7 @@ cd Warhammer.Tests && dotnet test
 dotnet build Warhammer/Warhammer.sln
 ```
 
-- **The WAR army data is not committed.** `tools/war-data/fetch.py` (Python 3.10+, standard library only) exports it from warhammer-armies-revamped at the commit in `tools/war-data/pin` into `Warhammer/wwwroot/data/war/` and records that commit in `tools/war-data/.exported`. It downloads typst 0.15.1 itself if that version is not on PATH, and is a fast no-op when the data is already at the pin. `--ref <branch|tag|sha>` exports other upstream data instead. The build fails with a message telling you to rerun it when the data is missing or the pin has moved (and warns while the data comes from a `--ref`).
+- **The WAR army data is not committed.** `tools/war-data/fetch.py` (Python 3.10+, standard library only) has warhammer-armies-revamped's `export.py`, at the commit in `tools/war-data/pin`, write the formatVersion 2 bundle of the books; the converter in `tools/war-data/war_layout/` turns that bundle into this app's files and checks them, and fetch.py writes them into `Warhammer/wwwroot/data/war/`. A failed check aborts the fetch with the data folder unchanged. It records the commit and the converter's fingerprint in `tools/war-data/.exported`, and keeps the bundle in `tools/war-data/.cache/bundles/`, so a re-convert (say, after a converter change) downloads nothing; `--force` re-converts from that cache too, so delete `tools/war-data/.cache/bundles/` to export afresh. It downloads typst 0.15.1 itself if an export needs it and that version is not on PATH, and is a fast no-op when the data is already at the pin and converted by the current converter. `--ref <branch|tag|sha>` converts other upstream data instead; `--report` prints what the app gets of each army after a conversion. The build fails with a message telling you to rerun it when the data is missing, the pin has moved or a file in `war_layout/` changed since the conversion (and warns while the data comes from a `--ref`). `docs/war-faction-files.md` describes the mapping and the checks.
 - Tests are **xUnit** (`[Fact]`/`[Theory]`). (An older doc says MSTest — that is wrong.)
 - Test project: `Warhammer.Tests/`, references the main project directly. `TestHelpers.cs` has shared builders.
 - CI: `.github/workflows/test.yml` builds and tests on pushes to `main` and PRs.
@@ -44,12 +44,12 @@ docker compose up --build           # build locally (docker-compose.override.yml
 ```
 
 - `Dockerfile` has three stages:
-  - **war-data** runs `python tools/war-data/fetch.py` in `python:3.13-slim`, exporting the WAR army files at `tools/war-data/pin`; the script downloads the upstream tarball and typst itself. BuildKit reruns the layer only when `tools/war-data/` (the pin or the script) changes; the export takes under a minute.
+  - **war-data** runs `python tools/war-data/fetch.py` in `python:3.13-slim`, exporting the WAR army files at `tools/war-data/pin`; the script downloads the upstream tarball and typst itself. BuildKit reruns the layer only when `tools/war-data/` (the pin, the script or the converter) changes; the export takes under a minute.
   - **build** copies that export into `data/war/` beside `core-rules.json` and `troop-types.json`, plus the pin and the stamp the build's data guard checks, runs the **whole test suite** against it, then publishes `Warhammer/` with the .NET 10 SDK. The `RUN_TESTS=false` build arg skips the suite; pull-request builds pass it, since `test.yml` already tests the same data.
   - **runtime** is `nginx:stable-alpine`. `docker/nginx.conf` sends extension-less paths (client-side routes) to `index.html`, returns 404 for missing files, serves the precompressed `.gz` assets (the unused `.br` files are dropped) and marks every response `no-cache`, so a new deploy is picked up at once.
 - **Refreshing the WAR data:** put the new warhammer-armies-revamped commit in `tools/war-data/pin`, run `python tools/war-data/fetch.py`, run the tests, and commit the pin. The image, CI and every local build then export at the new pin.
 - `tools/war-data/stub_lfs_images.py` turns the tarball's Git LFS pointers (the cover art) into a 1×1 PNG before the export. The export reads only record metadata, so its output stays byte-identical to an export from a full checkout.
-- `.dockerignore` lets only `Warhammer/`, `Warhammer.Tests/`, `docker/` and `tools/war-data/` into the build context, without the exported files in `data/war/`, the stamp or the typst cache, so a local export never enters an image.
+- `.dockerignore` lets only `Warhammer/`, `Warhammer.Tests/`, `docker/` and `tools/war-data/` into the build context, without the converted files in `data/war/`, the stamp or the typst and bundle cache, so a local export never enters an image.
 - `.github/workflows/docker.yml` builds the image (linux/amd64 + arm64) on every PR without pushing or testing it.
   - On `main` it pushes `ghcr.io/<owner>/<repo>:latest` plus `:sha-<short>`.
   - `v*` tags push `:<version>` and `:<major>.<minor>`, but never `:latest`.
@@ -96,20 +96,24 @@ Warhammer/                  # Main Blazor WASM project (also contains Warhammer.
     │   └── factions/{faction}-extras.json   # Army rules, magic items, lores, upgrades
     ├── data/war/                       # Warhammer Armies Revamped, laid out like any system. Only
     │                                   #   core-rules.json and troop-types.json are in git; the rest is
-    │                                   #   exported by export.py in warhammer-armies-revamped, fetched at
-    │                                   #   tools/war-data/pin by tools/war-data/fetch.py (see Build / Run /
-    │                                   #   Test). WarDataTests guards the folder.
+    │                                   #   converted by tools/war-data/fetch.py from the bundle that
+    │                                   #   warhammer-armies-revamped's export.py writes at tools/war-data/pin
+    │                                   #   (see Build / Run / Test). WarDataTests guards the folder.
     ├── data/portrait-manifest.json     # Generated by tools/PortraitFetcher (shared across systems)
     ├── images/units/{faction}/{slug}.webp    # Unit portraits/cards, WebP (wiki-fetched or hand-made, shared)
     └── js/army-builder.js              # JS interop: file download + localStorage
 
 Warhammer.Tests/            # xUnit tests (flat folder, one class per subject)
 docs/                       # DESCRIPTIVE docs of the implementation (overview, structure,
-                            #   combat-engine, data-models, components, limitations)
+                            #   combat-engine, data-models, components, limitations,
+                            #   war-faction-files: the WAR data files and their checks)
 tools/PortraitFetcher/      # Console app: fetches unit portraits from the Total War
                             #   Warhammer fandom wiki API, writes images + manifest
 tools/war-data/             # pin (the warhammer-armies-revamped commit the WAR data is
-                            #   exported at) and fetch.py, which exports it into data/war/
+                            #   exported at) and fetch.py, which has it export the bundle
+                            #   (cached in .cache/bundles/) and writes data/war/ from it
+    └── war_layout/         # The converter: bundle -> data/war/ files (builder.py) and the
+                            #   checks every conversion must pass (checks.py)
 ```
 
 ## Architecture

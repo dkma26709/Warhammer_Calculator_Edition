@@ -1,9 +1,10 @@
 # The image is built from Warhammer/ (the app), Warhammer.Tests/ (run against
 # the exported data before publishing), docker/ (nginx config) and
-# tools/war-data/ (the pin and the export script) only. Everything else is
-# excluded so tools, docs and local build output never enter the build context
-# or bust the layer cache. So are a local export of the WAR data and its stamp
-# and typst cache: the image always exports the data at the pin itself.
+# tools/war-data/ (the pin, the fetch script and the converter) only.
+# Everything else is excluded so tools, docs and local build output never enter
+# the build context or bust the layer cache. So are a local export of the WAR
+# data, its stamp and the typst and bundle cache: the image always exports the
+# data at the pin itself.
 *
 !Warhammer/
 !Warhammer.Tests/

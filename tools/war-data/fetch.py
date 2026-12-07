@@ -1,22 +1,28 @@
-"""Export the WAR army data from warhammer-armies-revamped into Warhammer/wwwroot/data/war/.
+"""Convert the WAR army data from warhammer-armies-revamped into Warhammer/wwwroot/data/war/.
 
 The data is not committed: this script downloads the upstream repo at the commit in
-tools/war-data/pin (or at --ref), runs its export.py and replaces every file of the data folder
-but core-rules.json and troop-types.json, which are this repo's own. It records what it exported
-in tools/war-data/.exported, which the build checks against the pin, and does nothing when the
-data is already at that commit. Local builds, test.yml and the Docker image all run it.
+tools/war-data/pin (or at --ref) and runs its export.py for the formatVersion 2 bundle of the
+books, which it keeps in tools/war-data/.cache/bundles/, so a re-convert needs no download.
+war_layout, beside this script, converts the bundle into this app's files and checks them; a
+failed check aborts with the data folder unchanged. The files then replace every file of the
+data folder but core-rules.json and troop-types.json, which are this repo's own. The script
+records the commit and the converter's fingerprint in tools/war-data/.exported, which the
+build checks, and does nothing when the data is already that commit's, converted by this
+converter. Local builds, test.yml and the Docker image all run it.
 
-typst 0.15.1 is taken from TYPST, else from PATH, else downloaded (checksum-verified) into
-tools/war-data/.cache/.
+typst 0.15.1, which only an export needs, is taken from TYPST, else from PATH, else downloaded
+(checksum-verified) into tools/war-data/.cache/.
 
     python tools/war-data/fetch.py                  # the pin
     python tools/war-data/fetch.py --ref <ref>      # a branch, tag or full commit SHA
     python tools/war-data/fetch.py --out DIR        # into DIR only: no stamp, no up-to-date check
+    python tools/war-data/fetch.py --report         # and print what the app gets of each army
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import platform
 import re
@@ -31,15 +37,18 @@ import zipfile
 from pathlib import Path
 
 import stub_lfs_images
+import war_layout
+from war_layout.checks import print_layout_report
 
 HERE = Path(__file__).resolve().parent
 DATA_DIR = HERE.parent.parent / "Warhammer" / "wwwroot" / "data" / "war"
 PIN_FILE = HERE / "pin"
 STAMP_FILE = HERE / ".exported"
 CACHE_DIR = HERE / ".cache"
+BUNDLE_CACHE = CACHE_DIR / "bundles"
 
 UPSTREAM = "Anders1222/warhammer-armies-revamped"
-# This repo's own files in the data folder; the export writes every other one.
+# This repo's own files in the data folder; the conversion writes every other one.
 OWN_FILES = {"core-rules.json", "troop-types.json"}
 
 TYPST_VERSION = "0.15.1"
@@ -112,24 +121,23 @@ def resolve_ref(ref: str) -> str:
                      "pass a branch, a tag or a full commit SHA")
 
 
-def read_stamp() -> tuple[str, str] | None:
-    """The (commit, source) the data folder was last exported at, if recorded."""
+def read_stamp() -> list[str] | None:
+    """The stamp's tokens, commit, source and the converter's fingerprint, if recorded."""
     if not STAMP_FILE.is_file():
         return None
-    commit, _, source = STAMP_FILE.read_text(encoding="utf-8").strip().partition(" ")
-    return commit, source
+    return STAMP_FILE.read_text(encoding="utf-8").split()
 
 
-def is_up_to_date(commit: str) -> bool:
-    """The data folder holds the export of commit. The export depends on the commit alone, so
-    whether it was asked for as the pin or as a ref does not matter."""
+def is_up_to_date(commit: str, fingerprint: str) -> bool:
+    """The data folder holds commit's data, converted by this converter. The data depends on
+    those alone, so whether the commit was asked for as the pin or as a ref does not matter."""
     stamp = read_stamp()
-    return (stamp is not None and stamp[0] == commit
-            and (DATA_DIR / "manifest.json").is_file())
+    return (stamp is not None and len(stamp) == 3 and stamp[0] == commit
+            and stamp[2] == fingerprint and (DATA_DIR / "manifest.json").is_file())
 
 
-def write_stamp(commit: str, source: str) -> None:
-    STAMP_FILE.write_text(f"{commit} {source}\n", encoding="utf-8", newline="\n")
+def write_stamp(commit: str, source: str, fingerprint: str) -> None:
+    STAMP_FILE.write_text(f"{commit} {source} {fingerprint}\n", encoding="utf-8", newline="\n")
 
 
 def typst_version(typst: str) -> str:
@@ -202,8 +210,8 @@ def find_typst() -> str:
     return str(download_typst(CACHE_DIR))
 
 
-def replace_folder(target: Path, exported: Path) -> None:
-    """Make target hold the export plus this repo's own files, and nothing else."""
+def replace_folder(target: Path, converted: Path) -> None:
+    """Make target hold the converted files plus this repo's own files, and nothing else."""
     target.mkdir(parents=True, exist_ok=True)
     # Deepest first, so a folder is empty by the time it is reached.
     for path in sorted(target.rglob("*"), reverse=True):
@@ -212,10 +220,49 @@ def replace_folder(target: Path, exported: Path) -> None:
                 path.rmdir()
         elif path.parent != target or path.name not in OWN_FILES:
             path.unlink()
-    shutil.copytree(exported, target, dirs_exist_ok=True)
+    shutil.copytree(converted, target, dirs_exist_ok=True)
 
 
-def export(commit: str, target: Path, typst: str) -> None:
+def load_bundle(path: Path) -> dict:
+    try:
+        bundle = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise FetchError(f"{path} is not valid JSON: {e}") from e
+    if not (isinstance(bundle, dict) and bundle.get("formatVersion") == 2
+            and bundle.get("system") == "war"):
+        raise FetchError(f"{path} is not a formatVersion 2 bundle of the war system")
+    return bundle
+
+
+def cached_bundle(commit: str) -> dict | None:
+    """The bundle cached for commit, or None if there is none or it does not load."""
+    path = BUNDLE_CACHE / f"{commit}.json"
+    if not path.is_file():
+        return None
+    try:
+        bundle = load_bundle(path)
+    except (OSError, FetchError) as e:
+        say(f"ignoring the cached bundle: {e}")
+        return None
+    say(f"using the cached bundle of {commit[:7]}")
+    return bundle
+
+
+def cache_bundle(commit: str, exported: Path) -> None:
+    """Keep exported as commit's bundle, the only one in the cache."""
+    BUNDLE_CACHE.mkdir(parents=True, exist_ok=True)
+    keep = BUNDLE_CACHE / f"{commit}.json"
+    # Renamed into place only when complete, so a broken copy is never read as the bundle.
+    partial = BUNDLE_CACHE / f"{commit}.json.partial"
+    shutil.copyfile(exported, partial)
+    os.replace(partial, keep)
+    for path in BUNDLE_CACHE.iterdir():
+        if path != keep and path.is_file():
+            path.unlink()
+
+
+def export_bundle(commit: str, typst: str) -> dict:
+    """commit's bundle, from upstream's export.py, cached on the way."""
     # A temporary folder outside any git repository, removed even on failure.
     work = Path(tempfile.mkdtemp(prefix="war-data-"))
     try:
@@ -235,50 +282,84 @@ def export(commit: str, target: Path, typst: str) -> None:
 
         stub_lfs_images.main(source)
         say("running export.py")
-        out = work / "out"
+        bundle_file = work / "bundle.json"
         env = {**os.environ, "TYPST": typst, "TYPST_IGNORE_SYSTEM_FONTS": "true",
                # export.py records `git rev-parse HEAD`; never let it read an enclosing repo.
                "GIT_DIR": str(work / "no-git")}
-        result = subprocess.run([sys.executable, "export.py", "--out", str(out)],
-                                cwd=source, env=env)
+        # It writes its own layout of the files too; --out keeps that aside, unused.
+        result = subprocess.run([sys.executable, "export.py", "--bundle", str(bundle_file),
+                                 "--out", str(work / "upstream-layout")], cwd=source, env=env)
         if result.returncode != 0:
             raise FetchError(f"export.py exited with code {result.returncode}")
 
-        replace_folder(target, out)
-        say(f"exported {commit[:7]} into {target}")
+        bundle = load_bundle(bundle_file)
+        cache_bundle(commit, bundle_file)
+        return bundle
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def convert(bundle: dict, target: Path, report: bool) -> None:
+    """Convert the bundle into target, which a failed check leaves untouched."""
+    files, failures, layout_report = war_layout.convert(bundle)
+    if failures:
+        for failure in failures:
+            print(f"fetch: check: {failure}", file=sys.stderr, flush=True)
+        raise FetchError(f"the converted data failed {len(failures)} check(s); "
+                         f"{target} is unchanged")
+    # A temporary folder outside any git repository, removed even on failure.
+    work = Path(tempfile.mkdtemp(prefix="war-data-"))
+    try:
+        for rel, value in files.items():
+            war_layout.write_json(work / rel, value)
+        replace_folder(target, work)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if report:
+        print_layout_report(layout_report, len(files))
+    say(f"wrote {len(files)} files into {target}, check: ok")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--ref", help="export this warhammer-armies-revamped branch, tag or full "
+    ap.add_argument("--ref", help="convert this warhammer-armies-revamped branch, tag or full "
                                   "commit SHA instead of the pin")
     ap.add_argument("--force", action="store_true",
-                    help="export even when the data is already at that commit")
+                    help="convert even when the data is already at that commit")
     ap.add_argument("--out", type=Path, metavar="DIR",
-                    help="export into DIR only, leaving the app's data folder and the stamp alone")
+                    help="convert into DIR only, leaving the app's data folder and the stamp "
+                         "alone")
+    ap.add_argument("--report", action="store_true",
+                    help="after a conversion, print what the app gets of each army")
     args = ap.parse_args()
 
-    # The export clears the folder it writes, so --out only takes a new or empty one.
+    # The conversion clears the folder it writes, so --out only takes a new or empty one.
     if args.out is not None and args.out.exists() and any(args.out.iterdir()):
         raise FetchError(f"--out {args.out} is not empty; name a new or empty folder")
     commit = resolve_ref(args.ref) if args.ref else read_pin()
     source = f"ref:{args.ref}" if args.ref else "pin"
-    if args.out is None and not args.force and is_up_to_date(commit):
+    fingerprint = war_layout.fingerprint()
+    if args.out is None and not args.force and is_up_to_date(commit, fingerprint):
         # Same data; only the label of what was asked for may change (say, the pin after --ref).
-        write_stamp(commit, source)
+        write_stamp(commit, source, fingerprint)
         say(f"WAR data up to date at {commit[:7]}")
         return
 
-    export(commit, args.out or DATA_DIR, find_typst())
+    bundle = cached_bundle(commit)
+    if bundle is None:
+        bundle = export_bundle(commit, find_typst())
+    convert(bundle, args.out or DATA_DIR, args.report)
     if args.out is None:
-        # Last, so a failed export never leaves a stamp claiming it succeeded.
-        write_stamp(commit, source)
+        # Last, so a failed conversion never leaves a stamp claiming it succeeded.
+        write_stamp(commit, source, fingerprint)
 
 
 if __name__ == "__main__":
+    # Names in the data are not all in the console's code page; never fail on printing one.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     try:
         main()
     except (FetchError, OSError, tarfile.TarError, zipfile.BadZipFile) as e:
