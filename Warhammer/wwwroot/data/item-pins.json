@@ -92,7 +92,7 @@
     "chief": { "magic_weapon": [260, 175], "magic_armour": [112, 205], "talisman": [140, 172], "enchanted_item": [150, 280], "arcane_item": [50, 195] },
     "high-chief": { "magic_weapon": [60, 330], "magic_armour": [176, 220], "talisman": [195, 200], "enchanted_item": [178, 246], "arcane_item": [235, 245] },
     "high-priest": { "magic_weapon": [70, 160], "magic_armour": [175, 240], "talisman": [186, 200], "enchanted_item": [175, 290], "arcane_item": [250, 62] },
-    "kroxigor-ancient": { "magic_weapon": [60, 280], "magic_armour": [178, 200], "talisman": [192, 165], "enchanted_item": [190, 240], "arcane_item": [248, 262] },
+    "kroxigor-ancient": { "magic_weapon": [232, 272], "magic_armour": [172, 178], "talisman": [160, 118], "enchanted_item": [172, 245], "arcane_item": [95, 252] },
     "oldblood": { "magic_weapon": [50, 145], "magic_armour": [165, 225], "talisman": [190, 198], "enchanted_item": [170, 262], "arcane_item": [272, 265] },
     "priest": { "magic_weapon": [262, 195], "magic_armour": [205, 232], "talisman": [190, 200], "enchanted_item": [200, 278], "arcane_item": [265, 70] },
     "saurus-oldblood": { "magic_weapon": [50, 145], "magic_armour": [165, 225], "talisman": [190, 198], "enchanted_item": [170, 262], "arcane_item": [272, 265] },
