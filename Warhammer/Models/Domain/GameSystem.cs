@@ -14,10 +14,10 @@ public static class GameSystems
     public const string OldWorld = "old-world";
 
     /// <summary>
-    /// Warhammer Armies Revamped. Its data folder is exported by export.py in the
+    /// Warhammer Armies Revamped. Its whole data folder is exported from the
     /// warhammer-armies-revamped repo, at the commit in tools/war-data/pin, by
-    /// tools/war-data/fetch.py, all but core-rules.json and troop-types.json, which are
-    /// hand-maintained here as for every other system.
+    /// tools/war-data/fetch.py: the army files converted from export.py's bundle, and
+    /// core-rules.json copied verbatim from upstream's src/core-rules.json.
     /// </summary>
     public const string War = "war";
 
@@ -28,8 +28,9 @@ public static class GameSystems
 
     public static readonly IReadOnlyList<GameSystem> All =
     [
-        new(WapV2, "WAP v2", Enabled: true),
-        new(WapV3, "WAP v3", Enabled: true),
+        // Off until their data adopts WAR's core-rules.json format; their old files are unread.
+        new(WapV2, "WAP v2", Enabled: false),
+        new(WapV3, "WAP v3", Enabled: false),
         new(War, "WAR", Enabled: true),
         new(Fantasy8th, "Fantasy 8th", Enabled: false),
         new(OldWorld, "Old World", Enabled: false),

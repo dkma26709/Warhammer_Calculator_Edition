@@ -103,38 +103,4 @@ public class ArmourStackingTests
 
         Assert.Equal(4, config.EffectiveArmourSave(3, 0, 0));
     }
-
-    // ─── The real matchup that surfaced it ─────────────────────────
-
-    [Fact]
-    public async Task DwarfWarriors_WithHeavyArmour_AreNoBetterArmouredThanLongbeards()
-    {
-        var repo = TestHelpers.CreateRepository();
-        var dwarfs = await repo.GetUnitsAsync(FactionKey.Dwarfs);
-
-        var warriors = dwarfs.First(u => u.Name == "Warriors");
-        var longbeards = dwarfs.First(u => u.Name == "Longbeards");
-
-        // Warriors are medium armour with a heavy armour upgrade; Longbeards start heavy.
-        var warriorConfig = new UnitConfiguration(warriors);
-        int heavyOptionIndex = warriors.Options
-            .Select((o, idx) => (o, idx))
-            .Where(x => x.o.Choices?.Any(c =>
-                c.Name.Any(n => n.Contains("heavy armour", StringComparison.OrdinalIgnoreCase))) == true)
-            .Select(x => x.idx)
-            .DefaultIfEmpty(-1)
-            .First();
-        Assert.True(heavyOptionIndex >= 0, "Warriors should offer a heavy armour upgrade");
-        warriorConfig.SelectedUpgrades[heavyOptionIndex] = 0;
-
-        var longbeardConfig = new UnitConfiguration(longbeards);
-
-        // Both wear heavy armour, so both are 4+ before any strength penalty, and identical
-        // once a great weapon's -2 penalty is applied.
-        Assert.Equal(4, longbeardConfig.EffectiveArmourSave(3, 0, 0));
-        Assert.Equal(4, warriorConfig.EffectiveArmourSave(3, 0, 0));
-        Assert.Equal(
-            longbeardConfig.EffectiveArmourSave(5, 0, -2),
-            warriorConfig.EffectiveArmourSave(5, 0, -2));
-    }
 }

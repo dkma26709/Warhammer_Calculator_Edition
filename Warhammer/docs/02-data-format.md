@@ -6,6 +6,8 @@ All game data comes from WAP PDFs via Python extractors. The app reads JSON file
 
 **Source of truth**: WAP PDFs → Python extractors → JSON files → Blazor app
 
+> **Note (WAR):** WAR's `core-rules.json` is not the format below. It is warhammer-armies-revamped's own `src/core-rules.json`, copied verbatim by `tools/war-data/fetch.py`, in upstream's format (charts as formulas, troop types, composition and the common magic items in it; upstream's `src/template.typ` defines every field), and it replaces the separate `troop-types.json`, `composition.json` and `common-magic-items.json`. The app reads only that format; wap-v2 and wap-v3, whose files are still the format below, are switched off. See `docs/war-faction-files.md` and AGENTS.md.
+
 ## File Inventory
 
 ### Core Rules

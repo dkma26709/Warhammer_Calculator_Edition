@@ -11,7 +11,7 @@ namespace Warhammer.Tests;
 /// </summary>
 public class ArmyRosterBuilderTests
 {
-    private static ArmyRosterBuilder MakeBuilder(string systemKey = GameSystems.WapV2)
+    private static ArmyRosterBuilder MakeBuilder(string systemKey = GameSystems.War)
     {
         var system = new GameSystemService();
         system.Initialize(systemKey);
@@ -119,7 +119,7 @@ public class ArmyRosterBuilderTests
 
         Assert.Equal("Test Army", document.ArmyName);
         Assert.Equal("The Empire", document.FactionName);
-        Assert.Equal("WAP v2", document.SystemName);
+        Assert.Equal("WAR", document.SystemName);
     }
 
     // ─── Entry identity ──────────────────────────────────────────

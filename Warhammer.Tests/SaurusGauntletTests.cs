@@ -192,7 +192,7 @@ public class SaurusGauntletTests
 
         var chaosUnits = await repo.GetUnitsAsync(FactionKey.WarriorsOfChaos);
         var chaosWarriorUnit = chaosUnits.First(u =>
-            u.Name.Equals("Chaos Warriors", StringComparison.OrdinalIgnoreCase));
+            u.Name.Equals("Warriors", StringComparison.OrdinalIgnoreCase));
 
         // ── Collect all non-character infantry opponents ──
         var opponents = new List<(Unit Unit, FactionKey Faction)>();
@@ -328,7 +328,7 @@ public class SaurusGauntletTests
         await AddCC(FactionKey.TheEmpire, "Greatswords", "Greatswords");
         await AddCC(FactionKey.TombKings, "Tomb Guard", "Tomb Guard");
         await AddCC(FactionKey.VampireCounts, "Grave Guard", "Grave Guard");
-        await AddCC(FactionKey.WarriorsOfChaos, "Chaos Warriors", "Chaos Warriors");
+        await AddCC(FactionKey.WarriorsOfChaos, "Warriors", "Chaos Warriors");
         await AddCC(FactionKey.WarriorsOfChaos, "Chosen", "Chosen");
         await AddCC(FactionKey.WoodElves, "Wildwood Rangers", "Wildwood Rangers");
         await AddCC(FactionKey.WoodElves, "Wardancers", "Wardancers");

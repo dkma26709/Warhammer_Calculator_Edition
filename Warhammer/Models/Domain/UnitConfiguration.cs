@@ -578,9 +578,14 @@ public class UnitConfiguration
     /// <summary>Aggregate of all modifiers — stat bonuses summed, booleans ORed, saves take best.</summary>
     public UnitModifier AggregateModifier => UnitModifier.Aggregate(AllModifiers);
 
+    private ParsedSpecialRules? _unitRules;
+
+    /// <summary>The unit's own rules with those its troop type grants every model, unit-wide.</summary>
+    private ParsedSpecialRules UnitRules => _unitRules ??= SpecialRules.Merge(TroopType.GrantedRules);
+
     /// <summary>
-    /// Base special rules merged with all modifier rule overrides.
-    /// Use this instead of <see cref="SpecialRules"/> in combat calculations.
+    /// Base special rules, with the troop type's granted rules, merged with all modifier rule
+    /// overrides. Use this instead of <see cref="SpecialRules"/> in combat calculations.
     /// </summary>
     public ParsedSpecialRules EffectiveSpecialRules
     {
@@ -588,8 +593,8 @@ public class UnitConfiguration
         {
             var aggregate = AggregateModifier;
             return aggregate.RuleOverrides != null
-                ? SpecialRules.Merge(aggregate.RuleOverrides)
-                : SpecialRules;
+                ? UnitRules.Merge(aggregate.RuleOverrides)
+                : UnitRules;
         }
     }
 
@@ -978,15 +983,47 @@ public class UnitConfiguration
     /// <summary>Number of complete ranks (models / frontage, rounded down).</summary>
     public int Ranks => Frontage > 0 ? ModelCount / Frontage : 1;
 
-    /// <summary>Rank bonus for combat resolution. Max +3, requires minimum rank width.</summary>
+    /// <summary>
+    /// Rank bonus for combat resolution. Max +3, requires minimum rank width, and none for a
+    /// troop type that forms no ranks.
+    /// </summary>
     public int RankBonus
     {
         get
         {
+            if (!TroopType.FormsRanks) return 0;
             if (Frontage < TroopType.MinRankWidth) return 0;
             return Math.Clamp(Ranks - 1, 0, 3);
         }
     }
+
+    /// <summary>
+    /// One model's Unit Strength under its troop type: a value, or a factor on the larger
+    /// starting Wounds of rider and mount (a missing W counts as 1), plus one for a ridden model
+    /// where the type adds its riders. Crew counts are not modelled, so a per-crew type counts
+    /// one crew; nor are purchased crew and mounts, which a plus-crew type would add.
+    /// </summary>
+    public int UnitStrengthPerModel
+    {
+        get
+        {
+            var rule = TroopType.UnitStrength;
+            // A value is the factor itself, and so is a per-crew rule at its one crew.
+            int perModel = rule.Kind == UnitStrengthKind.PerWound
+                ? rule.Factor * StartingWounds
+                : rule.Factor;
+            if (rule.PlusRiders && HasMount)
+                perModel += 1;
+            return perModel;
+        }
+    }
+
+    /// <summary>The unit's Line of Sight value: its troop type's, or the ridden one when it has a mount.</summary>
+    public int LineOfSight => HasMount ? TroopType.RiddenLineOfSight : TroopType.LineOfSight;
+
+    private int StartingWounds => HasMount
+        ? Math.Max(PrimaryProfile.W ?? 1, MountProfile!.W ?? 1)
+        : PrimaryProfile.W ?? 1;
 
     /// <summary>Number of models that can fight in the front rank.</summary>
     public int ModelsInFrontRank => Math.Min(Frontage, ModelCount);
@@ -1056,7 +1093,7 @@ public class UnitConfiguration
         int supportingRanks = Math.Max(0, Ranks - 1);
         int actualSupportRanks = Math.Min(supportingRanks, 1);
 
-        // Zero in wap-v3, which bars mounts from supporting attacks entirely.
+        // Zero in WAR, which bars mounts from supporting attacks entirely.
         int mountSupportPerModel = Math.Min(mountA, TroopType.MountSupportingAttacks);
         int supportModels = actualSupportRanks * Frontage;
         int supportAttacks = supportModels * mountSupportPerModel;

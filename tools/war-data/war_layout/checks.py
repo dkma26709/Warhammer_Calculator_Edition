@@ -16,8 +16,7 @@ BUILDER_SCHEMA = Path(__file__).parent / "builder.schema.json"
 # The builder's test: a line that prices magic items must be read as an allowance.
 MAGIC_ITEMS_LINE = re.compile(r"Magic Items.*?\d+\s*points", re.I)
 
-LAYOUT_KINDS = {"manifest.json": "manifest", "composition.json": "composition",
-                "common-magic-items.json": "commonMagicItems"}
+LAYOUT_KINDS = {"manifest.json": "manifest"}
 
 
 def layout_kind(rel: str) -> str:
@@ -102,14 +101,6 @@ def check_layout(data: dict, files: dict[str, object], fail) -> dict:
     for key in units_files:
         if f"factions/{key}-extras.json" not in files:
             fail(f"factions/{key}-extras.json is not written")
-    if len(files["common-magic-items.json"]) != len(data["rulebook"]["items"]):
-        fail(f"common-magic-items.json: {len(files['common-magic-items.json'])} items, "
-             f"the rulebook has {len(data['rulebook']['items'])}")
-    written = [i["name"] for i in files["common-magic-items.json"]]
-    common = respelt(data["rulebook"]["items"], builder.book_text(data["rulebook"]), written,
-                     "common items", "rulebook", fail, rep)
-    if written != common:
-        fail("common-magic-items.json: the items are not the rulebook's, in its order")
 
     for slug_, fac in sorted(data["factions"].items()):
         key = builder.faction_key(slug_)
@@ -253,7 +244,7 @@ def print_layout_report(rep: dict, n_files: int) -> None:
     if len(ruled) > 12:
         print(f"    .. and {len(ruled) - 12} more")
     recs = rep["recordsRuled"]
-    print(f"  army rule, item, upgrade and common item names in capitals spelt by rule: "
+    print(f"  army rule, item and upgrade names in capitals spelt by rule: "
           f"{sum(recs.values())}"
           + (" - " + ", ".join(f"{k} {n}" for k, n in recs.items()) if recs else ""))
     print(f"  names in capitals not in normal case here: {len(odd)}"

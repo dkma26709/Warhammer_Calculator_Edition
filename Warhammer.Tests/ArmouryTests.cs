@@ -305,30 +305,6 @@ public class ArmouryTests
     }
 
     [Theory]
-    [InlineData(GameSystems.WapV2, "warriors-of-chaos", "Daemon Prince")]
-    [InlineData(GameSystems.WapV2, "daemons-of-chaos", "Daemon Prince")]
-    [InlineData(GameSystems.WapV2, "daemons-of-chaos", "Exalted Daemon")]
-    [InlineData(GameSystems.WapV2, "daemons-of-chaos", "Poxbringer")]
-    [InlineData(GameSystems.WapV2, "daemons-of-chaos", "Viceleader")]
-    [InlineData(GameSystems.WapV2, "vampire-counts", "Lahmian Vampire")]
-    [InlineData(GameSystems.WapV2, "vampire-counts", "Von Carstein Vampire")]
-    [InlineData(GameSystems.WapV3, "warriors-of-chaos", "Daemon Prince")]
-    [InlineData(GameSystems.WapV3, "daemons-of-chaos", "Daemon Prince")]
-    [InlineData(GameSystems.WapV3, "daemons-of-chaos", "Exalted Daemon")]
-    [InlineData(GameSystems.WapV3, "daemons-of-chaos", "Poxbringer")]
-    [InlineData(GameSystems.WapV3, "daemons-of-chaos", "Viceleader")]
-    [InlineData(GameSystems.WapV3, "vampire-counts", "Count")]
-    [InlineData(GameSystems.WapV3, "vampire-counts", "Scion")]
-    [InlineData(GameSystems.WapV3, "vampire-counts", "Lady")]
-    [InlineData(GameSystems.WapV3, "vampire-counts", "Courtesan")]
-    [InlineData(GameSystems.WapV3, "vampire-counts", "Lord")]
-    [InlineData(GameSystems.WapV3, "vampire-counts", "Kastellan")]
-    [InlineData(GameSystems.WapV3, "vampire-counts", "Ghoul King")]
-    [InlineData(GameSystems.WapV3, "vampire-counts", "Ghoul Prince")]
-    [InlineData(GameSystems.WapV2, "vampire-counts", "Blood Dragon Vampire")]
-    [InlineData(GameSystems.WapV2, "vampire-counts", "Strigoi Vampire")]
-    [InlineData(GameSystems.WapV2, "wood-elves", "Shadowdancer")]
-    [InlineData(GameSystems.WapV3, "wood-elves", "Shadowdancer")]
     [InlineData(GameSystems.War, "vampire-counts", "Count")]
     [InlineData(GameSystems.War, "vampire-counts", "Scion")]
     [InlineData(GameSystems.War, "vampire-counts", "Lady")]
@@ -355,21 +331,10 @@ public class ArmouryTests
     }
 
     [Theory]
-    [InlineData(GameSystems.WapV2, "lizardmen", "Slann Mage-priest")]
-    [InlineData(GameSystems.WapV3, "lizardmen", "Slann Mage-priest")]
     [InlineData(GameSystems.War, "lizardmen", "Slann Mage-Priest")]
-    [InlineData(GameSystems.WapV2, "daemons-of-chaos", "Lord of Change")]
-    [InlineData(GameSystems.WapV3, "daemons-of-chaos", "Lord of Change")]
-    [InlineData(GameSystems.WapV2, "skaven", "Grey Seer")]
     [InlineData(GameSystems.War, "skaven", "Grey Seer")]
-    [InlineData(GameSystems.WapV2, "vampire-counts", "Liche Lord")]
     [InlineData(GameSystems.War, "vampire-counts", "Liche Lord")]
-    [InlineData(GameSystems.WapV2, "lizardmen", "Skink High Priest")]
-    [InlineData(GameSystems.WapV2, "wood-elves", "Warsong Revenant")]
-    [InlineData(GameSystems.WapV2, "high-elves", "Loremaster of Hoeth")]
     [InlineData(GameSystems.War, "high-elves", "Loremasters of Hoeth")]
-    [InlineData(GameSystems.WapV3, "lizardmen", "High Priest")]
-    [InlineData(GameSystems.WapV3, "lizardmen", "Priest")]
     public async Task Arcane_ShippedInnateWizards_AreOpen(string system, string faction, string name)
     {
         var config = await Shipped(system, faction, name);
@@ -378,23 +343,8 @@ public class ArmouryTests
         Assert.False(Armoury.Slot(config, ArmourySlot.Arcane).IsLocked);
     }
 
-    /// <summary>Innate wizards whose magic line is a bare list of lores and whose only option buys an additional level.</summary>
+    /// <summary>WAR prints the Warlock Master's line on the Engineer too, so only the Master opens.</summary>
     [Theory]
-    [InlineData(GameSystems.WapV3, "high-elves", "Arch Mage")]
-    [InlineData(GameSystems.WapV3, "vampire-counts", "Master")]
-    [InlineData(GameSystems.WapV3, "warriors-of-chaos", "Soulflayer")]
-    public async Task Arcane_ShippedInnateWizardsWhoMayBuyAnotherLevel_AreOpenWithNothingTaken(string system, string faction, string name)
-    {
-        var config = await Shipped(system, faction, name);
-
-        Assert.True(config.IsWizardCapable);
-        Assert.False(Armoury.Slot(config, ArmourySlot.Arcane).IsLocked);
-    }
-
-    /// <summary>wap-v3 and WAR print the Warlock Master's line on the Engineer too; wap-v2 gives the Engineer its own.</summary>
-    [Theory]
-    [InlineData(GameSystems.WapV2, "Warlock Engineer", true)]
-    [InlineData(GameSystems.WapV3, "Warlock Engineer", false)]
     [InlineData(GameSystems.War, "Warlock Engineer", false)]
     [InlineData(GameSystems.War, "Warlock Master", true)]
     public async Task Arcane_ShippedWarlocks_OpenOnlyWhereTheMagicLineNamesThem(string system, string name, bool open)
@@ -410,7 +360,6 @@ public class ArmouryTests
     private static readonly HashSet<(string System, string Faction, string Name)> MagicLineOfAnotherModel =
     [
         // "A Warlock Master is a Level 3 Wizard": the line is the Master's, printed on the Engineer too.
-        (GameSystems.WapV3, "skaven", "Warlock Engineer"),
         (GameSystems.War, "skaven", "Warlock Engineer"),
     ];
 

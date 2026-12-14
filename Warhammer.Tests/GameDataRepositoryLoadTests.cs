@@ -45,7 +45,7 @@ public class GameDataRepositoryLoadTests
     {
         var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
         var system = new GameSystemService();
-        system.Initialize(GameSystems.WapV2);
+        system.Initialize(GameSystems.War);
         return new GameDataRepository(
             new CoreRulesService(http, system), new FactionDataService(http, system), system);
     }

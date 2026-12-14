@@ -166,23 +166,6 @@ public class EffectiveStatsCalculatorTests
     }
 
     [Fact]
-    public async Task ChargingCavalry_TakesOneImpactHitPerFrontRankModel()
-    {
-        // wap-v2 troop-types.json gives Cavalry one inherent Impact Hit per model.
-        var knights = await Picked(FactionKey.TheEmpire, "Imperial Knights");
-        var (greatswords, _) = await Matchup();
-        Assert.Equal(BaseTroopType.Cavalry, knights.TroopType.BaseType);
-        Assert.Equal(1, knights.TroopType.InherentImpactHits);
-
-        var charging = Calculator.Compute(knights, greatswords, ChargeState.AttackerCharged, isAttackerSide: true);
-        var standing = Calculator.Compute(knights, greatswords, ChargeState.Neither, isAttackerSide: true);
-
-        Assert.True(knights.ModelsInFrontRank > 0);
-        Assert.Equal(knights.ModelsInFrontRank, charging.ImpactHits);
-        Assert.Equal(0, standing.ImpactHits);
-    }
-
-    [Fact]
     public async Task FightSummary_GreatswordsVsHammerers_StatesEachSidesFight()
     {
         var (greatswords, hammerers) = await Matchup();

@@ -5,12 +5,12 @@ using Warhammer.Models.Json;
 namespace Warhammer.Tests;
 
 /// <summary>
-/// The Warhammer Armies Revamped data folder, wwwroot/data/war/: exported by export.py in the
+/// The Warhammer Armies Revamped data folder, wwwroot/data/war/: written whole from the
 /// warhammer-armies-revamped repo, at the commit in tools/war-data/pin, by
-/// tools/war-data/fetch.py, all but core-rules.json and troop-types.json, which are
-/// hand-maintained here. The exported files are generated, never hand-edited; these tests are
-/// the guard against a half-copied folder. The tests that run over
-/// every enabled system check what is in the files.
+/// tools/war-data/fetch.py — the army files converted from export.py's bundle, core-rules.json
+/// copied verbatim. The files are generated, never hand-edited; these tests are the guard
+/// against a half-copied folder. The tests that run over every enabled system check what is in
+/// the files.
 /// </summary>
 public class WarDataTests
 {
@@ -41,11 +41,7 @@ public class WarDataTests
     [Fact]
     public void TheFolderHoldsExactlyTheFilesTheSystemReads()
     {
-        var expected = new List<string>
-        {
-            "common-magic-items.json", "composition.json", "core-rules.json", "manifest.json",
-            "troop-types.json",
-        };
+        var expected = new List<string> { "core-rules.json", "manifest.json" };
         foreach (var faction in Manifest().Factions)
         {
             expected.Add($"factions/{faction}.json");

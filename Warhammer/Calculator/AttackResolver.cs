@@ -367,8 +367,7 @@ public class AttackResolver
             if (applyWeaponMB && weaponRules.MightyBlowExcludesLightTargets)
             {
                 bool targetIsLight = defender.TroopType.BaseType is
-                    BaseTroopType.Infantry or BaseTroopType.LargeInfantry or
-                    BaseTroopType.Swarms or BaseTroopType.Shrine;
+                    BaseTroopType.Infantry or BaseTroopType.Swarms or BaseTroopType.Shrine;
                 if (targetIsLight)
                     applyWeaponMB = false;
             }
@@ -621,11 +620,8 @@ public class AttackResolver
         if (rules.OgreCharge)
             fromRules = Math.Max(fromRules, unit.ModelsInFrontRank);
 
-        // wap-v2 gives Cavalry and Monstrous Cavalry Impact Hits (1) from the troop type;
-        // wap-v3 removed it, so a v3 cavalry unit only has impact hits if its own entry says so.
-        int fromType = unit.TroopType.InherentImpactHits * unit.ModelsInFrontRank;
-
-        return Math.Max(fromRules, fromType);
+        // A troop type's own Impact Hits — a Chariot's D6 — arrive among its granted rules.
+        return fromRules;
     }
 
     private static AttackResult ResolveTreeWhacks(
@@ -674,7 +670,6 @@ public class AttackResolver
 
         return targetType.BaseType is
             BaseTroopType.Infantry or
-            BaseTroopType.LargeInfantry or
             BaseTroopType.Cavalry or
             BaseTroopType.WarBeasts;
     }

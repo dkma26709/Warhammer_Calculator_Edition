@@ -36,9 +36,9 @@ public class RuleNameParsingTests
     }
 
     [Fact]
-    public async Task V3WardancersHaveTheirWardSave()
+    public async Task WardancersHaveTheirMagicalWard()
     {
-        var repo = TestHelpers.RepoFor(GameSystems.WapV3);
+        var repo = TestHelpers.RepoFor(GameSystems.War);
         var wardancers = (await repo.GetUnitsAsync(FactionKey.WoodElves))
             .First(u => u.Name == "Wardancers");
 
@@ -133,7 +133,7 @@ public class RuleNameParsingTests
     [Fact]
     public async Task TheStarDragonKeepsItsNaturalArmour()
     {
-        var repo = TestHelpers.RepoFor(GameSystems.WapV2);
+        var repo = TestHelpers.RepoFor(GameSystems.War);
         var dragon = (await repo.GetUnitsAsync(FactionKey.HighElves))
             .First(u => u.Name == "Star Dragon");
 
@@ -141,18 +141,12 @@ public class RuleNameParsingTests
     }
 
     [Fact]
-    public async Task GiantsAreStubbornInBothSystems()
+    public async Task GiantsAreStubborn()
     {
-        foreach (var system in new[] { GameSystems.WapV2, GameSystems.WapV3 })
-        {
-            var repo = TestHelpers.RepoFor(system);
-            var giant = (await repo.GetUnitsAsync(FactionKey.OrcsAndGoblins))
-                .FirstOrDefault(u => u.Name == "Giant");
-            if (giant == null)
-                continue;
+        var giant = (await TestHelpers.RepoFor(GameSystems.War).GetUnitsAsync(FactionKey.OrcsAndGoblins))
+            .First(u => u.Name == "Giant");
 
-            Assert.True(giant.BaseModel.SpecialRules.Stubborn, $"Giant not Stubborn in {system}");
-        }
+        Assert.True(giant.BaseModel.SpecialRules.Stubborn);
     }
 
     // ─── An asterisk footnote marker must still be tolerated ───────
@@ -178,13 +172,11 @@ public class RuleNameParsingTests
     [Fact]
     public async Task ScylaAnfingrimmKeepsHisRandomAttacks()
     {
-        foreach (var system in new[] { GameSystems.WapV2, GameSystems.WapV3 })
-        {
-            var scyla = (await TestHelpers.RepoFor(system).GetUnitsAsync(FactionKey.WarriorsOfChaos))
-                .First(u => u.Name == "Scyla Anfingrimm");
+        // WAR prints the marker in front: "*Random Attacks (D6+2)".
+        var scyla = (await TestHelpers.RepoFor(GameSystems.War).GetUnitsAsync(FactionKey.WarriorsOfChaos))
+            .First(u => u.Name == "Scyla Anfingrimm");
 
-            Assert.Equal("D6+2", scyla.BaseModel.SpecialRules.RandomAttacksRoll);
-        }
+        Assert.Equal("D6+2", scyla.BaseModel.SpecialRules.RandomAttacksRoll);
     }
 
     // ─── A bulleted rule definition, not a rule list ───────────────
@@ -208,13 +200,10 @@ public class RuleNameParsingTests
     [Fact]
     public async Task FreeCompanyMilitiaShowOneBadgeReadingMilitia()
     {
-        foreach (var system in new[] { GameSystems.WapV2, GameSystems.WapV3 })
-        {
-            var militia = (await TestHelpers.RepoFor(system).GetUnitsAsync(FactionKey.TheEmpire))
-                .First(u => u.Name == "Free Company Militia");
+        var militia = (await TestHelpers.RepoFor(GameSystems.War).GetUnitsAsync(FactionKey.TheEmpire))
+            .First(u => u.Name == "Free Company Militia");
 
-            Assert.Equal(["Militia"], militia.BaseModel.SpecialRules.AllRuleNames);
-        }
+        Assert.Equal(["Militia"], militia.BaseModel.SpecialRules.AllRuleNames);
     }
 
     /// <summary>A named rule still parses when the books define it rather than list it.</summary>
@@ -277,19 +266,20 @@ public class RuleNameParsingTests
     }
 
     [Fact]
-    public async Task TheV3TombBansheeIsStillUndead()
+    public async Task TheTombBansheeIsUndead()
     {
-        var banshee = (await TestHelpers.RepoFor(GameSystems.WapV3).GetUnitsAsync(FactionKey.VampireCounts))
+        // WAR: "Death Shriek, Ethereal, Fly (6), Terror, Undead".
+        var banshee = (await TestHelpers.RepoFor(GameSystems.War).GetUnitsAsync(FactionKey.VampireCounts))
             .First(u => u.Name == "Tomb Banshee");
 
         Assert.True(banshee.BaseModel.SpecialRules.Unstable);
-        Assert.True(banshee.BaseModel.SpecialRules.Fear);
+        Assert.True(banshee.BaseModel.SpecialRules.Terror);
     }
 
     [Fact]
-    public async Task TheV3ScylaAnfingrimmIsStillUnbreakable()
+    public async Task ScylaAnfingrimmIsUnbreakable()
     {
-        var scyla = (await TestHelpers.RepoFor(GameSystems.WapV3).GetUnitsAsync(FactionKey.WarriorsOfChaos))
+        var scyla = (await TestHelpers.RepoFor(GameSystems.War).GetUnitsAsync(FactionKey.WarriorsOfChaos))
             .First(u => u.Name == "Scyla Anfingrimm");
 
         Assert.True(scyla.BaseModel.SpecialRules.Unbreakable);
@@ -344,15 +334,6 @@ public class RuleNameParsingTests
         Assert.Equal(6, ParsedSpecialRules.Parse("Natural Armour (6+)").NaturalArmour);
     }
 
-    [Fact]
-    public async Task ChaosTrollsHaveTheirNaturalArmour()
-    {
-        var trolls = (await TestHelpers.RepoFor(GameSystems.WapV2).GetUnitsAsync(FactionKey.WarriorsOfChaos))
-            .First(u => u.Name == "Chaos Trolls");
-
-        Assert.Equal(6, trolls.BaseModel.SpecialRules.NaturalArmour);
-    }
-
     /// <summary>
     /// The books capitalise every rule name, so a lowercase word after a comma continues the name
     /// it follows. Lokhir Fellheart's "At them, you Curs!" was served as two badges.
@@ -383,7 +364,7 @@ public class RuleNameParsingTests
 
         var complaints = new List<string>();
 
-        foreach (var system in new[] { GameSystems.WapV2, GameSystems.WapV3, GameSystems.War })
+        foreach (var system in new[] { GameSystems.War })
         {
             var repo = TestHelpers.RepoFor(system);
             foreach (var faction in repo.AllFactions)

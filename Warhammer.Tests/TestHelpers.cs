@@ -16,27 +16,29 @@ namespace Warhammer.Tests;
 public static class TestHelpers
 {
     public static readonly CoreRulesData CoreData;
-    private static readonly Lazy<GameDataRepository> LazyRepo;
-
     static TestHelpers()
     {
-        var dataDir = Path.Combine(FindProjectRoot(), "wwwroot", "data", "wap-v2");
+        var dataDir = Path.Combine(FindProjectRoot(), "wwwroot", "data", GameSystems.War);
         var json = File.ReadAllText(Path.Combine(dataDir, "core-rules.json"));
         var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         CoreData = JsonSerializer.Deserialize<CoreRulesData>(json, options)!;
-        LazyRepo = new Lazy<GameDataRepository>(() => CreateRepository());
     }
 
-    /// <summary>Shared repository instance for test unit resolution (wap-v2).</summary>
-    public static GameDataRepository Repo => LazyRepo.Value;
+    /// <summary>Shared repository instance for test unit resolution (WAR).</summary>
+    public static GameDataRepository Repo => RepoFor(GameSystems.War);
 
     private static readonly Dictionary<string, GameDataRepository> RepoCache = new();
 
     /// <summary>
     /// A fully-loaded repository for a specific game system, cached across tests. Use this in
     /// preference to hand-rolling the service stack — the wiring order matters, and a
-    /// <see cref="GameSystemService"/> left uninitialised silently serves war data.
+    /// <see cref="GameSystemService"/> given a disabled system silently serves war data, which
+    /// <see cref="CreateRepository"/> refuses.
     /// </summary>
+    /// <remarks>
+    /// Every faction is loaded before the repository is handed out: tests run in parallel, and
+    /// the repository's caches are plain dictionaries, safe to read together but not to fill.
+    /// </remarks>
     public static GameDataRepository RepoFor(string systemKey)
     {
         lock (RepoCache)
@@ -45,6 +47,14 @@ public static class TestHelpers
                 return cached;
 
             var repo = CreateRepository(systemKey);
+            foreach (var faction in repo.AllFactions)
+            {
+                repo.GetUnitsAsync(faction).GetAwaiter().GetResult();
+                repo.GetFactionExtrasAsync(faction).GetAwaiter().GetResult();
+            }
+            repo.GetCommonMagicItemsAsync().GetAwaiter().GetResult();
+            repo.GetCompositionRulesAsync().GetAwaiter().GetResult();
+
             RepoCache[systemKey] = repo;
             return repo;
         }
@@ -74,9 +84,9 @@ public static class TestHelpers
 
     public static CoreRulesService CreateCoreRules()
     {
-        // CoreData is the wap-v2 core rules, so the service is pinned to wap-v2 to match.
+        // CoreData is WAR's core rules, so the service is pinned to WAR to match.
         var system = new GameSystemService();
-        system.Initialize(GameSystems.WapV2);
+        system.Initialize(GameSystems.War);
         var service = new CoreRulesService(null!, system);
         service.Initialize(CoreData);
         return service;
@@ -86,7 +96,7 @@ public static class TestHelpers
     /// Create a fully-loaded GameDataRepository backed by the on-disk wwwroot data.
     /// Weapons, armour, troop type figures and the system manifest are all resolved.
     /// </summary>
-    public static GameDataRepository CreateRepository(string systemKey = GameSystems.WapV2)
+    public static GameDataRepository CreateRepository(string systemKey = GameSystems.War)
     {
         var wwwroot = Path.Combine(FindProjectRoot(), "wwwroot");
         var handler = new FileBasedHttpHandler(wwwroot);
@@ -94,6 +104,8 @@ public static class TestHelpers
 
         var system = new GameSystemService();
         system.Initialize(systemKey);
+        if (system.CurrentSystem != systemKey)
+            throw new InvalidOperationException($"'{systemKey}' is not an enabled game system.");
         var coreRules = new CoreRulesService(http, system);
         var factionData = new FactionDataService(http, system);
         var repo = new GameDataRepository(coreRules, factionData, system);
@@ -116,7 +128,7 @@ public static class TestHelpers
         string? baseSize = "25x25",
         ProfileEntry? mountProfile = null,
         List<UnitOption>? options = null,
-        string systemKey = GameSystems.WapV2)
+        string systemKey = GameSystems.War)
     {
         // Everything — weapons, armour and the troop type figures — comes from the one system,
         // so a unit can't end up with one edition's troop type wearing another's weapon rules.
@@ -347,7 +359,7 @@ public record AggregatedRoundResult(int Trials, long TotalAttackerWounds, long T
 
 /// <summary>
 /// HttpMessageHandler that reads files from a local directory, mapping URL paths to file paths.
-/// e.g. GET http://localhost/data/wap-v2/core-rules.json → {baseDir}/data/wap-v2/core-rules.json
+/// e.g. GET http://localhost/data/war/core-rules.json → {baseDir}/data/war/core-rules.json
 /// </summary>
 public class FileBasedHttpHandler : HttpMessageHandler
 {

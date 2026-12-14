@@ -423,30 +423,22 @@ public class CombatResolver
 
     // ─── Stomps ────────────────────────────────────────────────────
 
+    /// <summary>
+    /// A Stomp: the hits its rule's brackets give, by a model with the Stomp special rule, against
+    /// a unit whose Line of Sight is 1 or less — 3 or less when the stomper is a Monster.
+    /// </summary>
     private int ResolveStomp(UnitConfiguration stomper, UnitConfiguration target,
         CombatContext context, Random rng, int targetBaseArmour = -1)
     {
-        bool canStomp = stomper.TroopType.BaseType is
-            BaseTroopType.MonstrousInfantry or BaseTroopType.MonstrousBeasts or
-            BaseTroopType.MonstrousCavalry or BaseTroopType.Monster;
-        if (!canStomp) return 0;
-
-        bool targetEligible = target.TroopType.BaseType is
-            BaseTroopType.Infantry or BaseTroopType.LargeInfantry or
-            BaseTroopType.WarBeasts or BaseTroopType.Swarms;
-        if (!targetEligible) return 0;
-
         var stomperRules = stomper.EffectiveSpecialRules;
+        if (!stomperRules.Stomp.HasValue && stomperRules.StompRoll == null) return 0;
+
+        int reach = stomper.TroopType.BaseType == BaseTroopType.Monster ? 3 : 1;
+        if (target.LineOfSight > reach) return 0;
+
         var targetRules = target.EffectiveSpecialRules;
 
-        int stompHits;
-        if (stomperRules.Stomp.HasValue)
-            stompHits = stomperRules.Stomp.Value;
-        else if (stomperRules.StompRoll != null)
-            stompHits = DiceRoller.Roll(stomperRules.StompRoll, rng);
-        else
-            stompHits = stomper.TroopType.BaseType == BaseTroopType.Monster
-                ? DiceRoller.Roll("D6", rng) : 1;
+        int stompHits = stomperRules.Stomp ?? DiceRoller.Roll(stomperRules.StompRoll!, rng);
 
         int strength = stomper.PrimaryProfile.S ?? 3;
         if (context.CombatRound == 1 && stomperRules.MightyBlow.HasValue)
@@ -515,8 +507,8 @@ public class CombatResolver
             // both routes to that: the rule stated on the entry, and causing Fear itself.
             if (!opponentRules.ImmunityFear)
             {
-                int unitUS = unit.ModelCount * unit.TroopType.UnitStrength;
-                int oppUS = opponent.ModelCount * opponent.TroopType.UnitStrength;
+                int unitUS = unit.ModelCount * unit.UnitStrengthPerModel;
+                int oppUS = opponent.ModelCount * opponent.UnitStrengthPerModel;
                 fearBonus = unitUS >= 2 * oppUS ? 2 : 1;
             }
         }

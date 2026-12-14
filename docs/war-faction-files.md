@@ -8,7 +8,10 @@ For WAR that folder is `Warhammer/wwwroot/data/war/`, and
 `python tools/war-data/fetch.py` writes it: warhammer-armies-revamped's
 `export.py` builds the formatVersion 2 bundle of the books (its
 `docs/format.md`), and the converter in `tools/war-data/war_layout/` maps the
-bundle onto the files (`builder.py`); nothing edits them by hand.
+bundle onto the army files (`builder.py`); nothing edits them by hand.
+The system files are `manifest.json`, which the converter writes, and
+`core-rules.json`, which fetch.py copies verbatim from upstream's
+`src/core-rules.json` (below).
 `war_layout/checks.py` holds the files to the bundle (The gate, below), and
 `war_layout/builder.schema.json` is the JSON Schema it validates each file
 against. fetch.py runs the converter and its checks on every conversion, and
@@ -25,8 +28,7 @@ display fault but a faction that does not load.
 
 ```
 manifest.json
-composition.json
-common-magic-items.json
+core-rules.json
 factions/
   beastmen.json
   beastmen-extras.json
@@ -35,26 +37,28 @@ factions/
   wood-elves-extras.json
 ```
 
-Every file is UTF-8 with LF line endings, `indent=1`, non-ASCII kept. fetch.py
-replaces every file in the folder with them, but for the two the app owns
-(below).
+Every converted file is UTF-8 with LF line endings, `indent=1`, non-ASCII
+kept. fetch.py replaces every file in the folder with them and
+`core-rules.json`.
 
 | file | shape |
 |---|---|
 | `manifest.json` | `{"system": "war", "factions": [<key>, ..]}`, the keys sorted |
-| `composition.json` | `{system, charactersCombinedMaxPercent, singleUnitMaxPercent, categories}` |
-| `common-magic-items.json` | an array of the rulebook's magic items, each as a faction's are |
+| `core-rules.json` | upstream's `src/core-rules.json`, byte for byte |
 | `factions/{key}.json` | `{factionName, units}` |
 | `factions/{key}-extras.json` | `{factionName, armySpecialRules, magicItems, loresOfMagic, factionUpgrades}` |
 
 `factionName` in both faction files is the faction's `name`.
 
-`composition.json` is read from the bundle's `composition`:
-`charactersCombinedMaxPercent` is `pointsCategories.characters.maxPercent`,
-`singleUnitMaxPercent` is `singleUnitMaxPercent`, and `categories` holds
-`core`, `special`, `rare` (and `lords`, `heroes` where present) with their
-`minPercent` and `maxPercent`, a `null` left out. A faction's own
-`unitConstraints` have no place in the file and are not written.
+`core-rules.json` is the rulebook's own data, in upstream's format: its seven
+sections are `special-rules`, `magic-items`, `spells`, `troop-types`,
+`weapons`, `rolls` and `composition`, and upstream's `src/template.typ`
+defines every field. fetch.py checks only that those seven are there. The app
+reads five: the charts (`rolls`, as formulas it computes), the weapons and
+armour, the troop types, the composition limits and the Duplicate Choices
+chart, and the common magic items, which it shapes as a faction's are (the
+name in capitals by the rule below, the cost as text). `composition.json`
+and `common-magic-items.json` are no longer written.
 
 ## Faction keys
 
@@ -104,8 +108,9 @@ preference:
    is "of,", but "IN'" is "In'"); a Roman numeral left in capitals (BIG 'UNS is
    "Big 'Uns", BE'LAKOR "Be'lakor").
 
-Army rules, items and upgrades in the extras, and the common items, are
-spelt the same way, by steps 2 and 3 (see Extras); lore and spell names are
+Army rules, items and upgrades in the extras are spelt the same way, by
+steps 2 and 3 (see Extras); the app spells a common item's name in capitals
+by step 3 alone when it reads core-rules.json; lore and spell names are
 copied as printed. Only the case changes, the printed name's spacing kept,
 so a name lower-cases to the same slug it did and no id moves; the gate
 fails a name that changes more.
@@ -179,11 +184,10 @@ one of the fallbacks.
 
 ## Extras
 
-An army rule's, item's and upgrade's `name`, and a common item's, is in
-normal case: with no lower-case letter it is spelt as its book (the army's,
-or the rulebook's for a common item) spells it elsewhere, else by rule, as a
-unit's is (steps 2 and 3 under Units). A lore's and a spell's name are
-copied as printed.
+An army rule's, item's and upgrade's `name` is in normal case: with no
+lower-case letter it is spelt as its army book spells it elsewhere, else by
+rule, as a unit's is (steps 2 and 3 under Units). A lore's and a spell's name
+are copied as printed.
 
 A saved list's faction upgrade, magic item and banner picks take the data's
 spelling on load, so a list saved under the old capitals shows them as taken;
@@ -222,9 +226,8 @@ else as 0.
 
 ## What is not written
 
-`core-rules.json` and `troop-types.json` are in the folder too, but the app
-owns them: the converter does not write them, and fetch.py, which clears the
-rest of the folder, keeps them.
+`core-rules.json` is not the converter's: fetch.py copies it as upstream has
+it, and nothing here maps or checks its contents beyond its seven sections.
 
 ## The gate
 
@@ -234,17 +237,16 @@ conversion; a failure is printed and aborts the fetch, leaving the data
 folder unchanged and writing no stamp. It fails when:
 
 1. a file does not conform to its entry in `war_layout/builder.schema.json`
-   (`manifest`, `composition`, `commonMagicItems`, `faction`, `extras`): an
+   (`manifest`, `faction`, `extras`): an
    unknown option type or unit category, a unit with no profiles, a string
    where the builder wants a number or the reverse, a `null` `perModel`;
 2. a record is missing or misnamed: a unit that does not yield its builder
    units, in order (one, or one per priced profile), or an unsplit one whose
    name is more than its printed name in another case; an item, army rule,
    upgrade or spell that is not in the extras by name, or is there more times
-   than the faction has it; an item, army rule, upgrade or common item whose
-   name is more than its printed name in another case; a common item missing
-   or out of the rulebook's order; a manifest key with no files, or files
-   with no key, or a `system` other than "war";
+   than the faction has it; an item, army rule or upgrade whose name is more
+   than its printed name in another case; a manifest key with no files, or
+   files with no key, or a `system` other than "war";
 3. a printed option line does not reach the builder: for every group, its
    line or every one of its choices' lines is the `raw` of some option, at
    any depth, in the units its entry yields;
@@ -259,7 +261,7 @@ folder unchanged and writing no stamp. It fails when:
 `fetch.py --report` then prints, per army, the builder units, the entries split
 and the options by type; the names the source itself repeats within an army;
 the unit names in capitals that fell to the rule, the book having no spelling
-of them, and how many army rule, item, upgrade and common item names did; and any name in
+of them, and how many army rule, item and upgrade names did; and any name in
 capitals that did not come out in normal case;
 and the units with no `pointsCost` and no `unitSize` that are not Character
 Mounts, which the builder files as Character Mounts whatever their category.

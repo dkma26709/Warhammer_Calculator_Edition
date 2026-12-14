@@ -136,16 +136,13 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
         int bestWard = Math.Min(Math.Min(wardValue, regenValue), parryValue);
 
         // Impact hits — must agree with AttackResolver.GetImpactHitCount, which is what the
-        // simulation actually rolls. The troop-type contribution is per-system: wap-v2 gives
-        // Cavalry and Monstrous Cavalry one each, wap-v3 gives them none.
+        // simulation actually rolls. A troop type's own arrive among its granted rules.
         int impactHits = 0;
         if (isCharging)
         {
-            int fromRules = unitRules.ImpactHits.HasValue
+            impactHits = unitRules.ImpactHits.HasValue
                 ? unitRules.ImpactHits.Value * unit.ModelsInFrontRank
                 : 0;
-            int fromType = unit.TroopType.InherentImpactHits * unit.ModelsInFrontRank;
-            impactHits = Math.Max(fromRules, fromType);
         }
 
         // Base contact

@@ -42,55 +42,36 @@ public class FactionDeserializationTests
         var json = File.ReadAllText(Path.Combine(SystemDataDir(systemKey), "core-rules.json"));
         var data = JsonSerializer.Deserialize<CoreRulesData>(json, JsonOptions);
         Assert.NotNull(data);
-        Assert.NotEmpty(data.CloseCombatToHit.Table);
-        Assert.NotEmpty(data.Weapons.CloseCombat);
+        Assert.NotNull(data.Weapons);
+        Assert.NotEmpty(data.Weapons.CloseCombat.Items);
+        Assert.NotEmpty(data.Weapons.Armour.Items);
+        Assert.NotNull(data.TroopTypes);
+        Assert.NotEmpty(data.TroopTypes.Types);
+        Assert.NotNull(data.MagicItems);
+        Assert.NotEmpty(data.MagicItems.Sections);
+        Assert.NotNull(data.Composition);
     }
 
     /// <summary>
-    /// Every lookup the combat engine reads on a hot path, asserted per system. wap-v3 shipped
-    /// with a null toWound table and an empty strengthModifiers map, which deserialized fine
-    /// and only surfaced as a NullReferenceException mid-render.
+    /// Every chart the combat engine reads on a hot path, asserted per system: present, and
+    /// computed over ten values a side from its formula. A chart that deserialized but held
+    /// nothing used to surface only as a NullReferenceException mid-render.
     /// </summary>
     [Theory]
     [MemberData(nameof(EnabledSystems))]
-    public void CoreRules_CarryEveryLookupTheEngineNeeds(string systemKey)
+    public void CoreRules_CarryEveryChartTheEngineNeeds(string systemKey)
     {
         var json = File.ReadAllText(Path.Combine(SystemDataDir(systemKey), "core-rules.json"));
-        var data = JsonSerializer.Deserialize<CoreRulesData>(json, JsonOptions)!;
+        var rolls = JsonSerializer.Deserialize<CoreRulesData>(json, JsonOptions)!.Rolls;
 
-        AssertSquareTable(data.CloseCombatToHit.Table, $"{systemKey} closeCombatToHit.table",
-            allowCompound: false);
-        AssertSquareTable(data.ToWound.Table, $"{systemKey} toWound.table",
-            allowCompound: true);
-
-        Assert.NotNull(data.ArmourSaves.StrengthModifiers);
-        for (int strength = 1; strength <= 10; strength++)
-        {
-            Assert.True(data.ArmourSaves.StrengthModifiers.ContainsKey($"S{strength}"),
-                $"{systemKey} armourSaves.strengthModifiers has no S{strength} — " +
-                "high-strength attacks would silently ignore armour penalties");
-        }
-
-        Assert.NotEmpty(data.Armour);
-    }
-
-    private static void AssertSquareTable(string[][] table, string what, bool allowCompound)
-    {
-        Assert.NotNull(table);
-        Assert.Equal(10, table.Length);
-        foreach (var row in table)
-        {
-            Assert.NotNull(row);
-            Assert.Equal(10, row.Length);
-        }
-
-        foreach (var cell in table.SelectMany(r => r))
-        {
-            Assert.True(RollRequirement.TryParse(cell, out var requirement),
-                $"{what} holds '{cell}', which is not a chart score");
-            Assert.True(allowCompound || !requirement.NeedsSecondRoll,
-                $"{what} holds compound score '{cell}', which only the to-wound chart supports");
-        }
+        Assert.NotNull(rolls);
+        Assert.NotNull(rolls.ToHitCombat?.Steps);
+        Assert.NotNull(rolls.ToWound?.Formula);
+        Assert.NotNull(rolls.SaveModifier?.Formula);
+        Assert.NotNull(rolls.Save?.Formula);
+        Assert.Equal([1, 10], rolls.ToHitCombat.Print!);
+        Assert.Equal([1, 10], rolls.ToWound.Print!);
+        Assert.Equal([1, 10], rolls.SaveModifier.Print!);
     }
 
     [Theory]

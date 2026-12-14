@@ -27,8 +27,8 @@ RUN dotnet restore Warhammer.Tests/Warhammer.Tests.csproj -p:Configuration=Relea
 
 COPY Warhammer/ Warhammer/
 COPY Warhammer.Tests/ Warhammer.Tests/
-# The export joins core-rules.json and troop-types.json, this repo's own files;
-# the build's data guard (Warhammer.csproj) checks its stamp against the pin.
+# The export is the whole of data/war/, core-rules.json included; the build's
+# data guard (Warhammer.csproj) checks its stamp against the pin.
 COPY tools/war-data/pin tools/war-data/pin
 COPY --from=war-data /src/Warhammer/wwwroot/data/war/ Warhammer/wwwroot/data/war/
 COPY --from=war-data /src/tools/war-data/.exported tools/war-data/.exported

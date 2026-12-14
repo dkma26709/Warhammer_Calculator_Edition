@@ -18,6 +18,4 @@ Warhammer/docs/
 **/*.user
 tools/war-data/.cache/
 tools/war-data/.exported
-Warhammer/wwwroot/data/war/*
-!Warhammer/wwwroot/data/war/core-rules.json
-!Warhammer/wwwroot/data/war/troop-types.json
+Warhammer/wwwroot/data/war/

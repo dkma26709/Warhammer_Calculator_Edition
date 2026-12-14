@@ -102,8 +102,8 @@ public class UnitConfigurationTests
         var mount = new ProfileEntry { Name = "Warhorse", M = 8, WS = 3, BS = 0, S = 3, T = 3, W = 1, I = 3, A = 1, Ld = 5 };
         var unit = MakeUnit(troopType: "Cavalry", unitSize: "10+", mountProfile: mount);
         var config = new UnitConfiguration(unit) { ModelCount = 10, Frontage = 5 };
-        // 5 front * 1A = 5, 1 support rank * 5 models * 1 mount support attack = 5
-        Assert.Equal(10, config.MountAttacks());
+        // 5 front * 1A = 5; WAR mounts make no supporting attacks, so the second rank adds none
+        Assert.Equal(5, config.MountAttacks());
     }
 
     [Fact]
@@ -112,8 +112,8 @@ public class UnitConfigurationTests
         var mount = new ProfileEntry { Name = "Monster", M = 7, WS = 3, BS = 0, S = 4, T = 4, W = 3, I = 2, A = 2, Ld = 5 };
         var unit = MakeUnit(troopType: "Monstrous Cavalry", unitSize: "6+", mountProfile: mount);
         var config = new UnitConfiguration(unit) { ModelCount = 6, Frontage = 3 };
-        // 3 front * 2A = 6, 1 support rank * 3 models * 2 mount support = 6
-        Assert.Equal(12, config.MountAttacks());
+        // 3 front * 2A = 6; WAR mounts make no supporting attacks, so the second rank adds none
+        Assert.Equal(6, config.MountAttacks());
     }
 
     [Fact]
@@ -518,16 +518,17 @@ public class UnitConfigurationTests
     }
 
     [Fact]
-    public async Task ChooseAny_IsDetectedOnTheRealStegadon()
+    public async Task ChooseAny_IsDetectedOnRealUnits()
     {
         var repo = TestHelpers.CreateRepository();
-        var stegadon = (await repo.GetUnitsAsync(FactionKey.Lizardmen))
-            .Single(u => u.Name == "Stegadon");
 
-        var group = stegadon.Options!.Single(o => o.AllowsMultipleChoices);
+        // Dwarf Rangers: "May choose any of the following:" throwing axes, crossbows, great weapons.
+        var rangers = (await repo.GetUnitsAsync(FactionKey.Dwarfs)).Single(u => u.Name == "Rangers");
+        var group = rangers.Options!.Single(o => o.AllowsMultipleChoices);
         Assert.Equal(3, group.Choices!.Count);
 
-        // The howdah-weapon replacement stays a one-of group.
+        // The Stegadon's howdah-weapon replacement stays a one-of group.
+        var stegadon = (await repo.GetUnitsAsync(FactionKey.Lizardmen)).Single(u => u.Name == "Stegadon");
         Assert.Single(stegadon.Options!, o =>
             o.IsAction(OptionAction.Replace) && !o.AllowsMultipleChoices && o.Replaces == "giant bow");
     }

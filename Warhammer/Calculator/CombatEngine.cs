@@ -318,9 +318,8 @@ public class CombatEngine
                                     {
                                         var loserRules = loserUnit.EffectiveSpecialRules;
                                         var winnerRules = (attackerLost ? defender : attacker).EffectiveSpecialRules;
-                                        bool fleerSwift = loserRules.Swiftstride || loserUnit.TroopType.HasInherentSwiftstride;
-                                        bool pursuerSwift = winnerRules.Swiftstride
-                                            || (attackerLost ? defender : attacker).TroopType.HasInherentSwiftstride;
+                                        bool fleerSwift = loserRules.Swiftstride;
+                                        bool pursuerSwift = winnerRules.Swiftstride;
 
                                         var fleeResult = FleeAndPursueResolver.Resolve(fleerSwift, pursuerSwift, rng);
 

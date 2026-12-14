@@ -2,12 +2,12 @@
 """The army builder's per-army layout, mapped from the formatVersion 2 data.
 
 The builder (Warhammer_Calculator_Edition) reads a game system as a folder of
-files: `manifest.json`, `composition.json`, `common-magic-items.json`, and per
-army `factions/{key}.json` (the units) and `factions/{key}-extras.json` (army
-rules, magic items, lores, faction upgrades). `layout` maps the bundle
-export.py builds onto that folder, file by file, and docs/faction-files.md
-describes the mapping. The builder's own `core-rules.json` and
-`troop-types.json` are not ours to write.
+files: `manifest.json`, `core-rules.json`, and per army `factions/{key}.json`
+(the units) and `factions/{key}-extras.json` (army rules, magic items, lores,
+faction upgrades). `layout` maps the bundle export.py builds onto that folder,
+file by file, and docs/war-faction-files.md describes the mapping.
+`core-rules.json` is not ours to write: fetch.py copies the rulebook's own
+src/core-rules.json, which holds the composition and the common magic items.
 
 Nothing here reads Typst or touches the disk: the bundle in, a dict of
 relative path -> JSON value out.
@@ -437,25 +437,12 @@ def extras(fac: dict, text: str) -> dict:
 
 # --- the system files -----------------------------------------------------------
 
-def composition(comp: dict) -> dict:
-    cats = comp.get("pointsCategories", {})
-    return {"system": SYSTEM,
-            "charactersCombinedMaxPercent": cats.get("characters", {}).get("maxPercent"),
-            "singleUnitMaxPercent": comp.get("singleUnitMaxPercent"),
-            "categories": {k: {f: cats[k][f] for f in ("minPercent", "maxPercent")
-                               if cats[k].get(f) is not None}
-                           for k in ("core", "special", "rare", "lords", "heroes") if k in cats}}
-
-
 def layout(data: dict) -> dict[str, object]:
     """The builder's files for the bundle, keyed by path relative to the system folder."""
     factions = sorted(data["factions"].values(), key=lambda f: faction_key(f["id"]))
-    rulebook = book_text(data["rulebook"])
     files: dict[str, object] = {
         "manifest.json": {"system": SYSTEM,
                           "factions": [faction_key(f["id"]) for f in factions]},
-        "composition.json": composition(data["composition"]),
-        "common-magic-items.json": [item(it, rulebook) for it in data["rulebook"]["items"]],
     }
     for fac in factions:
         key = faction_key(fac["id"])

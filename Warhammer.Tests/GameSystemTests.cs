@@ -29,10 +29,17 @@ public class GameSystemTests
     [Fact]
     public void Legacy_IsWapV2_AndListsWithoutASystemDefaultToIt()
     {
-        // Lists and autosaves from before multi-system support were all wap-v2.
+        // Lists and autosaves from before multi-system support were all wap-v2, which is off
+        // until its data adopts WAR's core-rules.json format.
         Assert.Equal("wap-v2", GameSystems.Legacy);
-        Assert.True(GameSystems.IsEnabled(GameSystems.Legacy));
+        Assert.False(GameSystems.IsEnabled(GameSystems.Legacy));
         Assert.Equal("wap-v2", new ArmyListDto().System);
+    }
+
+    [Fact]
+    public void OnlyWarIsEnabled()
+    {
+        Assert.Equal([GameSystems.War], GameSystems.All.Where(s => s.Enabled).Select(s => s.Key));
     }
 
     [Theory]
@@ -40,6 +47,8 @@ public class GameSystemTests
     [InlineData("")]
     [InlineData("not-a-system")]
     [InlineData("old-world")] // exists in the registry but is disabled
+    [InlineData("wap-v2")]
+    [InlineData("wap-v3")]
     public void Initialize_InvalidOrDisabledKey_KeepsDefault(string? persisted)
     {
         var service = new GameSystemService();
@@ -48,8 +57,6 @@ public class GameSystemTests
     }
 
     [Theory]
-    [InlineData("wap-v2")]
-    [InlineData("wap-v3")]
     [InlineData("war")]
     public void Initialize_EnabledKey_SetsCurrentSystem(string key)
     {
@@ -89,8 +96,6 @@ public class GameSystemTests
 
         Assert.True(File.Exists(Path.Combine(systemDir, "core-rules.json")),
             $"Missing core-rules.json for '{systemKey}'");
-        Assert.True(File.Exists(Path.Combine(systemDir, "common-magic-items.json")),
-            $"Missing common-magic-items.json for '{systemKey}'");
 
         foreach (var key in manifest.Factions)
         {
@@ -109,8 +114,6 @@ public class GameSystemTests
     /// only a console line, so it is asserted here rather than left to go missing from the picker.
     /// </summary>
     [Theory]
-    [InlineData(GameSystems.WapV2)]
-    [InlineData(GameSystems.WapV3)]
     [InlineData(GameSystems.War)]
     public void Repository_AllFactions_ComesFromManifest(string systemKey)
     {

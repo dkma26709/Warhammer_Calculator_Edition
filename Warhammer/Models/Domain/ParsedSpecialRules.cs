@@ -97,7 +97,7 @@ public record ParsedSpecialRules
     /// <summary>
     /// Merge another set of special rules into this one.
     /// Booleans OR, save-type values take best (lowest), bonus-type values take best (highest),
-    /// strings prefer non-null (this wins ties), AllRuleNames concatenate.
+    /// strings prefer non-null (this wins ties), AllRuleNames concatenate with each name once.
     /// </summary>
     public ParsedSpecialRules Merge(ParsedSpecialRules other)
     {
@@ -190,9 +190,16 @@ public record ParsedSpecialRules
             StompRoll = StompRoll ?? other.StompRoll,
             RandomAttacksRoll = RandomAttacksRoll ?? other.RandomAttacksRoll,
 
-            // Lists: concatenate
-            AllRuleNames = [.. AllRuleNames, .. other.AllRuleNames],
+            // Lists: concatenate, each name once — a troop type's rule its entry also lists, say
+            AllRuleNames = DistinctNames(AllRuleNames, other.AllRuleNames),
         };
+    }
+
+    /// <summary>Both lists in order, a name already met (ignoring case) left out.</summary>
+    private static List<string> DistinctNames(List<string> first, List<string> second)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return first.Concat(second).Where(seen.Add).ToList();
     }
 
     private static int? MinNullable(int? a, int? b) =>

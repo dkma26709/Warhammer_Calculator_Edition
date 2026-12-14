@@ -122,6 +122,16 @@ public class ParsedSpecialRulesMergeTests
     }
 
     [Fact]
+    public void MergeAllRuleNames_KeepsEachNameOnce_InFirstSeenOrder()
+    {
+        var unit = new ParsedSpecialRules { AllRuleNames = ["Daemonic", "Terror", "Fly (8)"] };
+        var granted = new ParsedSpecialRules { AllRuleNames = ["Independent", "Stomp (D3)", "terror"] };
+
+        Assert.Equal(["Daemonic", "Terror", "Fly (8)", "Independent", "Stomp (D3)"],
+            unit.Merge(granted).AllRuleNames);
+    }
+
+    [Fact]
     public void MergeWithDefault_ReturnsOriginalValues()
     {
         var original = new ParsedSpecialRules

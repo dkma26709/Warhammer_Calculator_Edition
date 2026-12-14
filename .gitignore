@@ -10,10 +10,8 @@ __pycache__/
 # PortraitFetcher generated output
 tools/PortraitFetcher/portrait-report.json
 
-# The WAR army data is exported at tools/war-data/pin by tools/war-data/fetch.py;
-# only the two files this repo maintains itself are committed.
-Warhammer/wwwroot/data/war/*
-!Warhammer/wwwroot/data/war/core-rules.json
-!Warhammer/wwwroot/data/war/troop-types.json
+# The WAR data, the army files and the rulebook's core-rules.json, is exported at
+# tools/war-data/pin by tools/war-data/fetch.py; none of it is committed.
+Warhammer/wwwroot/data/war/
 tools/war-data/.cache/
 tools/war-data/.exported

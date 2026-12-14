@@ -1,11 +1,12 @@
 """Convert the WAR army data from warhammer-armies-revamped into Warhammer/wwwroot/data/war/.
 
 The data is not committed: this script downloads the upstream repo at the commit in
-tools/war-data/pin (or at --ref) and runs its export.py for the formatVersion 2 bundle of the
-books, which it keeps in tools/war-data/.cache/bundles/, so a re-convert needs no download.
-war_layout, beside this script, converts the bundle into this app's files and checks them; a
-failed check aborts with the data folder unchanged. The files then replace every file of the
-data folder but core-rules.json and troop-types.json, which are this repo's own. The script
+tools/war-data/pin (or at --ref), runs its export.py for the formatVersion 2 bundle of the
+books and takes the rulebook's src/core-rules.json, and keeps both in
+tools/war-data/.cache/bundles/, so a re-convert needs no download. war_layout, beside this
+script, converts the bundle into this app's files and checks them; a failed check aborts with
+the data folder unchanged. core-rules.json is copied as upstream has it, byte for byte, once
+its seven sections are there. The files then replace every file of the data folder. The script
 records the commit and the converter's fingerprint in tools/war-data/.exported, which the
 build checks, and does nothing when the data is already that commit's, converted by this
 converter. Local builds, test.yml and the Docker image all run it.
@@ -48,8 +49,11 @@ CACHE_DIR = HERE / ".cache"
 BUNDLE_CACHE = CACHE_DIR / "bundles"
 
 UPSTREAM = "Anders1222/warhammer-armies-revamped"
-# This repo's own files in the data folder; the conversion writes every other one.
-OWN_FILES = {"core-rules.json", "troop-types.json"}
+# The rulebook's data, copied as upstream has it: src/core-rules.json there, this name here.
+CORE_RULES = "core-rules.json"
+# Its top level, as upstream's template.typ holds it: exactly these seven sections.
+CORE_RULES_SECTIONS = {"special-rules", "magic-items", "spells", "troop-types", "weapons",
+                       "rolls", "composition"}
 
 TYPST_VERSION = "0.15.1"
 # (platform.system(), normalised machine) -> release asset and GitHub's sha256 of it.
@@ -133,7 +137,8 @@ def is_up_to_date(commit: str, fingerprint: str) -> bool:
     those alone, so whether the commit was asked for as the pin or as a ref does not matter."""
     stamp = read_stamp()
     return (stamp is not None and len(stamp) == 3 and stamp[0] == commit
-            and stamp[2] == fingerprint and (DATA_DIR / "manifest.json").is_file())
+            and stamp[2] == fingerprint and (DATA_DIR / "manifest.json").is_file()
+            and (DATA_DIR / CORE_RULES).is_file())
 
 
 def write_stamp(commit: str, source: str, fingerprint: str) -> None:
@@ -211,14 +216,14 @@ def find_typst() -> str:
 
 
 def replace_folder(target: Path, converted: Path) -> None:
-    """Make target hold the converted files plus this repo's own files, and nothing else."""
+    """Make target hold the converted files and nothing else."""
     target.mkdir(parents=True, exist_ok=True)
     # Deepest first, so a folder is empty by the time it is reached.
     for path in sorted(target.rglob("*"), reverse=True):
         if path.is_dir():
             if not any(path.iterdir()):
                 path.rmdir()
-        elif path.parent != target or path.name not in OWN_FILES:
+        else:
             path.unlink()
     shutil.copytree(converted, target, dirs_exist_ok=True)
 
@@ -234,35 +239,52 @@ def load_bundle(path: Path) -> dict:
     return bundle
 
 
-def cached_bundle(commit: str) -> dict | None:
-    """The bundle cached for commit, or None if there is none or it does not load."""
-    path = BUNDLE_CACHE / f"{commit}.json"
-    if not path.is_file():
+def check_core_rules(data: bytes) -> None:
+    """Fail unless data is a JSON object holding exactly the rulebook's seven sections."""
+    try:
+        rules = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as e:
+        raise FetchError(f"{CORE_RULES} is not valid JSON: {e}") from e
+    if not isinstance(rules, dict) or set(rules) != CORE_RULES_SECTIONS:
+        found = sorted(rules) if isinstance(rules, dict) else type(rules).__name__
+        raise FetchError(f"{CORE_RULES} must hold exactly the sections "
+                         f"{sorted(CORE_RULES_SECTIONS)}, not {found}")
+
+
+def cached_source(commit: str) -> tuple[dict, bytes] | None:
+    """The bundle and core-rules.json cached for commit, or None unless both are there and load."""
+    bundle_path = BUNDLE_CACHE / f"{commit}.json"
+    rules_path = BUNDLE_CACHE / f"{commit}.{CORE_RULES}"
+    if not (bundle_path.is_file() and rules_path.is_file()):
         return None
     try:
-        bundle = load_bundle(path)
+        bundle = load_bundle(bundle_path)
+        rules = rules_path.read_bytes()
+        check_core_rules(rules)
     except (OSError, FetchError) as e:
-        say(f"ignoring the cached bundle: {e}")
+        say(f"ignoring the cache: {e}")
         return None
-    say(f"using the cached bundle of {commit[:7]}")
-    return bundle
+    say(f"using the cached bundle and {CORE_RULES} of {commit[:7]}")
+    return bundle, rules
 
 
-def cache_bundle(commit: str, exported: Path) -> None:
-    """Keep exported as commit's bundle, the only one in the cache."""
+def cache_source(commit: str, exported: Path, rules: bytes) -> None:
+    """Keep exported and rules as commit's bundle and core-rules.json, the only files cached."""
     BUNDLE_CACHE.mkdir(parents=True, exist_ok=True)
-    keep = BUNDLE_CACHE / f"{commit}.json"
-    # Renamed into place only when complete, so a broken copy is never read as the bundle.
-    partial = BUNDLE_CACHE / f"{commit}.json.partial"
-    shutil.copyfile(exported, partial)
-    os.replace(partial, keep)
+    keep = [BUNDLE_CACHE / f"{commit}.json", BUNDLE_CACHE / f"{commit}.{CORE_RULES}"]
+    # Renamed into place only when complete, so a broken copy is never read as the real one.
+    for target, write in ((keep[0], lambda p: shutil.copyfile(exported, p)),
+                          (keep[1], lambda p: p.write_bytes(rules))):
+        partial = target.with_name(target.name + ".partial")
+        write(partial)
+        os.replace(partial, target)
     for path in BUNDLE_CACHE.iterdir():
-        if path != keep and path.is_file():
+        if path not in keep and path.is_file():
             path.unlink()
 
 
-def export_bundle(commit: str, typst: str) -> dict:
-    """commit's bundle, from upstream's export.py, cached on the way."""
+def export_source(commit: str, typst: str) -> tuple[dict, bytes]:
+    """commit's bundle, from upstream's export.py, and its src/core-rules.json, cached on the way."""
     # A temporary folder outside any git repository, removed even on failure.
     work = Path(tempfile.mkdtemp(prefix="war-data-"))
     try:
@@ -280,6 +302,12 @@ def export_bundle(commit: str, typst: str) -> dict:
             raise FetchError("the upstream tarball does not hold exactly one top-level folder")
         source = tops[0]
 
+        rules_file = source / "src" / CORE_RULES
+        if not rules_file.is_file():
+            raise FetchError(f"the upstream tarball has no src/{CORE_RULES}")
+        rules = rules_file.read_bytes()
+        check_core_rules(rules)
+
         stub_lfs_images.main(source)
         say("running export.py")
         bundle_file = work / "bundle.json"
@@ -293,14 +321,15 @@ def export_bundle(commit: str, typst: str) -> dict:
             raise FetchError(f"export.py exited with code {result.returncode}")
 
         bundle = load_bundle(bundle_file)
-        cache_bundle(commit, bundle_file)
-        return bundle
+        cache_source(commit, bundle_file, rules)
+        return bundle, rules
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
 
-def convert(bundle: dict, target: Path, report: bool) -> None:
-    """Convert the bundle into target, which a failed check leaves untouched."""
+def convert(bundle: dict, rules: bytes, target: Path, report: bool) -> None:
+    """Convert the bundle into target beside core-rules.json; a failed check leaves it untouched."""
+    check_core_rules(rules)
     files, failures, layout_report = war_layout.convert(bundle)
     if failures:
         for failure in failures:
@@ -312,12 +341,13 @@ def convert(bundle: dict, target: Path, report: bool) -> None:
     try:
         for rel, value in files.items():
             war_layout.write_json(work / rel, value)
+        (work / CORE_RULES).write_bytes(rules)
         replace_folder(target, work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if report:
         print_layout_report(layout_report, len(files))
-    say(f"wrote {len(files)} files into {target}, check: ok")
+    say(f"wrote {len(files) + 1} files into {target}, check: ok")
 
 
 def main() -> None:
@@ -346,10 +376,11 @@ def main() -> None:
         say(f"WAR data up to date at {commit[:7]}")
         return
 
-    bundle = cached_bundle(commit)
-    if bundle is None:
-        bundle = export_bundle(commit, find_typst())
-    convert(bundle, args.out or DATA_DIR, args.report)
+    fetched = cached_source(commit)
+    if fetched is None:
+        fetched = export_source(commit, find_typst())
+    bundle, rules = fetched
+    convert(bundle, rules, args.out or DATA_DIR, args.report)
     if args.out is None:
         # Last, so a failed conversion never leaves a stamp claiming it succeeded.
         write_stamp(commit, source, fingerprint)
