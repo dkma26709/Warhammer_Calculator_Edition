@@ -122,7 +122,8 @@ kept. fetch.py replaces every file in the folder with them and
 `core-rules.json` is the rulebook's own data, in upstream's format: its seven
 sections are `special-rules`, `magic-items`, `spells`, `troop-types`,
 `weapons`, `rolls` and `composition`, and upstream's `src/template.typ`
-defines every field. fetch.py checks only that those seven are there. The app
+defines every field. fetch.py checks only that it holds exactly those seven,
+so a new upstream section fails the fetch until fetch.py knows it. The app
 reads five: the charts (`rolls`, as formulas it computes), the weapons and
 armour, the troop types, the composition limits and the Duplicate Choices
 chart, and the common magic items, which it shapes as a faction's are (the
@@ -295,7 +296,8 @@ else as 0.
 ## What is not written
 
 `core-rules.json` is not the converter's: fetch.py copies it as upstream has
-it, and nothing here maps or checks its contents beyond its seven sections.
+it, and nothing here maps or checks its contents beyond holding exactly its
+seven sections.
 
 ## The gate
 

@@ -6,11 +6,11 @@ rulebook's src/core-rules.json, as upstream has them, keeping them in
 tools/war-data/.cache/source/<commit>/, so a re-convert needs no download. war_layout, beside
 this script, reads the books, converts them into this app's files and checks them; a failed
 check aborts with the data folder unchanged. core-rules.json is copied as upstream has it,
-byte for byte, once its seven sections are there. The files then replace every file of the
-data folder. The script records the commit and the converter's fingerprint in
-tools/war-data/.exported, which the build checks, and does nothing when the data is already
-that commit's, converted by this converter. Local builds, test.yml and the Docker image all
-run it.
+byte for byte, once it holds exactly its seven sections. The files then replace every file of
+the data folder. The script records the commit and the fingerprint of the converter and of
+this script in tools/war-data/.exported, which the build checks, and does nothing when the
+data is already that commit's, converted by this converter. Local builds, test.yml and the
+Docker image all run it.
 
     python tools/war-data/fetch.py                  # the pin
     python tools/war-data/fetch.py --ref <ref>      # a branch, tag or full commit SHA

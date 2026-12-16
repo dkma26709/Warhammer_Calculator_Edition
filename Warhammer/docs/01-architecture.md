@@ -324,9 +324,9 @@ public class UnitConfiguration
 ```csharp
 public enum BaseTroopType
 {
-    Infantry, LargeInfantry, MonstrousInfantry,
+    Infantry, MonstrousInfantry,
     Cavalry, MonstrousCavalry,
-    WarBeasts, MonstrousBeasts,
+    WarBeasts, MonstrousBeasts, MonstrousCreature,
     Swarms, Monster, Chariot, WarMachine, Shrine
 }
 

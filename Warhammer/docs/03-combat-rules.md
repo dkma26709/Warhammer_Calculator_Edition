@@ -162,7 +162,7 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 ### Stomp (X)
 - Additional X automatic hits, resolved at model's Strength
 - Always Strikes Last
-- Only against models with Line of Sight ≤ 1 (≤ 2 if stomper is a Monster)
+- Only against models with Line of Sight ≤ 1 (≤ 3 if stomper is a Monster)
 - Special rules from model's normal attacks do NOT apply to Stomps (unless specified)
 
 ### Multiple Wounds (X)
@@ -222,14 +222,15 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 
 ## Troop Type Rules (Combat-Relevant)
 
-**These figures are data, and they differ per system.** They live in the hand-maintained
-`wwwroot/data/{system}/troop-types.json`, resolved through `GameDataRepository` into
-`TroopTypeRules` and thence `TroopTypeInfo`. `core-rules.json`'s own `troopTypes` section is
-prose only — the Troop Types chapter is not a ruled table, so `extract_core_rules.py` cannot
-lift the numbers. A missing row throws on load rather than falling back to another edition.
+**These figures are data, and they differ per system.** They live in the `troop-types` section
+of the system's `core-rules.json` (WAR's is upstream's `src/core-rules.json`, copied verbatim),
+which `GameDataRepository` maps by name to `BaseTroopType` and resolves into `TroopTypeRules`
+and thence `TroopTypeInfo`. A type with no member, or a member with no type, throws on load,
+naming core-rules.json, rather than falling back to another type's figures.
 
-The tables below record what the two shipped files say (both books' Troop Types chapter,
-p71–76); the JSON is the source of truth, not this document.
+The tables below record the wap-v2 and wap-v3 books' Troop Types chapters (p71–76), which those
+systems kept in their own `troop-types.json`, unread since they were switched off; for WAR,
+core-rules.json is the source of truth, not this document (`docs/data-models.md` tabulates it).
 
 ### Rank width, Unit Strength and supporting attacks
 
@@ -249,18 +250,22 @@ than as rider plus mount.
 | Monstrous Beasts | 3 | 2 | **v2 2 / v3 3** | – | **v2 2 / v3 3** |
 | Chariots, Monsters, Shrines, War Machines | 1 (no rank bonus) | 3 | 0 | – | 0 |
 
-† wap-v3 drops Large Infantry as a troop type. One v3 entry still names it (Zoggrok
-Anvilsmasha), so the row is kept with the wap-v2 figures rather than letting a lookup throw.
+† wap-v2's figures. wap-v3 drops Large Infantry as a troop type, though one v3 entry still names
+it (Zoggrok Anvilsmasha), and WAR has none: `BaseTroopType` has no member for it, so the name
+parses as Infantry.
 
 wap-v3 bars mounts from supporting attacks outright: *"Mounts are not allowed to make
 supporting attacks."*
 
 ### Inherent rules by troop type
 
-Only the two the engine acts on are modelled — inherent Impact Hits (`InherentImpactHits`, per
-front-rank model, resolved at the mount's Strength) and Swiftstride (`HasInherentSwiftstride`,
-which feeds flee and pursue). The rest are listed for reference and come from the unit's own
-`specialRules` where they matter.
+WAR's `troop-types` lists the special rules each type grants every model — CHARIOTS Impact Hits
+(D6), MONSTERS Independent, Stomp (D6) and Terror, MONSTROUS CREATURES Independent, Stomp (D3)
+and Terror, and so on. `UnitConfiguration.UnitRules` merges them into the unit's own rules (and
+the roster prints that list); a rule the entry states with its own value replaces its type's, so
+a Rhinox Chariot rolls its Impact Hits (D3), not the Chariot's D6. A random amount of Impact
+Hits is rolled separately for each front-rank model and summed (`ImpactHitFormula`), as WAR's
+IMPACT HITS rule requires. The table records the wap-v2 and wap-v3 books, for reference.
 
 | Troop Type | wap-v2 | wap-v3 |
 |------------|--------|--------|
@@ -280,7 +285,8 @@ both editions, carried on the unit entry rather than the troop type.
 ### Split Profile
 - Which types split is core-rules.json's `split-profile`: Cavalry, Monstrous Cavalry, Chariots, Shrines and
   War Machines always; Monsters and Monstrous Creatures only when ridden, i.e. the entry names a `mount` or
-  `crew` (`UnitConfiguration.ResolveMountRole`). A chariot's or crewed monster's crew fights as the second model
+  `crew`, or one of the two profiles has neither T nor W, so both are one model (Ku'gath and his Palanquin,
+  Syll riding Esske) (`UnitConfiguration.ResolveMountRole`). A chariot's or crewed monster's crew fights as the second model
 - Rider and mount attack independently (own WS, S, I, A)
 - When attacked: use highest WS, T, W from rider or mount
 - Equipment/magic items apply to rider only (unless specified)
@@ -353,7 +359,7 @@ These are derived from the rule descriptions above:
 8. **Frenzy + Frenzy (dual source)**: +1 Attack (additional), must always pursue.
 9. **KB + KB (dual source)**: Triggers on 5+ instead of 6.
 10. **Mighty Blow + Mighty Blow**: Cumulative (add both values).
-11. **Multiple sources of Impact Hits**: Use highest single value, don't add.
+11. **Multiple sources of Impact Hits**: Never added. A fixed count is used over a roll; of two fixed counts, the higher; of two rolls, the unit's (its own, else its troop type's) over a modifier's (`ParsedSpecialRules.WithGranted`, `Merge`, `ImpactHitFormula`).
 12. **Natural 1 always misses To Hit, natural 6 always hits** (regardless of modifiers).
 13. **Impact Hits/Stomps**: Model's special rules do NOT apply to these unless specified.
 14. **Ethereal vs mundane**: Ward Save 2+. Ethereal vs magical: Ward Save 5+.
@@ -602,12 +608,15 @@ function ComputeCombatRes(unit, woundsDealt, context, isAttacker):
 
 ```pseudo
 function ResolveImpactHits(charger, target, rng):
-    impactHits = charger.TotalImpactHits(rng)  // from troop type + special rules, highest source
+    // ImpactHitFormula: a fixed count × the front rank, or the roll made separately for each
+    // front-rank model and summed; the entry's own Impact Hits replace its troop type's
+    impactHits = ImpactHitFormula.For(charger).Roll(rng)
     if impactHits == 0: return 0
 
-    // Impact Hits use the mount's S where the second profile is a mount (cavalry, a character's
-    // monster), else the priced model's: a chariot's or crewed monster's body, not its crew
-    strength = charger.ImpactHitStrength()
+    // Impact Hits, like a Stomp, use the body's S: the mount where the priced model rides one with
+    // T or W (cavalry, a character's monster, Esske, Ghurk), else the priced model's own: a
+    // chariot's or crewed monster's body, not its crew, and Ku'gath, whose Palanquin has neither
+    strength = charger.BodyProfile.S ?? charger.PrimaryProfile.S ?? 3
 
     // Roll to wound, armour saves, ward saves (no Parry)
     // Model's special rules do NOT apply (no Poison, KB, etc.)

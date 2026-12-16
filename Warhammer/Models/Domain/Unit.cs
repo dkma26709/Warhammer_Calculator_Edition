@@ -32,6 +32,13 @@ public sealed record Unit
     /// <summary>What <see cref="Mount"/> is to the priced model; set by <see cref="UnitConfiguration.ResolveMountRole"/>.</summary>
     public MountRole MountRole { get; init; }
 
+    /// <summary>
+    /// The second profile <see cref="UnitConfiguration.ResolveProfiles"/> picks, whether or not it
+    /// fights: a mount or crew, but also a handler or an alternative profile, which the roster
+    /// still prints. Null when the entry has one profile. Whether it fights is <see cref="Mount"/>.
+    /// </summary>
+    public ProfileEntry? SecondProfile { get; init; }
+
     /// <summary>Base width in mm (parsed from baseSize field).</summary>
     public required int BaseWidthMm { get; init; }
 

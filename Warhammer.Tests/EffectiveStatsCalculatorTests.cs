@@ -280,10 +280,13 @@ public class EffectiveStatsCalculatorTests
     [InlineData(2, null, 1, false, "2")]
     [InlineData(1, "D6", 5, false, "5")]
     [InlineData(null, "D6", 1, false, "D6")]
-    [InlineData(null, "D3", 3, false, "D3×3")]
-    [InlineData(null, "D6+1", 2, false, "(D6+1)×2")]
+    [InlineData(null, "D3", 3, false, "3D3")]          // three models' D3, rolled separately
+    [InlineData(null, "D6+1", 2, false, "2D6+2")]
+    [InlineData(null, "2D6", 3, false, "6D6")]
+    [InlineData(null, "D6+1", 1, false, "D6+1")]
+    [InlineData(null, "see below", 2, false, "2×(see below)")]
     [InlineData(null, null, 3, true, "3")]
-    [InlineData(null, "D3", 2, true, "D3×2")]
+    [InlineData(null, "D3", 2, true, "2D3")]
     [InlineData(null, null, 3, false, null)]
     [InlineData(null, "D6", 0, false, null)]
     public void ImpactHitFormula_StatesItsCount(int? perModel, string? dice, int frontRank, bool ogreCharge, string? expected)

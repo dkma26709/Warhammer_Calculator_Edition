@@ -28,7 +28,7 @@ public static class GameSystems
 
     public static readonly IReadOnlyList<GameSystem> All =
     [
-        // Off until their data adopts WAR's core-rules.json format; their old files are unread.
+        // Off; their old-format files are unread.
         new(WapV2, "WAP v2", Enabled: false),
         new(WapV3, "WAP v3", Enabled: false),
         new(War, "WAR", Enabled: true),

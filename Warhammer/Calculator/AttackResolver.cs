@@ -241,9 +241,8 @@ public class AttackResolver
         var chargerRules = charger.EffectiveSpecialRules;
         var targetRules = target.EffectiveSpecialRules;
 
-        // A mount strikes the impact hits; a chariot's or crewed monster's body does, not its crew.
-        int primaryS = charger.PrimaryProfile.S ?? 3;
-        int strength = charger.MountRole == MountRole.Mount ? charger.MountProfile?.S ?? primaryS : primaryS;
+        // The body strikes the impact hits: a mount, or a chariot's or crewed monster's body, not its crew.
+        int strength = charger.BodyProfile.S ?? charger.PrimaryProfile.S ?? 3;
         if (context.CombatRound == 1 && chargerRules.MightyBlow.HasValue)
             strength += chargerRules.MightyBlow.Value;
 
