@@ -4,11 +4,12 @@ namespace Warhammer.Calculator;
 
 /// <summary>
 /// How many impact hits a charging unit delivers: a fixed count per front-rank model, or a roll
-/// made once and multiplied by the front rank, with Ogre Charge raising it to one per model.
+/// made separately for each front-rank model and summed, as WAR's IMPACT HITS rule has it ("always
+/// roll separately for each model"), with Ogre Charge raising it to one per model.
 /// The engine rolls it and the Matchup band states it, so the two cannot disagree.
 /// </summary>
 /// <param name="PerModel">A fixed count per front-rank model; it wins over a roll.</param>
-/// <param name="Dice">The roll, e.g. "D6+1", where no fixed count is set.</param>
+/// <param name="Dice">Each model's roll, e.g. "D6+1", where no fixed count is set.</param>
 /// <param name="FrontRank">Models in the front rank.</param>
 /// <param name="OgreCharge">At least one hit per front-rank model.</param>
 public sealed record ImpactHitFormula(int? PerModel, string? Dice, int FrontRank, bool OgreCharge)
@@ -28,14 +29,25 @@ public sealed record ImpactHitFormula(int? PerModel, string? Dice, int FrontRank
     public int Roll(Random rng)
     {
         int hits = PerModel is { } count ? count * FrontRank
-            : Dice != null ? DiceRoller.Roll(Dice, rng) * FrontRank
+            : Dice != null ? RollEachModel(Dice, rng)
             : 0;
         return OgreCharge ? Math.Max(hits, FrontRank) : hits;
     }
 
+    // Each model rolls its own dice, drawing from rng exactly as rolling Times(FrontRank) would.
+    private int RollEachModel(string dice, Random rng)
+    {
+        int hits = 0;
+        for (int model = 0; model < FrontRank; model++)
+            hits += DiceRoller.Roll(dice, rng);
+        return hits;
+    }
+
     /// <summary>
-    /// The count as the band states it: "2", "D6", "D3×3" or "(D6+1)×2"; null when there are none.
-    /// A roll needs no Ogre Charge floor, since every roll is at least 1.
+    /// The count as the band states it, the front rank's rolls summed in dice notation: "2", "D6",
+    /// "3D3" (three models' D3) or "2D6+2" (two models' D6+1); null when there are none.
+    /// A roll states no Ogre Charge floor: every Impact Hits roll in WAR's data is at least 1 a
+    /// model. A roll that could come up 0, a D6-1, would need one.
     /// </summary>
     public string? Text
     {
@@ -44,8 +56,9 @@ public sealed record ImpactHitFormula(int? PerModel, string? Dice, int FrontRank
             if (PerModel is null && Dice != null && FrontRank > 0)
             {
                 if (FrontRank == 1) return Dice;
-                bool modified = Dice.Contains('+') || Dice.Contains('-');
-                return $"{(modified ? $"({Dice})" : Dice)}×{FrontRank}";
+                return DiceExpression.TryParse(Dice, out var dice)
+                    ? dice.Times(FrontRank).ToString()
+                    : $"{FrontRank}×({Dice})";
             }
 
             int hits = (PerModel ?? 0) * FrontRank;

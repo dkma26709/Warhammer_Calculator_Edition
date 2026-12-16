@@ -566,6 +566,39 @@ public class ArmyRosterBuilderTests
             Only(MakeBuilder().Build(MakeList(Configure(unit)))).SpecialRules);
     }
 
+    private static async Task<IReadOnlyList<string>> RulesOnTheSheet(FactionKey faction, string name)
+    {
+        var unit = (await TestHelpers.RepoFor(GameSystems.War).GetUnitsAsync(faction)).Single(u => u.Name == name);
+        var list = MakeList(Configure(unit)) with { Faction = faction };
+        return Only(MakeBuilder().Build(list)).SpecialRules;
+    }
+
+    /// <summary>The rules a troop type grants every model are the entry's too, and the sheet says so.</summary>
+    [Fact]
+    public async Task A_ChariotListsTheImpactHitsItsTroopTypeGrants()
+    {
+        Assert.Contains("Impact Hits (D6)", await RulesOnTheSheet(FactionKey.DarkElves, "Cold One Chariot"));
+    }
+
+    [Fact]
+    public async Task A_MonsterListsTheTerrorAndStompItsTroopTypeGrants()
+    {
+        var rules = await RulesOnTheSheet(FactionKey.DarkElves, "War Hydra");
+
+        Assert.Contains("Terror", rules);
+        Assert.Contains("Stomp (D6)", rules);
+    }
+
+    /// <summary>An entry's own Impact Hits replace its troop type's: one line, the entry's value.</summary>
+    [Fact]
+    public async Task A_ChariotWithItsOwnImpactHitsListsOnlyThose()
+    {
+        var rules = await RulesOnTheSheet(FactionKey.OgreKingdoms, "Rhinox Chariot");
+
+        Assert.Contains("Impact Hits (D3)", rules);
+        Assert.DoesNotContain("Impact Hits (D6)", rules);
+    }
+
     [Fact]
     public void A_RuleListedTwicePrintsOnce()
     {

@@ -580,8 +580,13 @@ public class UnitConfiguration
 
     private ParsedSpecialRules? _unitRules;
 
-    /// <summary>The unit's own rules with those its troop type grants every model, unit-wide.</summary>
-    private ParsedSpecialRules UnitRules => _unitRules ??= SpecialRules.Merge(TroopType.GrantedRules);
+    /// <summary>
+    /// The unit's own rules with those its troop type grants every model, unit-wide, before any
+    /// modifier — the rules line the roster prints. A rule the entry states itself replaces the
+    /// one its type grants: a Rhinox Chariot lists its Impact Hits (D3), not the Chariot's D6
+    /// (see <see cref="ParsedSpecialRules.WithGranted"/>).
+    /// </summary>
+    public ParsedSpecialRules UnitRules => _unitRules ??= SpecialRules.WithGranted(TroopType.GrantedRules);
 
     /// <summary>
     /// Base special rules, with the troop type's granted rules, merged with all modifier rule

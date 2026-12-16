@@ -316,7 +316,7 @@ public class TroopTypeTests
     [Fact]
     public void GrantedRules_AreNotTheUnitsOwnRules()
     {
-        // The unit's own list stays as its entry has it; the roster prints that one.
+        // The unit's own list stays as its entry has it; UnitRules, which the roster prints, adds the type's.
         var config = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monster"));
         Assert.False(config.SpecialRules.Terror);
         Assert.True(config.EffectiveSpecialRules.Terror);
@@ -334,6 +334,30 @@ public class TroopTypeTests
         Assert.Contains(rule, unit.BaseModel.SpecialRules.AllRuleNames);
         Assert.Contains(rule, unit.BaseModel.TroopType.GrantedRules.AllRuleNames);
         Assert.Single(new UnitConfiguration(unit).EffectiveSpecialRules.AllRuleNames, n => n == rule);
+    }
+
+    /// <summary>
+    /// A rule the entry states with its own value replaces the one its type grants, name and all:
+    /// the Rhinox Chariot's Impact Hits (D3), not the CHARIOTS type's Impact Hits (D6) beside it.
+    /// </summary>
+    [Fact]
+    public async Task ARuleTheEntryStatesWithItsOwnValue_ReplacesItsTypesInTheList()
+    {
+        var unit = (await TestHelpers.RepoFor(GameSystems.War).GetUnitsAsync(FactionKey.OgreKingdoms))
+            .Single(u => u.Name == "Rhinox Chariot");
+
+        Assert.Contains("Impact Hits (D6)", unit.BaseModel.TroopType.GrantedRules.AllRuleNames);
+        var impactHits = Assert.Single(new UnitConfiguration(unit).EffectiveSpecialRules.AllRuleNames,
+            n => n.StartsWith("Impact Hits", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("Impact Hits (D3)", impactHits);
+    }
+
+    [Fact]
+    public void ARuleTheBookScopesToOneModel_DoesNotReplaceTheOneItsTypeGrantsEveryModel()
+    {
+        var rules = EffectiveRules("Monster", "Terror (Rider only)");
+        Assert.Contains("Terror", rules.AllRuleNames);
+        Assert.Contains("Terror (Rider only)", rules.AllRuleNames);
     }
 
     // ─── Line of Sight ─────────────────────────────────────────────

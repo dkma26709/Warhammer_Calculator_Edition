@@ -17,9 +17,9 @@ CombatEngine.Simulate()          # Runs 10,000 iterations
 
 Triggered when `ChargeState` is `AttackerCharged` or `DefenderCharged`.
 
-- **Cavalry / Monstrous Cavalry:** 1 impact hit per model in the front rank (from troop type)
-- **Special rules:** `ImpactHits(N)` or `ImpactHitsRoll(DX)` per front-rank model
-- Uses the higher of troop-type impact hits and special-rule impact hits (don't stack)
+- **Troop type:** a Chariot's Impact Hits (D6), granted by `CHARIOTS` in core-rules.json's `troop-types` and merged into `UnitConfiguration.UnitRules`
+- **Special rules:** `ImpactHits(N)` per front-rank model, or `ImpactHitsRoll` (`[N]D<sides>[+|-M]`, read by `DiceExpression`) rolled separately for each front-rank model and summed, as WAR's IMPACT HITS rule requires (`ImpactHitFormula`)
+- An entry's own Impact Hits replace its troop type's (a Rhinox Chariot rolls D3, not the Chariot's D6); a fixed count wins over a roll
 - Wounds at the mount's Strength where the second profile is a mount (cavalry, a character's monster), otherwise at the priced model's — a chariot's or crewed monster's body, not its crew (`UnitConfiguration.MountRole`) — + Mighty Blow in round 1
 - Saves: armour + ward/regen (no parry)
 

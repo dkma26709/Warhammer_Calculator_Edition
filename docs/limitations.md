@@ -15,7 +15,8 @@
 - **Fleeing and pursuit**, including Swift Stride catch rates (`FleeAndPursueResolver`)
 - Killing Blow and Heroic Killing Blow with eligibility checks
 - Multiple Wounds (fixed and dice-based) with model-by-model allocation
-- Impact Hits (cavalry charge + special rules) and Stomps vs eligible targets
+- Impact Hits (the unit's own or its troop type's, a Chariot's D6, rolled for each front-rank
+  model) and Stomps vs eligible targets
 - **Random Attacks are rolled**, not approximated — `DiceRoller.Roll(rules.RandomAttacksRoll)`
 - Strike order: ASF / ASL / Initiative priority
 - Re-rolls: Hatred (round 1), ASF (if I > opponent), Flaming vs Flammable

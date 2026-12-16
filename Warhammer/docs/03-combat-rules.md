@@ -222,14 +222,14 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 
 ## Troop Type Rules (Combat-Relevant)
 
-**These figures are data, and they differ per system.** They live in the hand-maintained
-`wwwroot/data/{system}/troop-types.json`, resolved through `GameDataRepository` into
-`TroopTypeRules` and thence `TroopTypeInfo`. `core-rules.json`'s own `troopTypes` section is
-prose only — the Troop Types chapter is not a ruled table, so `extract_core_rules.py` cannot
-lift the numbers. A missing row throws on load rather than falling back to another edition.
+**These figures are data, and they differ per system.** They live in the `troop-types` section
+of the system's `core-rules.json` (WAR's is upstream's `src/core-rules.json`, copied verbatim),
+which `GameDataRepository` maps by name to `BaseTroopType` and resolves into `TroopTypeRules`
+and thence `TroopTypeInfo`. A type with no member, or a member with no type, throws on load,
+naming core-rules.json, rather than falling back to another type's figures.
 
-The tables below record what the two shipped files say (both books' Troop Types chapter,
-p71–76); the JSON is the source of truth, not this document.
+The tables below record the wap-v2 and wap-v3 books' Troop Types chapters (p71–76), from before
+those systems were switched off; for WAR, core-rules.json is the source of truth, not this document.
 
 ### Rank width, Unit Strength and supporting attacks
 
@@ -257,10 +257,13 @@ supporting attacks."*
 
 ### Inherent rules by troop type
 
-Only the two the engine acts on are modelled — inherent Impact Hits (`InherentImpactHits`, per
-front-rank model, resolved at the mount's Strength) and Swiftstride (`HasInherentSwiftstride`,
-which feeds flee and pursue). The rest are listed for reference and come from the unit's own
-`specialRules` where they matter.
+WAR's `troop-types` lists the special rules each type grants every model — CHARIOTS Impact Hits
+(D6), MONSTERS Independent, Stomp (D6) and Terror, MONSTROUS CREATURES Independent, Stomp (D3)
+and Terror, and so on. `UnitConfiguration.UnitRules` merges them into the unit's own rules (and
+the roster prints that list); a rule the entry states with its own value replaces its type's, so
+a Rhinox Chariot rolls its Impact Hits (D3), not the Chariot's D6. A random amount of Impact
+Hits is rolled separately for each front-rank model and summed (`ImpactHitFormula`), as WAR's
+IMPACT HITS rule requires. The table records the wap-v2 and wap-v3 books, for reference.
 
 | Troop Type | wap-v2 | wap-v3 |
 |------------|--------|--------|
@@ -353,7 +356,7 @@ These are derived from the rule descriptions above:
 8. **Frenzy + Frenzy (dual source)**: +1 Attack (additional), must always pursue.
 9. **KB + KB (dual source)**: Triggers on 5+ instead of 6.
 10. **Mighty Blow + Mighty Blow**: Cumulative (add both values).
-11. **Multiple sources of Impact Hits**: Use highest single value, don't add.
+11. **Multiple sources of Impact Hits**: Never added. A fixed count is used over a roll, the higher of two fixed counts, and of two rolls the unit's own over its troop type's or a modifier's.
 12. **Natural 1 always misses To Hit, natural 6 always hits** (regardless of modifiers).
 13. **Impact Hits/Stomps**: Model's special rules do NOT apply to these unless specified.
 14. **Ethereal vs mundane**: Ward Save 2+. Ethereal vs magical: Ward Save 5+.
@@ -602,7 +605,9 @@ function ComputeCombatRes(unit, woundsDealt, context, isAttacker):
 
 ```pseudo
 function ResolveImpactHits(charger, target, rng):
-    impactHits = charger.TotalImpactHits(rng)  // from troop type + special rules, highest source
+    // ImpactHitFormula: a fixed count × the front rank, or the roll made separately for each
+    // front-rank model and summed; the entry's own Impact Hits replace its troop type's
+    impactHits = ImpactHitFormula.For(charger).Roll(rng)
     if impactHits == 0: return 0
 
     // Impact Hits use the mount's S where the second profile is a mount (cavalry, a character's

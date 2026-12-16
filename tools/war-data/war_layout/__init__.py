@@ -15,6 +15,9 @@ from . import builder
 from .checks import check_layout
 
 HERE = Path(__file__).resolve().parent
+# The scripts beside this package that also decide what reaches the data folder, and so belong
+# in the fingerprint; Warhammer.csproj's WarLayoutFile items list the same files.
+SCRIPTS = ("fetch.py", "stub_lfs_images.py")
 
 
 def convert(bundle: dict) -> tuple[dict[str, object], list[str], dict]:
@@ -33,10 +36,14 @@ def write_json(path: Path, value) -> None:
 
 
 def fingerprint() -> str:
-    """A hash of this package's files, which the stamp records to tell when it changed."""
+    """A hash of this package's files and of SCRIPTS, which the stamp records to tell when the
+    conversion changed."""
     digest = hashlib.sha256()
-    files = sorted((p.relative_to(HERE).as_posix(), p) for p in HERE.rglob("*")
-                   if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc")
+    tools = HERE.parent
+    package = [p for p in HERE.rglob("*")
+               if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"]
+    files = sorted((p.relative_to(tools).as_posix(), p)
+                   for p in package + [tools / name for name in SCRIPTS])
     for rel, path in files:
         data = path.read_bytes()
         digest.update(f"{rel}\0{len(data)}\0".encode("utf-8") + data)
