@@ -109,5 +109,6 @@ Army rules, magic items, lores. Currently loaded but not used in combat simulati
 | Chariot | 1 | 0 | 3 | Yes |
 | Swarms | 3 | 5 | 3 | No |
 
-Ridden: only when the entry names a `mount` or `crew`. Whether a unit's second profile fights, and as
+Ridden: only when the entry names a `mount` or `crew`, or when either profile has neither T nor W (one
+model in two profiles, Ku'gath and his Palanquin). Whether a unit's second profile fights, and as
 its mount or its crew, is `UnitConfiguration.ResolveMountRole`; `Unit.Mount` is set exactly when it does.

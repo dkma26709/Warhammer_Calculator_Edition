@@ -283,7 +283,8 @@ both editions, carried on the unit entry rather than the troop type.
 ### Split Profile
 - Which types split is core-rules.json's `split-profile`: Cavalry, Monstrous Cavalry, Chariots, Shrines and
   War Machines always; Monsters and Monstrous Creatures only when ridden, i.e. the entry names a `mount` or
-  `crew` (`UnitConfiguration.ResolveMountRole`). A chariot's or crewed monster's crew fights as the second model
+  `crew`, or one of the two profiles has neither T nor W, so both are one model (Ku'gath and his Palanquin,
+  Syll riding Esske) (`UnitConfiguration.ResolveMountRole`). A chariot's or crewed monster's crew fights as the second model
 - Rider and mount attack independently (own WS, S, I, A)
 - When attacked: use highest WS, T, W from rider or mount
 - Equipment/magic items apply to rider only (unless specified)

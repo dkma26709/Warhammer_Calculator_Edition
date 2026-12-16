@@ -384,7 +384,7 @@ public class GameDataRepository : IGameDataRepository
         // profile lands nowhere and is deliberately not applied: the engine fields no model for it
         // to arm. Applying such a rule unit-wide is what used to happen, and it armed every model
         // in the unit with a single champion's or mount's rule.
-        var mountRole = UnitConfiguration.ResolveMountRole(entry, troopType, mountProfile);
+        var mountRole = UnitConfiguration.ResolveMountRole(entry, primaryProfile, troopType, mountProfile);
 
         // Match against EVERY profile, not just the two that fight. A unit of Slaves lists
         // "Murderous Prowess (Slave Master only)" and has profiles Slave and Slave Master; offered

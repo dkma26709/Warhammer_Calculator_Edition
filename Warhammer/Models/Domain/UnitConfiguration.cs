@@ -1126,10 +1126,13 @@ public class UnitConfiguration
 
     /// <summary>
     /// Whether the second profile <see cref="ResolveProfiles"/> picks fights, and as what. A
-    /// Monster's or Monstrous Creature's fights only when the entry names a mount or crew:
-    /// without one it is a handler or an alternative profile, not a rider.
+    /// Monster's or Monstrous Creature's fights when the entry names a mount or crew, or when
+    /// either profile has neither T nor W: then the two are parts of one model, Ku'gath on his
+    /// Palanquin of Nurgle or Syll riding Esske. Otherwise it is a handler (a War Hydra's
+    /// Beastmaster Apprentice, T3 W1) or an alternative profile (the Frostheart Phoenix, T6 W5),
+    /// a model of its own that does not fight beside the first.
     /// </summary>
-    public static MountRole ResolveMountRole(UnitEntry entry, TroopTypeInfo type, ProfileEntry? mountProfile)
+    public static MountRole ResolveMountRole(UnitEntry entry, ProfileEntry primary, TroopTypeInfo type, ProfileEntry? mountProfile)
     {
         if (mountProfile is null || type.SplitProfile == SplitProfileKind.No)
             return MountRole.None;
@@ -1137,7 +1140,7 @@ public class UnitConfiguration
         bool namesMount = !string.IsNullOrWhiteSpace(entry.Mount);
         bool namesCrew = !string.IsNullOrWhiteSpace(entry.Crew);
         if (type.SplitProfile == SplitProfileKind.Ridden && !namesMount && !namesCrew)
-            return MountRole.None;
+            return IsPartOfAModel(primary) || IsPartOfAModel(mountProfile) ? MountRole.Mount : MountRole.None;
 
         if (namesMount)
             return MountRole.Mount;
@@ -1146,6 +1149,10 @@ public class UnitConfiguration
         // Cavalry with no mount field (Changebringers): its second profile is still the mount.
         return MountRole.Mount;
     }
+
+    // A profile with neither T nor W ("–" in the book) cannot be wounded apart from the model it
+    // belongs to, so it is not a model of its own.
+    private static bool IsPartOfAModel(ProfileEntry profile) => profile.T is null && profile.W is null;
 
     // ─── Points Cost ─────────────────────────────────────────────
 

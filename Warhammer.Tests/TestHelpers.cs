@@ -197,7 +197,7 @@ public static class TestHelpers
             DrawnBy = drawnBy,
         };
 
-        var mountRole = UnitConfiguration.ResolveMountRole(rawEntry, parsedTroopType, mountProfile);
+        var mountRole = UnitConfiguration.ResolveMountRole(rawEntry, primaryProfile, parsedTroopType, mountProfile);
         Model? mountModel = null;
         if (mountRole != MountRole.None)
         {

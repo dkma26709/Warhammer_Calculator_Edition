@@ -33,6 +33,10 @@ public class MountRoleTests
     [InlineData(FactionKey.ChaosDwarfs, "Iron Daemon", MountRole.Crew)]
     [InlineData(FactionKey.DarkElves, "Cold One Chariot", MountRole.Crew)]
     [InlineData(FactionKey.DarkElves, "Dark Riders", MountRole.Mount)]
+    // No mount or crew named, but one profile has neither T nor W: one model in two profiles.
+    [InlineData(FactionKey.DaemonsOfChaos, "Ku'gath Plaguefather", MountRole.Mount)]
+    [InlineData(FactionKey.DaemonsOfChaos, "Syll'Esske", MountRole.Mount)]
+    [InlineData(FactionKey.WarriorsOfChaos, "The Glottkin", MountRole.Mount)]
     public async Task TheSecondProfile_FightsInTheRoleTheEntryNames(FactionKey faction, string name, MountRole expected)
     {
         var unit = await Entry(faction, name);
@@ -64,6 +68,32 @@ public class MountRoleTests
 
         Assert.True(stegadon.HasMount);
         Assert.Equal(11, stegadon.UnitStrengthPerModel);
+    }
+
+    [Fact]
+    public async Task KugathsPalanquin_FightsBesideHim()
+    {
+        // The Palanquin of Nurgle, T and W "–", A8 S2, is part of Ku'gath's model. MONSTERS:
+        // 2 per Wound of his W7, plus the Palanquin as a rider.
+        var kugath = new UnitConfiguration(await Entry(FactionKey.DaemonsOfChaos, "Ku'gath Plaguefather"));
+
+        Assert.Equal(8, kugath.MountAttacks());
+        Assert.Equal(7, kugath.BestT);
+        Assert.Equal(15, kugath.UnitStrengthPerModel);
+    }
+
+    [Fact]
+    public async Task SyllRidingEsske_TakesEsskesToughnessAndAttacks()
+    {
+        // Syll, the priced profile, has T and W "–": he rides Esske (T5 W5 S6 A5). Without
+        // Esske the unit fell back to T3. MONSTROUS CREATURES: Unit Strength 4, plus riders;
+        // Line of Sight 3, or 4 when ridden.
+        var syllEsske = new UnitConfiguration(await Entry(FactionKey.DaemonsOfChaos, "Syll'Esske"));
+
+        Assert.Equal(5, syllEsske.BestT);
+        Assert.Equal(5, syllEsske.MountAttacks());
+        Assert.Equal(5, syllEsske.UnitStrengthPerModel);
+        Assert.Equal(4, syllEsske.LineOfSight);
     }
 
     // ─── Impact-hit Strength ─────────────────────────────────────
