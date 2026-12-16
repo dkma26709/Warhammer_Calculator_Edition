@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Warhammer.Models.Json;
 
 namespace Warhammer.Models.Domain;
 
@@ -76,6 +77,7 @@ public sealed record UnitStrengthRule(UnitStrengthKind Kind, int Factor, bool Pl
 /// <param name="SupportingAttacks">For the rider, or for the whole model if it has no mount.</param>
 /// <param name="MountSupportingAttacks">For the mount of a split profile.</param>
 /// <param name="NonSplitSupportingAttacks">For a model of the type without a split profile.</param>
+/// <param name="SplitProfile">Upstream's <c>split-profile</c>: false, true or "ridden".</param>
 /// <param name="GrantedRules">The special rules every model of the type has.</param>
 /// <param name="LineOfSight">The type's Line of Sight value.</param>
 /// <param name="RiddenLineOfSight">A ridden model's; the same where the type states none.</param>
@@ -84,7 +86,7 @@ public sealed record TroopTypeRules(
     int SupportingAttacks,
     int MountSupportingAttacks,
     int NonSplitSupportingAttacks,
-    bool SplitProfile,
+    SplitProfileKind SplitProfile,
     ParsedSpecialRules GrantedRules,
     UnitStrengthRule UnitStrength,
     int LineOfSight,
@@ -92,7 +94,7 @@ public sealed record TroopTypeRules(
 {
     /// <summary>No figures and no rules, for parsing where they are irrelevant.</summary>
     public static TroopTypeRules None { get; } =
-        new(null, 0, 0, 0, false, new ParsedSpecialRules(), UnitStrengthRule.None, 0, 0);
+        new(null, 0, 0, 0, SplitProfileKind.No, new ParsedSpecialRules(), UnitStrengthRule.None, 0, 0);
 }
 
 public record TroopTypeInfo
@@ -124,7 +126,15 @@ public record TroopTypeInfo
     public int NonSplitSupportingAttacks { get; init; }
 
     public UnitStrengthRule UnitStrength { get; init; } = UnitStrengthRule.None;
-    public bool HasSplitProfile { get; init; }
+
+    /// <summary>Upstream's <c>split-profile</c>: never, always, or only when ridden (Monsters, Monstrous Creatures).</summary>
+    public SplitProfileKind SplitProfile { get; init; }
+
+    /// <summary>
+    /// Whether the type can field a split profile at all. Whether a unit's second profile
+    /// actually fights is <see cref="UnitConfiguration.HasMount"/>.
+    /// </summary>
+    public bool HasSplitProfile => SplitProfile != SplitProfileKind.No;
 
     /// <summary>The type's Line of Sight value, which decides what a Stomp can reach.</summary>
     public int LineOfSight { get; init; }
@@ -207,7 +217,7 @@ public record TroopTypeInfo
             MountSupportingAttacks = figures.MountSupportingAttacks,
             NonSplitSupportingAttacks = figures.NonSplitSupportingAttacks,
             UnitStrength = figures.UnitStrength,
-            HasSplitProfile = figures.SplitProfile,
+            SplitProfile = figures.SplitProfile,
             GrantedRules = figures.GrantedRules,
             LineOfSight = figures.LineOfSight,
             RiddenLineOfSight = figures.RiddenLineOfSight,

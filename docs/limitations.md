@@ -15,11 +15,13 @@
 - **Fleeing and pursuit**, including Swift Stride catch rates (`FleeAndPursueResolver`)
 - Killing Blow and Heroic Killing Blow with eligibility checks
 - Multiple Wounds (fixed and dice-based) with model-by-model allocation
-- Impact Hits (cavalry charge + special rules) and Stomps vs eligible targets
+- Impact Hits (the unit's own or its troop type's, a Chariot's D6, rolled for each front-rank
+  model) and Stomps vs eligible targets
 - **Random Attacks are rolled**, not approximated — `DiceRoller.Roll(rules.RandomAttacksRoll)`
 - Strike order: ASF / ASL / Initiative priority
 - Re-rolls: Hatred (round 1), ASF (if I > opponent), Flaming vs Flammable
-- Cavalry split profiles and mount attacks; rules the book scopes to one model go to that model
+- Split profiles and mount attacks — a cavalry model's or ridden monster's mount, a chariot's or crewed
+  monster's crew (`MountRole`); rules the book scopes to one model go to that model
 - Weapon modifiers: Initiative, extra attacks, Mighty Blow, Fight in Extra Ranks, Parry
 - Mighty Blow and Armour Piercing are cumulative across sources, per both rulebooks
 - Ward saves combine (capped at 4+); Regeneration, Parry and Dodge take best-of
@@ -65,7 +67,8 @@
   Stupidity, Inspiring Presence and Loner are the ones that touch Leadership and could matter now
   that break tests exist. The abandoned `seperate_weapons` branch enumerates all of them.
 - **Third and fourth profiles are never fielded**, so a chariot fights with its crew's attacks and
-  not its beasts', and the chassis makes a phantom attack
+  not its beasts', and the chassis makes a phantom attack. Nor is an unridden monster's second
+  profile, such as a War Hydra's or Hellcannon's handler
 - **Champion-only rules go nowhere** — the engine fields one profile for the rank and file
 
 ### Data / Extraction
@@ -75,8 +78,9 @@
   `UnitModifier` the user fills in by hand
 - **Named characters are not split into Lords and Heroes** — the books draw that line only in
   their tables of contents
-- Two fields are read by nothing: `crew` / `drawnBy` (per-profile model counts, as prose) and
-  `magic` (wap-v3 wizard levels and lore lists)
+- `mount`, `crew` and `drawnBy` are read only for whether they are set, which decides what the second
+  profile is (`UnitConfiguration.ResolveMountRole`); their model counts, as prose, are not read.
+  `magic` (wap-v3 wizard levels and lore lists) is read by nothing
 
 ### UI
 - No mobile-optimised layout

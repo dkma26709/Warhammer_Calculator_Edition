@@ -146,7 +146,7 @@ public class CombatResolverTests
             var monster = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monster", s: 6, w: 10, a: 0, unitSize: "1"))
                 { ModelCount = 1, Frontage = 1 };
             var creature = new UnitConfiguration(TestHelpers.MakeUnit(
-                troopType: "Monstrous Creature", t: 3, w: 20, a: 0, unitSize: "1", mountProfile: mount))
+                troopType: "Monstrous Creature", t: 3, w: 20, a: 0, unitSize: "1", mountProfile: mount, mount: mount?.Name))
                 { ModelCount = 1, Frontage = 1 };
             return Resolve(resolver, monster, creature, new CombatContext { CombatRound = 1 }, rng);
         }).TotalAttackerWounds;
@@ -154,8 +154,29 @@ public class CombatResolverTests
         var beast = new ProfileEntry { Name = "Manticore", M = 6, WS = 5, S = 5, T = 3, W = 20, I = 5, A = 0 };
         Assert.True(Wounds(null) > 0);
         Assert.Equal(0, Wounds(beast));
-        Assert.Equal(4, new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monstrous Creature", mountProfile: beast))
+        Assert.Equal(4, new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monstrous Creature", mountProfile: beast, mount: "Manticore"))
             .LineOfSight);
+    }
+
+    [Fact]
+    public void Stomp_ARiddenMonsterStompsAtItsMountsStrength_NotItsRiders()
+    {
+        // STOMP is "resolved at the model's Strength", the monster's. D6 hits (3.5) vs T7: at the
+        // dragon's S7 half wound, 1.75 a round; at the rider's S3 (6, then 3+) about 0.4.
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+        var dragon = new ProfileEntry { Name = "Dragon", M = 6, WS = 6, S = 7, T = 6, W = 6, I = 3, A = 0 };
+
+        var result = TestHelpers.RunRoundTrials(Iterations, rng =>
+        {
+            var rider = new UnitConfiguration(TestHelpers.MakeUnit(
+                troopType: "Monster", s: 3, a: 0, unitSize: "1", mountProfile: dragon, mount: "Dragon"))
+                { ModelCount = 1, Frontage = 1 };
+            var target = new UnitConfiguration(TestHelpers.MakeUnit(t: 7, a: 0, unitSize: "30+"))
+                { ModelCount = 30, Frontage = 5 };
+            return Resolve(resolver, rider, target, new CombatContext { CombatRound = 1 }, rng);
+        });
+
+        TestHelpers.AssertRate(result.AvgAttackerWounds, 1.5, 2.0, "Ridden monster stomp wounds");
     }
 
     [Fact]

@@ -316,7 +316,7 @@ public class TroopTypeTests
     [Fact]
     public void GrantedRules_AreNotTheUnitsOwnRules()
     {
-        // The unit's own list stays as its entry has it; the roster prints that one.
+        // The unit's own list stays as its entry has it; UnitRules, which the roster prints, adds the type's.
         var config = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monster"));
         Assert.False(config.SpecialRules.Terror);
         Assert.True(config.EffectiveSpecialRules.Terror);
@@ -334,6 +334,30 @@ public class TroopTypeTests
         Assert.Contains(rule, unit.BaseModel.SpecialRules.AllRuleNames);
         Assert.Contains(rule, unit.BaseModel.TroopType.GrantedRules.AllRuleNames);
         Assert.Single(new UnitConfiguration(unit).EffectiveSpecialRules.AllRuleNames, n => n == rule);
+    }
+
+    /// <summary>
+    /// A rule the entry states with its own value replaces the one its type grants, name and all:
+    /// the Rhinox Chariot's Impact Hits (D3), not the CHARIOTS type's Impact Hits (D6) beside it.
+    /// </summary>
+    [Fact]
+    public async Task ARuleTheEntryStatesWithItsOwnValue_ReplacesItsTypesInTheList()
+    {
+        var unit = (await TestHelpers.RepoFor(GameSystems.War).GetUnitsAsync(FactionKey.OgreKingdoms))
+            .Single(u => u.Name == "Rhinox Chariot");
+
+        Assert.Contains("Impact Hits (D6)", unit.BaseModel.TroopType.GrantedRules.AllRuleNames);
+        var impactHits = Assert.Single(new UnitConfiguration(unit).EffectiveSpecialRules.AllRuleNames,
+            n => n.StartsWith("Impact Hits", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("Impact Hits (D3)", impactHits);
+    }
+
+    [Fact]
+    public void ARuleTheBookScopesToOneModel_DoesNotReplaceTheOneItsTypeGrantsEveryModel()
+    {
+        var rules = EffectiveRules("Monster", "Terror (Rider only)");
+        Assert.Contains("Terror", rules.AllRuleNames);
+        Assert.Contains("Terror (Rider only)", rules.AllRuleNames);
     }
 
     // ─── Line of Sight ─────────────────────────────────────────────
@@ -366,7 +390,7 @@ public class TroopTypeTests
     {
         var beast = new ProfileEntry { Name = "Dragon", M = 6, WS = 6, S = 6, T = 6, W = 6, I = 3, A = 5 };
         var ridden = new UnitConfiguration(TestHelpers.MakeUnit(
-            troopType: "Monster", w: 3, unitSize: "1", mountProfile: beast));
+            troopType: "Monster", w: 3, unitSize: "1", mountProfile: beast, mount: "Dragon"));
 
         Assert.True(ridden.HasMount);
         Assert.Equal(2 * 6 + 1, ridden.UnitStrengthPerModel);
@@ -378,7 +402,7 @@ public class TroopTypeTests
         var mount = new ProfileEntry { Name = "Manticore", M = 6, WS = 5, S = 5, T = 5, W = 4, I = 5, A = 4 };
         Assert.Equal(4, new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monstrous Creature"))
             .UnitStrengthPerModel);
-        Assert.Equal(5, new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monstrous Creature", mountProfile: mount))
+        Assert.Equal(5, new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monstrous Creature", mountProfile: mount, mount: "Manticore"))
             .UnitStrengthPerModel);
     }
 

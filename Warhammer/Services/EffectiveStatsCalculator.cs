@@ -20,7 +20,11 @@ public sealed record EffectiveStats
     public bool HasPoison { get; init; }
     public int ArmourSave { get; init; }
     public int WardSave { get; init; }
-    public int ImpactHits { get; init; }
+    /// <summary>
+    /// The impact hits as stated, e.g. "D6" or "2" (see <see cref="ImpactHitFormula.Text"/>);
+    /// null when there are none or the unit is not charging.
+    /// </summary>
+    public string? ImpactHits { get; init; }
     public bool IsCharging { get; init; }
 
     /// <summary>Strike order: higher strikes first, equal strikes simultaneously.</summary>
@@ -45,7 +49,7 @@ public sealed record EffectiveStats
                 ? $"wounds on {ToWoundNeeded}{(HasPoison ? " (poison)" : "")}"
                 : "cannot wound",
         };
-        if (ImpactHits > 0) parts.Add($"{ImpactHits} impact hit{(ImpactHits == 1 ? "" : "s")}");
+        if (ImpactHits != null) parts.Add($"{ImpactHits} impact hit{(ImpactHits == "1" ? "" : "s")}");
         if (ArmourSave <= 6) parts.Add($"{ArmourSave}+ armour");
         if (WardSave <= 6) parts.Add($"{WardSave}+ ward");
 
@@ -135,15 +139,8 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
         int parryValue = unitRules.Parry ?? 7;
         int bestWard = Math.Min(Math.Min(wardValue, regenValue), parryValue);
 
-        // Impact hits — must agree with AttackResolver.GetImpactHitCount, which is what the
-        // simulation actually rolls. A troop type's own arrive among its granted rules.
-        int impactHits = 0;
-        if (isCharging)
-        {
-            impactHits = unitRules.ImpactHits.HasValue
-                ? unitRules.ImpactHits.Value * unit.ModelsInFrontRank
-                : 0;
-        }
+        // The formula the engine rolls; a troop type's own impact hits arrive among its granted rules.
+        string? impactHits = isCharging ? ImpactHitFormula.For(unit).Text : null;
 
         // Base contact
         int baseContact = BaseContactCalculator.ModelsInBaseContact(unit, opponent);
@@ -157,7 +154,7 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
             BaseContact = baseContact,
             TotalAttacks = totalAttacks,
             MountAttacks = mountAttacks,
-            HasMount = unit.MountProfile != null && unit.TroopType.HasSplitProfile,
+            HasMount = unit.HasMount,
             EffectiveStrength = effectiveS,
             EffectiveInitiative = effectiveI,
             ToHitNeeded = toHitNeeded,

@@ -339,7 +339,7 @@ public class CombatResolver
     private void AddMountGroup(List<AttackGroup> groups,
         UnitConfiguration unit, UnitConfiguration opponent, bool isAttackerSide)
     {
-        if (unit.MountProfile == null || !unit.TroopType.HasSplitProfile) return;
+        if (!unit.HasMount) return;
 
         groups.Add(new AttackGroup
         {
@@ -348,7 +348,7 @@ public class CombatResolver
             Weapon = null,
             IsMountAttack = true,
             IsAttackerSide = isAttackerSide,
-            Initiative = unit.MountProfile.I ?? 1,
+            Initiative = unit.MountProfile!.I ?? 1,
             HasASF = false,
             HasASL = false,
             CachedWeaponRules = null,
@@ -425,7 +425,8 @@ public class CombatResolver
 
     /// <summary>
     /// A Stomp: the hits its rule's brackets give, by a model with the Stomp special rule, against
-    /// a unit whose Line of Sight is 1 or less — 3 or less when the stomper is a Monster.
+    /// a unit whose Line of Sight is 1 or less — 3 or less when the stomper is a Monster — at the
+    /// Strength of the model's body, a ridden monster's rather than its rider's.
     /// </summary>
     private int ResolveStomp(UnitConfiguration stomper, UnitConfiguration target,
         CombatContext context, Random rng, int targetBaseArmour = -1)
@@ -440,7 +441,8 @@ public class CombatResolver
 
         int stompHits = stomperRules.Stomp ?? DiceRoller.Roll(stomperRules.StompRoll!, rng);
 
-        int strength = stomper.PrimaryProfile.S ?? 3;
+        // The Stomp is the monster's, which its troop type grants: Imrik stomps at his Star Dragon's S7.
+        int strength = stomper.BodyProfile.S ?? stomper.PrimaryProfile.S ?? 3;
         if (context.CombatRound == 1 && stomperRules.MightyBlow.HasValue)
             strength += stomperRules.MightyBlow.Value;
 

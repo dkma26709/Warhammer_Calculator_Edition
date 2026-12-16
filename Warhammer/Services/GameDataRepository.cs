@@ -89,7 +89,7 @@ public class GameDataRepository : IGameDataRepository
                 rider,
                 mount,
                 nonSplit,
-                entry.SplitProfile != SplitProfileKind.No,
+                entry.SplitProfile,
                 ParsedSpecialRules.Parse(string.Join(", ", entry.SpecialRules)),
                 ResolveUnitStrength(entry),
                 sight.Value,
@@ -384,7 +384,7 @@ public class GameDataRepository : IGameDataRepository
         // profile lands nowhere and is deliberately not applied: the engine fields no model for it
         // to arm. Applying such a rule unit-wide is what used to happen, and it armed every model
         // in the unit with a single champion's or mount's rule.
-        bool mountFights = mountProfile != null && troopType.HasSplitProfile;
+        var mountRole = UnitConfiguration.ResolveMountRole(entry, primaryProfile, troopType, mountProfile);
 
         // Match against EVERY profile, not just the two that fight. A unit of Slaves lists
         // "Murderous Prowess (Slave Master only)" and has profiles Slave and Slave Master; offered
@@ -403,7 +403,7 @@ public class GameDataRepository : IGameDataRepository
             var named = profileNames[index.Value];
             if (named == primaryProfile.Name)
                 specialRules = specialRules.Merge(scoped.Rules);
-            else if (mountFights && named == mountProfile!.Name)
+            else if (mountRole != MountRole.None && named == mountProfile!.Name)
                 mountRules = mountRules.Merge(scoped.Rules);
         }
 
@@ -422,7 +422,7 @@ public class GameDataRepository : IGameDataRepository
         };
 
         Model? mount = null;
-        if (mountFights)
+        if (mountRole != MountRole.None)
         {
             mount = new Model
             {
@@ -445,6 +445,8 @@ public class GameDataRepository : IGameDataRepository
             Category = category,
             BaseModel = baseModel,
             Mount = mount,
+            MountRole = mountRole,
+            SecondProfile = mountProfile,
             BaseWidthMm = UnitConfiguration.ParseBaseWidthMm(entry.BaseSize),
             Options = entry.Options ?? [],
             MinUnitSize = troopType.IsCharacter ? 1 : UnitConfiguration.ParseMinUnitSize(entry.UnitSize),

@@ -18,6 +18,12 @@ public class UnitConfiguration
     public ProfileEntry PrimaryProfile { get; }
     public ProfileEntry? MountProfile { get; }
 
+    /// <summary>
+    /// The entry's second profile as the book prints it, whether or not it fights (see
+    /// <see cref="Domain.Unit.SecondProfile"/>); <see cref="MountProfile"/> is set only where it does.
+    /// </summary>
+    public ProfileEntry? SecondProfile { get; }
+
     // ─── User configuration ─────────────────────────────────────
 
     public int ModelCount { get; set; }
@@ -580,8 +586,13 @@ public class UnitConfiguration
 
     private ParsedSpecialRules? _unitRules;
 
-    /// <summary>The unit's own rules with those its troop type grants every model, unit-wide.</summary>
-    private ParsedSpecialRules UnitRules => _unitRules ??= SpecialRules.Merge(TroopType.GrantedRules);
+    /// <summary>
+    /// The unit's own rules with those its troop type grants every model, unit-wide, before any
+    /// modifier — the rules line the roster prints. A rule the entry states itself replaces the
+    /// one its type grants: a Rhinox Chariot lists its Impact Hits (D3), not the Chariot's D6
+    /// (see <see cref="ParsedSpecialRules.WithGranted"/>).
+    /// </summary>
+    public ParsedSpecialRules UnitRules => _unitRules ??= SpecialRules.WithGranted(TroopType.GrantedRules);
 
     /// <summary>
     /// Base special rules, with the troop type's granted rules, merged with all modifier rule
@@ -610,6 +621,7 @@ public class UnitConfiguration
         UnitEntry = unit.RawEntry;
         PrimaryProfile = unit.BaseModel.Stats;
         MountProfile = unit.Mount?.Stats;
+        SecondProfile = unit.SecondProfile;
         TroopType = unit.BaseModel.TroopType;
         BaseWidthMm = unit.BaseWidthMm;
         SpecialRules = unit.BaseModel.SpecialRules;
@@ -969,16 +981,31 @@ public class UnitConfiguration
     private int SplitProfileMax(Func<ProfileEntry, int?> stat, int fallback)
     {
         int primary = stat(PrimaryProfile) ?? fallback;
-        if (MountProfile != null && TroopType.HasSplitProfile)
-            return Math.Max(primary, stat(MountProfile) ?? fallback);
+        if (HasMount)
+            return Math.Max(primary, stat(MountProfile!) ?? fallback);
         return primary;
     }
 
     /// <summary>
     /// Whether this model fights as rider plus mount. The books call it a split profile, and
     /// distinguish it from a model of a mounted troop type that has no separate mount line.
+    /// The repository fields a mount profile only where <see cref="ResolveMountRole"/> says it fights.
     /// </summary>
-    public bool HasMount => MountProfile != null && TroopType.HasSplitProfile;
+    public bool HasMount => MountProfile != null;
+
+    /// <summary>What <see cref="MountProfile"/> is to the priced model: its mount, or its crew.</summary>
+    public MountRole MountRole => ResolvedUnit.MountRole;
+
+    /// <summary>
+    /// The model's body, whose Strength its impact hits and Stomp are struck at: the mount where
+    /// the priced model rides one with T or W (a horse, a dragon, a Drake, Esske, Ghurk), else the
+    /// priced model itself (a chariot's or crewed monster's body, Ku'gath, whose Palanquin has
+    /// neither T nor W, a model on foot).
+    /// </summary>
+    public ProfileEntry BodyProfile =>
+        MountRole == MountRole.Mount && MountProfile is { } mount && !IsPartOfAModel(mount)
+            ? mount
+            : PrimaryProfile;
 
     /// <summary>Number of complete ranks (models / frontage, rounded down).</summary>
     public int Ranks => Frontage > 0 ? ModelCount / Frontage : 1;
@@ -1086,7 +1113,9 @@ public class UnitConfiguration
     public int MountAttacks()
     {
         if (!HasMount) return 0;
-        int mountA = MountProfile!.A ?? 1;
+        // A "–" in A makes no attacks: the Palanquin under Glutos, the Anvil of Doom, a chariot
+        // body that only strikes impact hits.
+        int mountA = MountProfile!.A ?? 0;
 
         int frontAttacks = ModelsInFrontRank * mountA;
 
@@ -1101,6 +1130,11 @@ public class UnitConfiguration
         return frontAttacks + supportAttacks;
     }
 
+    /// <summary>
+    /// The priced profile and the one second to it. Where the priced profile has neither T nor W it
+    /// rides a body listed further down, past riders like itself: The Glottkin's Otto and Ethrac on
+    /// Ghurk, Glutos and his three attendants on the Palanquin. A third profile is not modelled.
+    /// </summary>
     public static (ProfileEntry Primary, ProfileEntry? Mount) ResolveProfiles(UnitEntry unit)
     {
         var profiles = unit.Profiles;
@@ -1110,10 +1144,43 @@ public class UnitConfiguration
             return (profiles[0], null);
 
         var primary = profiles.FirstOrDefault(p => p.Points.HasValue) ?? profiles[0];
-        var mount = profiles.FirstOrDefault(p => p != primary);
+        var others = profiles.Where(p => p != primary).ToList();
+        var mount = IsPartOfAModel(primary)
+            ? others.FirstOrDefault(p => !IsPartOfAModel(p)) ?? others.FirstOrDefault()
+            : others.FirstOrDefault();
 
         return (primary, mount);
     }
+
+    /// <summary>
+    /// Whether the second profile <see cref="ResolveProfiles"/> picks fights, and as what. A
+    /// Monster's or Monstrous Creature's fights when the entry names a mount or crew, or when
+    /// either profile has neither T nor W: then the two are parts of one model, Ku'gath on his
+    /// Palanquin of Nurgle or Syll riding Esske. Otherwise it is a handler (a War Hydra's
+    /// Beastmaster Apprentice, T3 W1) or an alternative profile (the Frostheart Phoenix, T6 W5),
+    /// a model of its own that does not fight beside the first.
+    /// </summary>
+    public static MountRole ResolveMountRole(UnitEntry entry, ProfileEntry primary, TroopTypeInfo type, ProfileEntry? mountProfile)
+    {
+        if (mountProfile is null || type.SplitProfile == SplitProfileKind.No)
+            return MountRole.None;
+
+        bool namesMount = !string.IsNullOrWhiteSpace(entry.Mount);
+        bool namesCrew = !string.IsNullOrWhiteSpace(entry.Crew);
+        if (type.SplitProfile == SplitProfileKind.Ridden && !namesMount && !namesCrew)
+            return IsPartOfAModel(primary) || IsPartOfAModel(mountProfile) ? MountRole.Mount : MountRole.None;
+
+        if (namesMount)
+            return MountRole.Mount;
+        if (namesCrew || !string.IsNullOrWhiteSpace(entry.DrawnBy))
+            return MountRole.Crew;
+        // Cavalry with no mount field (Changebringers): its second profile is still the mount.
+        return MountRole.Mount;
+    }
+
+    // A profile with neither T nor W ("–" in the book) cannot be wounded apart from the model it
+    // belongs to, so it is not a model of its own.
+    private static bool IsPartOfAModel(ProfileEntry profile) => profile.T is null && profile.W is null;
 
     // ─── Points Cost ─────────────────────────────────────────────
 

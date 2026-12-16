@@ -6,10 +6,10 @@ books and takes the rulebook's src/core-rules.json, and keeps both in
 tools/war-data/.cache/bundles/, so a re-convert needs no download. war_layout, beside this
 script, converts the bundle into this app's files and checks them; a failed check aborts with
 the data folder unchanged. core-rules.json is copied as upstream has it, byte for byte, once
-its seven sections are there. The files then replace every file of the data folder. The script
-records the commit and the converter's fingerprint in tools/war-data/.exported, which the
-build checks, and does nothing when the data is already that commit's, converted by this
-converter. Local builds, test.yml and the Docker image all run it.
+it holds exactly its seven sections. The files then replace every file of the data folder. The script
+records the commit and the fingerprint of the converter and of this script in
+tools/war-data/.exported, which the build checks, and does nothing when the data is already
+that commit's, converted by this converter. Local builds, test.yml and the Docker image all run it.
 
 typst 0.15.1, which only an export needs, is taken from TYPST, else from PATH, else downloaded
 (checksum-verified) into tools/war-data/.cache/.

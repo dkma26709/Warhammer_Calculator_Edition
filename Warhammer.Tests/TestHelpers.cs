@@ -115,7 +115,9 @@ public static class TestHelpers
 
     /// <summary>
     /// Build a fully-resolved <see cref="Unit"/> with real weapon/armour data from core-rules.json.
-    /// Equipment strings are parsed and resolved to domain objects.
+    /// Equipment strings are parsed and resolved to domain objects. Whether the mount profile
+    /// fights is <see cref="UnitConfiguration.ResolveMountRole"/>'s call, as in the repository:
+    /// a Monster or Monstrous Creature needs <paramref name="mount"/> or <paramref name="crew"/>.
     /// </summary>
     public static Unit MakeUnit(
         string name = "Test Unit",
@@ -128,6 +130,9 @@ public static class TestHelpers
         string? baseSize = "25x25",
         ProfileEntry? mountProfile = null,
         List<UnitOption>? options = null,
+        string? mount = null,
+        string? crew = null,
+        string? drawnBy = null,
         string systemKey = GameSystems.War)
     {
         // Everything — weapons, armour and the troop type figures — comes from the one system,
@@ -173,23 +178,6 @@ public static class TestHelpers
             Armour = armour,
         };
 
-        Model? mount = null;
-        if (mountProfile != null && parsedTroopType.HasSplitProfile)
-        {
-            mount = new Model
-            {
-                Name = mountProfile.Name,
-                Stats = mountProfile,
-                TroopType = parsedTroopType,
-                SpecialRules = parsedRules,
-                Weapons = [],
-                Armour = [],
-            };
-        }
-
-        // Resolve command availability
-        var command = ResolveCommand(options);
-
         // Build the raw UnitEntry for RawEntry
         var profiles = new List<ProfileEntry> { primaryProfile };
         if (mountProfile != null) profiles.Add(mountProfile);
@@ -204,7 +192,28 @@ public static class TestHelpers
             UnitSize = unitSize,
             BaseSize = baseSize,
             Options = options,
+            Mount = mount,
+            Crew = crew,
+            DrawnBy = drawnBy,
         };
+
+        var mountRole = UnitConfiguration.ResolveMountRole(rawEntry, primaryProfile, parsedTroopType, mountProfile);
+        Model? mountModel = null;
+        if (mountRole != MountRole.None)
+        {
+            mountModel = new Model
+            {
+                Name = mountProfile!.Name,
+                Stats = mountProfile,
+                TroopType = parsedTroopType,
+                SpecialRules = parsedRules,
+                Weapons = [],
+                Armour = [],
+            };
+        }
+
+        // Resolve command availability
+        var command = ResolveCommand(options);
 
         // Build available armour dictionary from repo (all armour types)
         var availableArmour = new Dictionary<ArmourKey, Armour>();
@@ -220,7 +229,9 @@ public static class TestHelpers
             Faction = FactionKey.TheEmpire,
             Category = UnitCategory.Core,
             BaseModel = baseModel,
-            Mount = mount,
+            Mount = mountModel,
+            MountRole = mountRole,
+            SecondProfile = mountProfile,
             BaseWidthMm = UnitConfiguration.ParseBaseWidthMm(baseSize),
             Options = options ?? [],
             MinUnitSize = parsedTroopType.IsCharacter ? 1 : UnitConfiguration.ParseMinUnitSize(unitSize),
