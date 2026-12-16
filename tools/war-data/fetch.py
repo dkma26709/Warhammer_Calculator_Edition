@@ -195,6 +195,9 @@ def cache_source(commit: str, files: dict[str, bytes]) -> None:
                 path.unlink()
 
 
+PLAIN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.json")
+
+
 def download_source(commit: str) -> dict[str, bytes]:
     """commit's src/*.json, from GitHub's tarball of it, cached on the way."""
     # A temporary folder outside any git repository, removed even on failure.
@@ -213,6 +216,11 @@ def download_source(commit: str) -> dict[str, bytes]:
                     tops.add(parts[0])
                 if (len(parts) == 3 and parts[1] == "src" and parts[2].endswith(".json")
                         and member.isfile()):
+                    # The name becomes a path in the cache: a plain file name only, never a
+                    # backslash, a drive or "..", which Windows would read as a way out of it.
+                    if not PLAIN_NAME.fullmatch(parts[2]):
+                        raise FetchError(f"the upstream tarball holds src/{parts[2]!r}, "
+                                         "not a plain file name")
                     f = tar.extractfile(member)
                     if f is None:
                         raise FetchError(f"the upstream tarball cannot read {member.name}")

@@ -88,7 +88,10 @@ printed line, its price in the one wording the page prints. The ids are
 minted from the names as upstream mints them (`war_layout/ids.py`).
 
 A book holding a chapter kind, unit field, block or option kind the reader
-does not know fails the fetch, the data folder unchanged.
+does not know fails the fetch, the data folder unchanged, and so does a key
+upstream's template did not allow at the pin (the reader keeps the template's
+lists, so a new key cannot be dropped unread) or a spell block outside a unit's
+field, which no lore would take.
 
 ## Layout
 
