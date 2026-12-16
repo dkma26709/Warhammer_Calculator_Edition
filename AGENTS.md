@@ -31,7 +31,7 @@ cd Warhammer.Tests && dotnet test
 dotnet build Warhammer/Warhammer.sln
 ```
 
-- **The WAR data is not committed.** `tools/war-data/fetch.py` (Python 3.10+, standard library only) has warhammer-armies-revamped's `export.py`, at the commit in `tools/war-data/pin`, write the formatVersion 2 bundle of the books; the converter in `tools/war-data/war_layout/` turns that bundle into this app's army files and checks them, and fetch.py writes them into `Warhammer/wwwroot/data/war/` beside `core-rules.json`, which it copies byte for byte from upstream's hand-edited `src/core-rules.json` (sections `special-rules`, `magic-items`, `spells`, `troop-types`, `weapons`, `rolls`, `composition`; upstream's `src/template.typ` defines every field). A failed check aborts the fetch with the data folder unchanged. It records the commit and the converter's fingerprint in `tools/war-data/.exported`, and keeps the bundle in `tools/war-data/.cache/bundles/`, so a re-convert (say, after a converter change) downloads nothing; `--force` re-converts from that cache too, so delete `tools/war-data/.cache/bundles/` to export afresh. It downloads typst 0.15.1 itself if an export needs it and that version is not on PATH, and is a fast no-op when the data is already at the pin and converted by the current converter. `--ref <branch|tag|sha>` converts other upstream data instead; `--report` prints what the app gets of each army after a conversion. The build fails with a message telling you to rerun it when the data is missing, the pin has moved or a file in `war_layout/` changed since the conversion (and warns while the data comes from a `--ref`). `docs/war-faction-files.md` describes the mapping and the checks.
+- **The WAR data is not committed.** `tools/war-data/fetch.py` (Python 3.10+, standard library only) downloads warhammer-armies-revamped at the commit in `tools/war-data/pin` and takes its army books, the hand-edited `src/<slug>.json` (upstream's `docs/faction-source.md` sets out the format); the converter in `tools/war-data/war_layout/` reads them (`source.py`), turns them into this app's army files (`builder.py`) and checks them (`checks.py`), and fetch.py writes them into `Warhammer/wwwroot/data/war/` beside `core-rules.json`, which it copies byte for byte from upstream's hand-edited `src/core-rules.json` (sections `special-rules`, `magic-items`, `spells`, `troop-types`, `weapons`, `rolls`, `composition`; upstream's `src/template.typ` defines every field). A failed check aborts the fetch with the data folder unchanged. It records the commit and the converter's fingerprint in `tools/war-data/.exported`, and keeps that commit's `src/*.json` in `tools/war-data/.cache/source/<commit>/`, so a re-convert (say, after a converter change) downloads nothing; `--force` re-converts from that cache too, so delete `tools/war-data/.cache/` to download afresh. It is a fast no-op when the data is already at the pin and converted by the current converter. `--ref <branch|tag|sha>` converts other upstream data instead; `--report` prints what the app gets of each army after a conversion. The build fails with a message telling you to rerun it when the data is missing, the pin has moved or a file in `war_layout/` changed since the conversion (and warns while the data comes from a `--ref`). `docs/war-faction-files.md` describes the mapping and the checks.
 - Tests are **xUnit** (`[Fact]`/`[Theory]`). (An older doc says MSTest — that is wrong.)
 - Test project: `Warhammer.Tests/`, references the main project directly. `TestHelpers.cs` has shared builders.
 - CI: `.github/workflows/test.yml` builds and tests on pushes to `main` and PRs.
@@ -44,12 +44,11 @@ docker compose up --build           # build locally (docker-compose.override.yml
 ```
 
 - `Dockerfile` has three stages:
-  - **war-data** runs `python tools/war-data/fetch.py` in `python:3.13-slim`, exporting the WAR army files at `tools/war-data/pin`; the script downloads the upstream tarball and typst itself. BuildKit reruns the layer only when `tools/war-data/` (the pin, the script or the converter) changes; the export takes under a minute.
-  - **build** copies that export, the whole of `data/war/` with `core-rules.json`, plus the pin and the stamp the build's data guard checks, runs the **whole test suite** against it, then publishes `Warhammer/` with the .NET 10 SDK. The `RUN_TESTS=false` build arg skips the suite; pull-request builds pass it, since `test.yml` already tests the same data.
+  - **war-data** runs `python tools/war-data/fetch.py` in `python:3.13-slim`, converting the WAR army files at `tools/war-data/pin`; the script downloads the upstream tarball itself. BuildKit reruns the layer only when `tools/war-data/` (the pin, the script or the converter) changes; the conversion takes seconds.
+  - **build** copies that conversion, the whole of `data/war/` with `core-rules.json`, plus the pin and the stamp the build's data guard checks, runs the **whole test suite** against it, then publishes `Warhammer/` with the .NET 10 SDK. The `RUN_TESTS=false` build arg skips the suite; pull-request builds pass it, since `test.yml` already tests the same data.
   - **runtime** is `nginx:stable-alpine`. `docker/nginx.conf` sends extension-less paths (client-side routes) to `index.html`, returns 404 for missing files, serves the precompressed `.gz` assets (the unused `.br` files are dropped) and marks every response `no-cache`, so a new deploy is picked up at once.
-- **Refreshing the WAR data:** put the new warhammer-armies-revamped commit in `tools/war-data/pin`, run `python tools/war-data/fetch.py`, run the tests, and commit the pin. The image, CI and every local build then export at the new pin.
-- `tools/war-data/stub_lfs_images.py` turns the tarball's Git LFS pointers (the cover art) into a 1×1 PNG before the export. The export reads only record metadata, so its output stays byte-identical to an export from a full checkout.
-- `.dockerignore` lets only `Warhammer/`, `Warhammer.Tests/`, `docker/` and `tools/war-data/` into the build context, without `data/war/`, the stamp or the typst and bundle cache, so a local export never enters an image.
+- **Refreshing the WAR data:** put the new warhammer-armies-revamped commit in `tools/war-data/pin`, run `python tools/war-data/fetch.py`, run the tests, and commit the pin. The image, CI and every local build then convert at the new pin. A change to upstream's army book format (`docs/faction-source.md`) needs `war_layout/source.py` to follow it: the fetch fails on a chapter kind, unit field, block or option kind it does not know.
+- `.dockerignore` lets only `Warhammer/`, `Warhammer.Tests/`, `docker/` and `tools/war-data/` into the build context, without `data/war/`, the stamp or the source cache, so a local conversion never enters an image.
 - `.github/workflows/docker.yml` builds the image (linux/amd64 + arm64) on every PR without pushing or testing it.
   - On `main` it pushes `ghcr.io/<owner>/<repo>:latest` plus `:sha-<short>`.
   - `v*` tags push `:<version>` and `:<major>.<minor>`, but never `:latest`.
@@ -96,8 +95,8 @@ Warhammer/                  # Main Blazor WASM project (also contains Warhammer.
     │   └── factions/{faction}-extras.json   # Army rules, magic items, lores, upgrades
     ├── data/war/                       # Warhammer Armies Revamped: manifest.json, core-rules.json and
     │                                   #   factions/, none of it in git. tools/war-data/fetch.py converts the
-    │                                   #   army files from the bundle that warhammer-armies-revamped's
-    │                                   #   export.py writes at tools/war-data/pin and copies its
+    │                                   #   army files from warhammer-armies-revamped's army books,
+    │                                   #   its src/<slug>.json at tools/war-data/pin, and copies its
     │                                   #   src/core-rules.json verbatim (see Build / Run / Test).
     │                                   #   WarDataTests guards the folder.
     ├── data/wap-v2/, data/wap-v3/      # Old format (core-rules.json, troop-types.json, composition.json,
@@ -113,11 +112,12 @@ docs/                       # DESCRIPTIVE docs of the implementation (overview, 
 tools/PortraitFetcher/      # Console app: fetches unit portraits from the Total War
                             #   Warhammer fandom wiki API, writes images + manifest
 tools/war-data/             # pin (the warhammer-armies-revamped commit the WAR data is
-                            #   exported at) and fetch.py, which has it export the bundle
-                            #   (cached in .cache/bundles/ with its core-rules.json) and
+                            #   converted at) and fetch.py, which takes that commit's
+                            #   src/*.json (cached in .cache/source/<commit>/) and
                             #   writes data/war/ from them
-    └── war_layout/         # The converter: bundle -> data/war/ files (builder.py) and the
-                            #   checks every conversion must pass (checks.py)
+    └── war_layout/         # The converter: src/<slug>.json read (source.py) -> data/war/
+                            #   files (builder.py), and the checks every conversion must
+                            #   pass (checks.py)
 ```
 
 ## Architecture

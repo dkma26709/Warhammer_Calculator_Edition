@@ -5,17 +5,18 @@ Moved from Anders1222/warhammer-armies-revamped `docs/faction-files.md` at
 
 The army builder (this app) reads a game system as a folder of JSON files.
 For WAR that folder is `Warhammer/wwwroot/data/war/`, and
-`python tools/war-data/fetch.py` writes it: warhammer-armies-revamped's
-`export.py` builds the formatVersion 2 bundle of the books (its
-`docs/format.md`), and the converter in `tools/war-data/war_layout/` maps the
-bundle onto the army files (`builder.py`); nothing edits them by hand.
+`python tools/war-data/fetch.py` writes it from warhammer-armies-revamped's
+army books, its hand-edited `src/<slug>.json` (its `docs/faction-source.md`
+sets out the format): the converter in `tools/war-data/war_layout/` reads
+them (`source.py`, Reading the books, below) and maps them onto the army
+files (`builder.py`); nothing edits them by hand.
 The system files are `manifest.json`, which the converter writes, and
 `core-rules.json`, which fetch.py copies verbatim from upstream's
 `src/core-rules.json` (below).
-`war_layout/checks.py` holds the files to the bundle (The gate, below), and
-`war_layout/builder.schema.json` is the JSON Schema it validates each file
-against. fetch.py runs the converter and its checks on every conversion, and
-a failed check aborts the fetch.
+`war_layout/checks.py` holds the files to the books as read (The gate,
+below), and `war_layout/builder.schema.json` is the JSON Schema it validates
+each file against. fetch.py runs the converter and its checks on every
+conversion, and a failed check aborts the fetch.
 
 The mapping takes the builder's types as they are: a profile's `points` is a
 number or `null`, a magic item's or upgrade's `points` a string, a spell's
@@ -23,6 +24,71 @@ number or `null`, a magic item's or upgrade's `points` a string, a spell's
 builder reads with System.Text.Json, which throws on a string where it wants
 a number and on `null` where it wants a bool, so a wrong type is not a
 display fault but a faction that does not load.
+
+## Reading the books
+
+`war_layout/source.py` reads each army book into the record the mapping
+takes: per army its `id` and `name` (the book's `meta` slug and army), its
+`rules`, `items`, `upgrades`, `lores` and `units`, in the shape
+upstream's export used to hand over, so the mapping did not change when the
+export went. Each value is what the book prints, by upstream's
+`src/template.typ`, in page order:
+
+- `rules`: the rules of the `special-rules` chapter titled ARMY SPECIAL
+  RULES, `{name, text}`, with `tables`, each table's rows, where the text
+  holds one. Any other `special-rules` chapter (the Empire's THE CULT OF
+  ULRIC) is prose, and not read.
+- `items`: the items of every `magic-items` chapter, `{category, name, cost,
+  type, only, bound, oneUse, common, chapter, text}`, `category` its
+  section's, `type` its types joined with " and " (a weapon naming none is a
+  "Hand weapon").
+- `upgrades`: the upgrades of every `upgrades` chapter, `{chapter, group,
+  name, cost, only, bound, oneUse, text}`, `chapter` the chapter's title,
+  `group` its group's name or `null`, a price list's cost `[who, price]`
+  pairs.
+- `lores`: each `lore` chapter, `{name, spells}`, a spell `{name, level,
+  cast, text}`. A special character's own spell is a spell of a lore named
+  for the units chapter it is in.
+- `units`: every unit of the `units` chapters (CREDITS are not units):
+  `name`, `chapter`, `category` (the chapter's: Characters, Lords, Heroes,
+  Special Characters, Mounts, Core, Special, Rare), `subtitle`, `solo`,
+  `compact`, `profiles` (`{name, M, WS, BS, S, T, W, I, A, Ld, points, id}`,
+  a row's empty value `null`), each field under its key in camelCase in the
+  order the page sets them, then `section` (`characters`, `mounts`, `core`,
+  `special` or `rare`), `tier` (`lord`, `hero` or `null`), `named` and
+  `optionGroups`.
+
+A field is the line the page prints: `unitSize` "10-30", "10+" or "1";
+`troopType` the type with its keywords in brackets; `equipment` and
+`specialRules` the names joined with ", ", or, with no names, the block under
+the label; any other line as written. A block - `magicItems`, `upgrades`,
+`notes` and a field's `*Body` - is `{name, text}` per rule when it is named
+rules alone, a list of strings when it is one flat list, and text otherwise.
+`options` is the printed lines, `{raw, text, cost, perModel, limit, sub}`,
+the price read back off each: the mapping does not read them, but the name
+search under Units counts their words.
+
+A body is text as a description holds it: a paragraph a line, a list item a
+"• " line and a nested one "  - ", a named rule "Name: text", a table a row a
+line with its cells divided by " | ", a run-in head its name, a chart's
+caption in capitals. A diagram has no words, and a special character's own
+spell is its lore's, not the field's.
+
+`optionGroups` are the option lines' kinds and typed keys (faction-source.md,
+Options), camelCased, each default applied: a menu selects `one` unless it
+says `any`, with `min` 0 and `max` 1 (all its choices for `any`) unless it
+says otherwise; a line on its own is `any` with `max` 1, or `count` when it
+says how many; a command line applies to the unit's first profile unless its
+`applies-to` names another or is `null`, for none; a mount choice is the
+book's unit of its name, case aside, unless its `unit` names another or is
+`null`, for none; a choice is named by its `name`, else its `rule`, else
+"Battle Standard", "Magic Standard", "Magic Items" or its role's word, else
+its text less the bracket its condition or profile came from. `raw` is the
+printed line, its price in the one wording the page prints. The ids are
+minted from the names as upstream mints them (`war_layout/ids.py`).
+
+A book holding a chapter kind, unit field, block or option kind the reader
+does not know fails the fetch, the data folder unchanged.
 
 ## Layout
 
@@ -62,8 +128,8 @@ and `common-magic-items.json` are no longer written.
 
 ## Faction keys
 
-An army's key is its slug in the bundle, except two, which take the key the
-builder already has for them:
+An army's key is its slug, the name of its `src/<slug>.json`, except two,
+which take the key the builder already has for them:
 
 | slug | key |
 |---|---|
@@ -72,7 +138,7 @@ builder already has for them:
 
 ## Units
 
-Each formatVersion 2 unit becomes one builder unit, keeping its `name` (in
+Each unit becomes one builder unit, keeping its `name` (in
 normal case, below) and all its profiles, with one exception: a **generic character
 entry is split**. A unit whose `section` is `characters`, that is not
 `named`, that does not have the Mixed Unit special rule, and that has two or
@@ -88,7 +154,7 @@ copied to each. The Empire's COMMANDERS is the builder's General (with the
 Griffons, which are General only) and Captain (with the Battle Standard,
 which a Captain carries).
 
-The source sets an entry's heading in capitals, and the bundle keeps it so;
+The source writes an entry's heading in capitals, and the reader keeps it so;
 the builder lists it in normal case, as it lists a split entry's profile
 names. A `name` with no lower-case letter is spelt, in this order of
 preference:
@@ -133,7 +199,7 @@ A unit has every key, `null` when the entry has none, in this order:
 A category outside the table fails the gate.
 
 - `profiles`: `{name, M, WS, BS, S, T, W, I, A, Ld, points}`, stats as the
-  bundle has them (an integer or a string such as "D6"). `points` is the
+  book has them (an integer or a string such as "D6"). `points` is the
   number, or `null` for anything else ("-", none). No `id`.
 - `pointsCost`: the first numeric `points` among the unit's profiles, else
   `null`.
@@ -145,9 +211,8 @@ A category outside the table fails the gate.
   the names joined with ", " for `specialRules`, and `name: text` one a line
   for the others.
 - Nothing else is written: not the `*Body` companions, not `chapter`,
-  `subtitle`, `solo`, `compact`, `id`, `section`, `tier`, `named`,
-  `unitSizeParsed`, `equipmentList`, `specialRulesList`, the formatVersion 1
-  `options`, the handlers, `magicItems` or the gift lists.
+  `subtitle`, `solo`, `compact`, `id`, `section`, `tier`, `named`, the
+  printed `options` lines, the handlers, `magicItems` or the gift lists.
 
 ## Options
 
@@ -232,9 +297,9 @@ it, and nothing here maps or checks its contents beyond its seven sections.
 ## The gate
 
 `check_layout` in `tools/war-data/war_layout/checks.py` holds the builder's
-files to the bundle they were mapped from. fetch.py runs it on every
-conversion; a failure is printed and aborts the fetch, leaving the data
-folder unchanged and writing no stamp. It fails when:
+files to the books they were mapped from, as `source.py` reads them. fetch.py
+runs it on every conversion; a failure is printed and aborts the fetch,
+leaving the data folder unchanged and writing no stamp. It fails when:
 
 1. a file does not conform to its entry in `war_layout/builder.schema.json`
    (`manifest`, `faction`, `extras`): an

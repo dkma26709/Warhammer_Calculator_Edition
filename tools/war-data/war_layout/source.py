@@ -1,0 +1,673 @@
+"""The army books as the converter takes them, read from upstream's src/<slug>.json.
+
+warhammer-armies-revamped keeps each army book as data, `src/<slug>.json`, in the
+format its docs/faction-source.md sets out, and sets every page of the book from
+it with src/template.typ. `read` builds from those files the record builder.layout
+maps onto this app's files and checks.check_layout holds them to:
+
+    {"factions": {slug: {id, name, version, align, rules, items, upgrades, lores, units}}}
+
+in the shape upstream's export used to hand over (the formatVersion 2 bundle), so
+the mapping did not change when the export went. docs/war-faction-files.md
+describes it. Each value is what the book prints, by the template's rules:
+
+- a unit's field is the line the page prints: a unit size `10-30`, a troop type
+  `Infantry (Lizardman, Saurus)`, a list of names joined with ", "; a block under
+  a field is its named rules, its bullets or its text, as below;
+- a unit's `optionGroups` are its option lines' kinds and typed keys, with the
+  defaults docs/faction-source.md gives them; no wording is read;
+- a body (an item's, a spell's, an upgrade's, an army rule's, a field's block) is
+  text: a paragraph a line, a list item a "• " line (a nested one "  - "), a table
+  a row a line with its cells divided by " | ", a run-in head its name on a line.
+
+Nothing here touches the disk: the parsed files in, the record out.
+"""
+from __future__ import annotations
+
+import re
+from collections import Counter
+
+from .ids import Ids, slug
+
+
+class SourceError(ValueError):
+    """A book holds what this reader does not know: upstream's format moved on."""
+
+
+# A units chapter's category: the category the mapping reads, the army-list slot it
+# fills, the tier of a book that splits its characters, and whether its characters
+# are named.
+UNIT_CATEGORIES = {
+    "characters": ("Characters", "characters", None, False),
+    "lords": ("Lords", "characters", "lord", False),
+    "heroes": ("Heroes", "characters", "hero", False),
+    "special-characters": ("Special Characters", "characters", None, True),
+    "mounts": ("Mounts", "mounts", None, False),
+    "core": ("Core", "core", None, False),
+    "special": ("Special", "special", None, False),
+    "rare": ("Rare", "rare", None, False),
+}
+
+CHAPTER_KINDS = ("special-rules", "lore", "upgrades", "magic-items", "units")
+
+# The special-rules chapter whose rules are the army's; any other is prose.
+ARMY_RULES = "ARMY SPECIAL RULES"
+
+# A unit's fields in the order the page sets them, unless the unit's `order` says
+# otherwise: the template's UNIT_FIELDS.
+UNIT_FIELDS = ("unit-size", "troop-type", "mount", "crew", "handler", "handlers", "drawn-by",
+               "base-size", "equipment", "magic", "daemonic-gifts",
+               "disciplines-of-the-old-ones", "gifts-of-the-gods", "magic-items",
+               "gifts-of-khaine", "vampiric-powers", "special-rules", "upgrades", "options",
+               "notes")
+# The fields written as a list of names, and those written as a body.
+NAME_FIELDS = ("equipment", "special-rules")
+BODY_FIELDS = ("magic-items", "upgrades", "notes")
+UNIT_SETTINGS = ("name", "subtitle", "compact", "profiles", "limits", "order", "labels")
+
+STATS = {"m": "M", "ws": "WS", "bs": "BS", "s": "S", "t": "T", "w": "W", "i": "I", "a": "A",
+         "ld": "Ld", "points": "points"}
+
+# A magic weapon that names no type is a hand weapon.
+WEAPON_TYPE = "Hand weapon"
+
+
+def camel(key: str) -> str:
+    head, *rest = key.split("-")
+    return head + "".join(w.capitalize() for w in rest)
+
+
+# --- text ---------------------------------------------------------------------
+
+def clean(s: str) -> str:
+    """Whitespace as the page sets it: a run of spaces one, each line trimmed, no soft hyphen."""
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in s.replace("­", "").split("\n")]
+    return "\n".join(lines).strip()
+
+
+RUN_KEYS = ("emph", "strong", "runin")
+
+
+def runs(rs: list) -> str:
+    """A paragraph written in runs, as one string."""
+    out = []
+    for r in rs:
+        if isinstance(r, str):
+            out.append(r)
+        elif isinstance(r, dict) and len(r) == 1 and next(iter(r)) in RUN_KEYS:
+            out.append(next(iter(r.values())))
+        else:
+            raise SourceError(f"unknown run {r!r}")
+    return "".join(out)
+
+
+def cell(text: str) -> str:
+    """A table cell as one line."""
+    return " ".join(clean(text).split())
+
+
+# A weapon or armour profile's table: its heads, and the keys of the values under them.
+PROFILES = {"weapon": (["RANGE", "STRENGTH", "SPECIAL RULES"], ("range", "strength")),
+            "armour": (["COMBAT", "MISSILE", "SPECIAL RULES"], ("combat", "missile"))}
+
+BLOCK_KINDS = ("rule", "weapon", "armour", "spell", "chart-label", "list", "head", "diagram",
+               "note", "chart")
+
+
+class Flat:
+    """A body as the page reads it, in blocks: ("p", text), ("list", [item]),
+    ("table", [row]) and ("head", name), an item {"text", "sub"} its
+    paragraphs one a line and the items of the lists under it.
+
+    The blocks of a body stand a paragraph apart; two lists with nothing
+    between them read as one, as they print as one.
+    """
+
+    def __init__(self) -> None:
+        self.out: list[tuple] = []
+        self.cur: list[str] = []
+
+    def inline(self, s: str) -> None:
+        self.cur.append(s)
+
+    def flush(self) -> None:
+        text = clean("".join(self.cur))
+        self.cur = []
+        if text:
+            self.out.append(("p", text))
+
+    def push(self, block: tuple) -> None:
+        self.flush()
+        self.out.append(block)
+
+    def item(self, item: dict) -> None:
+        self.flush()
+        if self.out and self.out[-1][0] == "list":
+            self.out[-1][1].append(item)
+        else:
+            self.out.append(("list", [item]))
+
+    def body(self, blocks: list, rules: bool = False) -> None:
+        """`rules`: a unit field's body, where a run of rule blocks is one list."""
+        for i, b in enumerate(blocks):
+            if i:
+                self.flush()
+            self.block(b, rules)
+
+    def block(self, b, rules: bool) -> None:
+        if isinstance(b, str):
+            self.inline(b)
+            return
+        if isinstance(b, list):
+            self.inline(runs(b))
+            return
+        kind = next((k for k in BLOCK_KINDS if k in b), None) if isinstance(b, dict) else None
+        if kind is None:
+            raise SourceError(f"unknown block {b!r}"[:120])
+        if kind == "rule":
+            if not rules:
+                raise SourceError(f"rule {b['rule']!r} outside a unit's field body")
+            # A named bullet: the name in bold, its colon, then the rule's body.
+            inner = Flat()
+            inner.inline(b["rule"] + ": ")
+            inner.body(b["body"])
+            inner.flush()
+            self.item(list_item(inner))
+        elif kind in PROFILES:
+            heads, keys = PROFILES[kind]
+            p = b[kind]
+            names = p.get("special-rules") or []
+            self.push(("table", [heads, [cell(p[k]) for k in keys]
+                                 + [cell(", ".join(names) if names else "-")]]))
+        elif kind == "spell":
+            # A special character's own spell is a spell of the book (spells_in);
+            # the page's reader leaves it out of the field's text.
+            pass
+        elif kind in ("chart-label", "note"):
+            # A caption, set in capitals, or an italic note: a paragraph of its own.
+            self.flush()
+            self.inline(b[kind].upper() if kind == "chart-label" else b[kind])
+            self.flush()
+        elif kind == "list":
+            for it in b["list"]:
+                self.item(list_entry(it))
+        elif kind == "head":
+            self.push(("head", b["head"]))
+        elif kind == "chart":
+            self.push(("table", [[cell(c) for c in row] for row in b["chart"]]))
+        # A diagram is a picture: no words.
+
+
+def list_item(inner: Flat) -> dict:
+    return {"text": "\n".join(b[1] for b in inner.out if b[0] == "p"),
+            "sub": [it for b in inner.out if b[0] == "list" for it in b[1]]}
+
+
+def list_entry(it) -> dict:
+    """A list's item: a line, a line in runs, or a line over a nested list."""
+    inner = Flat()
+    if isinstance(it, str):
+        inner.inline(it)
+    elif isinstance(it, list):
+        inner.inline(runs(it))
+    elif isinstance(it, dict) and set(it) == {"text", "items"}:
+        inner.inline(it["text"] if isinstance(it["text"], str) else runs(it["text"]))
+        for s in it["items"]:
+            inner.item(list_entry(s))
+    else:
+        raise SourceError(f"unknown list item {it!r}"[:120])
+    inner.flush()
+    return list_item(inner)
+
+
+def flat(blocks: list, rules: bool = False) -> list[tuple]:
+    f = Flat()
+    f.body(blocks, rules)
+    f.flush()
+    return f.out
+
+
+def render_items(items: list[dict], depth: int = 0) -> list[str]:
+    lines = []
+    for it in items:
+        bullet = "• " if depth == 0 else "- "
+        lines.append("  " * depth + bullet + it["text"])
+        lines.extend(render_items(it["sub"], depth + 1))
+    return lines
+
+
+def render(blocks: list[tuple]) -> str:
+    """Blocks as the text a description holds."""
+    parts = []
+    for b in blocks:
+        if b[0] == "p":
+            parts.append(b[1])
+        elif b[0] == "list":
+            parts.append("\n".join(render_items(b[1])))
+        elif b[0] == "table":
+            parts.append("\n".join(" | ".join(r) for r in b[1]))
+        elif b[0] == "head":
+            parts.append(b[1])
+    return "\n".join(p for p in parts if p)
+
+
+def text(blocks: list) -> str:
+    """A body as text."""
+    return render(flat(blocks))
+
+
+def heads_of(blocks: list[tuple]) -> list[dict]:
+    """A chapter cut at its run-in heads: a record per head, its name and its text,
+    and the tables in it; what stands before the first head is no record."""
+    records: list[dict] = []
+    for b in blocks:
+        if b[0] == "head":
+            records.append({"name": b[1], "blocks": []})
+        elif records:
+            records[-1]["blocks"].append(b)
+    out = []
+    for r in records:
+        rec = {"name": r["name"], "text": render(r["blocks"])}
+        tables = [b[1] for b in r["blocks"] if b[0] == "table"]
+        if tables:
+            rec["tables"] = tables
+        out.append(rec)
+    return out
+
+
+# --- options ------------------------------------------------------------------
+
+def price(cost, per) -> str:
+    """An option's price as the page prints it: "+5 points", "+1 point/model", "free"."""
+    if cost == 0:
+        return "free"
+    n = int(cost) if float(cost).is_integer() else cost
+    return f"+{n} {'point' if cost <= 1 else 'points'}" + (f"/{per}" if per else "")
+
+
+def line(o: dict) -> str:
+    """An option line as the page prints it, its price after its text."""
+    return f"{o['text']} {price(o['cost'], o.get('per'))}" if "cost" in o else o["text"]
+
+
+# The printed lines as formatVersion 1 read them, the price back off the end: the
+# words the mapping's name search (builder.book_text) counts, as it always has.
+COST = re.compile(
+    r"\s*\+\s*(?P<n>\d+(?:\.\d+)?)\s*(?:points?|pts)"
+    r"(?P<per>\s*/\s*model|\s+per\s+model)?\s*\.?\s*$", re.I)
+LIMIT = re.compile(r"(?:up to|worth up to|of up to)\s+(\d+)\s*points", re.I)
+
+
+def options_as_printed(opts: list[dict]) -> list[dict]:
+    out = []
+    for o in opts:
+        raw = clean(line(o))
+        opt: dict = {"raw": raw}
+        m = COST.search(raw)
+        if m:
+            n = m.group("n")
+            opt["text"] = raw[:m.start()].rstrip(" .")
+            opt["cost"] = float(n) if "." in n else int(n)
+            opt["perModel"] = bool(m.group("per"))
+        else:
+            opt["text"] = raw
+            lim = LIMIT.search(raw)
+            if lim:
+                opt["limit"] = int(lim.group(1))
+        sub = options_as_printed(o.get("choices") or o.get("options") or [])
+        if sub:
+            opt["sub"] = sub
+        out.append(opt)
+    return out
+
+
+# The source's kebab-case kinds and roles, as optionGroups spells them.
+KINDS = {"equipment": "equipment", "mount": "mount", "command": "command",
+         "magic-standard": "magicStandard", "magic-items": "magicItems",
+         "battle-standard": "battleStandard", "wizard-level": "wizardLevel",
+         "faction-upgrade": "factionUpgrade", "special-rule": "specialRule",
+         "upgrade": "upgrade"}
+ROLES = {"champion": "champion", "musician": "musician", "standard-bearer": "standardBearer"}
+# A line on its own named by its kind or its role, where it names nothing itself.
+KIND_NAMES = {"battle-standard": "Battle Standard", "magic-standard": "Magic Standard",
+              "magic-items": "Magic Items"}
+ROLE_NAMES = {"champion": "Leader", "musician": "Musician", "standard-bearer": "Standard Bearer"}
+# A group's id where its kind says it, whatever the line.
+KIND_BASES = {"mount": "mount", "magicStandard": "magic-standard",
+              "battleStandard": "battle-standard", "wizardLevel": "wizard-level"}
+
+
+def norm_rule(s: str) -> str:
+    """A rule name as looked up: value dropped, case folded, no leading 'the'."""
+    s = re.sub(r"\s*\([^)]*\)", "", s).strip().casefold()
+    return re.sub(r"^the\s+", "", s)
+
+
+def option_name(o: dict, kind: str | None) -> str:
+    """A choice's name: `name`, else `rule`, else what a single line's kind or role
+    says, else the text less the bracket `condition` or `applies-to` came from."""
+    if "name" in o:
+        return o["name"]
+    if "rule" in o:
+        return o["rule"]
+    if kind in KIND_NAMES:
+        return KIND_NAMES[kind]
+    if kind == "command":
+        return ROLE_NAMES[o["role"]]
+    if "condition" in o or "applies-to" in o:
+        return re.sub(r"\s*\([^()]*\)\s*$", "", o["text"])
+    return o["text"]
+
+
+def option_groups(u: dict, ids: Ids, unit_ids: dict[str, str], unit_named: dict[str, str],
+                  profile_ids: dict[str, str]) -> list[dict]:
+    """A unit's option lines as groups of choices, from the kind and typed keys each
+    line stores. `unit_named` is the book's units by name, case folded: a mount
+    choice's unit when it names none."""
+    uname = u["name"]
+    keys: Counter = Counter()
+
+    def choice_of(o: dict, kind: str | None, replaces: str | None, mount: bool) -> dict:
+        per = o.get("per")
+        ch: dict = {"id": None, "name": option_name(o, kind), "points": o.get("cost"),
+                    "perModel": per == "model", "raw": line(o)}
+        if per and per != "model":
+            ch["per"] = per
+        if "replaces" in o or replaces:
+            ch["replaces"] = o.get("replaces", replaces)
+        if "level" in o:
+            ch["level"] = o["level"]
+        if "level-delta" in o:
+            ch["level"], ch["levelDelta"] = None, o["level-delta"]
+        if "rule" in o:
+            ch["rule"] = o["rule"]
+        if kind is None and "applies-to" in o:
+            ch["appliesTo"] = profile_ids[o["applies-to"]]
+        if "condition" in o:
+            ch["condition"] = o["condition"]
+        if "max" in o:
+            ch["min"], ch["max"] = 0, o["max"]
+        if "every-models" in o:
+            ch["everyModels"] = o["every-models"]
+        # A mount is the book's unit of its name, unless the line names another or none.
+        if mount and "unit" in o:
+            if o["unit"] is not None:
+                ch["unitId"] = unit_ids[o["unit"]]
+        elif mount and ch["name"].casefold() in unit_named:
+            ch["unitId"] = unit_named[ch["name"].casefold()]
+        return ch
+
+    def group_of(o: dict, path: str) -> dict:
+        if o.get("kind") not in KINDS:
+            raise SourceError(f"{uname}: option {o.get('text')!r} has no kind this reader "
+                              f"knows: {o.get('kind')!r}")
+        kind = KINDS[o["kind"]]
+        menu = "choices" in o
+        replaces = o.get("replaces") if menu else None
+        if menu:
+            choices = [choice_of(c, None, replaces, kind == "mount") for c in o["choices"]]
+            select = o.get("select", "one")
+            mn = o.get("min", 0)
+            mx = o.get("max", 1 if select == "one" else len(choices))
+        else:
+            choices = [choice_of(o, o["kind"], None, kind == "mount")]
+            count = "max" in o or "every-models" in o
+            select, mn, mx = ("count" if count else "any"), o.get("min", 0), (None if count else 1)
+        # A command line applies to the unit's first profile, unless it names another or none.
+        who = o.get("applies-to", u["profiles"][0]["name"] if kind == "command" else None)
+        applies = profile_ids[who] if who is not None else None
+        if kind == "equipment":
+            base = o.get("slot", "equipment") if menu else slug(choices[0]["name"])
+        elif kind == "command":
+            base = o["role"]
+        elif kind == "magicItems":
+            base = "magic-items" + (f"-{applies}" if applies else "")
+        elif kind == "factionUpgrade":
+            base = slug(o["family"])
+        elif kind in KIND_BASES:
+            base = KIND_BASES[kind]
+        elif kind == "specialRule" and (rule := choices[0].get("rule") if len(choices) == 1
+                                        else None):
+            base = slug(norm_rule(rule))
+        elif menu:
+            base = slug(replaces) if replaces else "upgrade"
+        else:
+            base = slug(" ".join(choices[0]["name"].split()[:5])) if choices[0]["name"] \
+                else "upgrade"
+        keys[path + o["text"]] += 1
+        n = keys[path + o["text"]]
+        gid = ids.assign(("groups", uname), path + o["text"] + ("" if n == 1 else f" #{n}"), base)
+        g: dict = {"id": gid, "kind": kind, "select": select, "min": mn, "max": mx,
+                   "appliesTo": applies, "raw": line(o)}
+        if kind == "command":
+            g["role"] = ROLES[o["role"]]
+        elif kind == "magicStandard":
+            g["pointsLimit"] = o.get("limit")
+        elif kind == "magicItems":
+            g["pointsLimit"] = o.get("limit")
+            g["itemTypes"] = o.get("item-types")
+            if "families" in o:
+                g["families"] = [slug(t) for t in o["families"]]
+        elif kind == "battleStandard":
+            g["points"] = o.get("cost")
+        elif kind == "factionUpgrade":
+            g["family"] = slug(o["family"])
+            if "limit" in o:
+                g["pointsLimit"] = o["limit"]
+        elif kind == "specialRule":
+            g["rule"] = choices[0].get("rule") if len(choices) == 1 else None
+        if "condition" in o:
+            g["condition"] = o["condition"]
+        for ch, c in zip(choices, o["choices"] if menu else [o]):
+            ch["id"] = ids.assign(("choices", uname, gid), ch["name"])
+            nested = c.get("options") or []
+            if nested:
+                ch["options"] = [group_of(s, path + o["text"] + " > " + ch["name"] + " > ")
+                                 for s in nested]
+        g["choices"] = choices
+        return g
+
+    return [group_of(o, "") for o in u.get("options") or []]
+
+
+# --- units --------------------------------------------------------------------
+
+def field_body(blocks: list):
+    """A block under a field: its named rules, its bullets, or its text."""
+    if blocks and all(isinstance(b, dict) and "rule" in b for b in blocks):
+        return [{"name": b["rule"], "text": text(b["body"])} for b in blocks]
+    out = flat(blocks, rules=True)
+    if out and all(b[0] == "list" for b in out):
+        items = [it for b in out for it in b[1]]
+        if all(not it["sub"] and "\n" not in it["text"] for it in items):
+            return [it["text"] for it in items]
+    return render(out)
+
+
+def field_value(u: dict, key: str):
+    """A field as the page prints it."""
+    v = u[key]
+    if key == "unit-size":
+        if v["max"] == v["min"]:
+            return str(v["min"])
+        return f"{v['min']}+" if v["max"] is None else f"{v['min']}-{v['max']}"
+    if key == "troop-type":
+        if isinstance(v, str):
+            return v
+        return v["type"] + (f" ({', '.join(v['keywords'])})" if "keywords" in v else "")
+    if key in NAME_FIELDS:
+        # No names over a block: the block is the field's value.
+        if not v and key + "-body" in u:
+            return field_body(u[key + "-body"])
+        return ", ".join(v)
+    if key in BODY_FIELDS:
+        return field_body(v)
+    if key == "options":
+        return options_as_printed(v)
+    return v
+
+
+def profile_row(row: dict) -> dict:
+    out = {"name": row["name"]}
+    for k, label in STATS.items():
+        v = row.get(k)
+        out[label] = None if v == "" else v
+    return out
+
+
+def field_keys(u: dict) -> list[str]:
+    """The unit's fields in the order the page sets them."""
+    unknown = [k for k in u if k not in UNIT_SETTINGS and k not in UNIT_FIELDS
+               and not (k.endswith("-body") and k[:-5] in UNIT_FIELDS)]
+    if unknown:
+        raise SourceError(f"unit {u['name']}: unknown field {', '.join(unknown)}")
+    order = u.get("order", UNIT_FIELDS)
+    return [k for k in order if k in u] + [k for k in UNIT_FIELDS if k in u and k not in order]
+
+
+def spells_in(blocks: list):
+    """The spells a body holds, a special character's own, in print order."""
+    for b in blocks:
+        if isinstance(b, dict):
+            if "spell" in b:
+                yield b["spell"]
+            elif "rule" in b:
+                yield from spells_in(b["body"])
+
+
+def unit_record(u: dict, chapter: dict, title: str) -> tuple[dict, list[dict]]:
+    """A unit, and the spells its fields hold."""
+    category, section, tier, named = UNIT_CATEGORIES[chapter["category"]]
+    unit: dict = {"name": u["name"], "chapter": title, "category": category}
+    if "subtitle" in u:
+        unit["subtitle"] = u["subtitle"]
+    if chapter["category"] == "special-characters" and chapter.get("solo", True):
+        unit["solo"] = True
+    if u.get("compact"):
+        unit["compact"] = True
+    unit["profiles"] = [profile_row(r) for r in u["profiles"]]
+    spells: list[dict] = []
+    for key in field_keys(u):
+        unit[camel(key)] = field_value(u, key)
+        if key in BODY_FIELDS:
+            spells += spells_in(u[key])
+        body = u.get(key + "-body")
+        if body is not None:
+            spells += spells_in(body)
+            # A field with no names took its body as its value.
+            if not (key in NAME_FIELDS and not u[key]):
+                unit[camel(key + "-body")] = field_body(body)
+    unit["section"], unit["tier"], unit["named"] = section, tier, named
+    return unit, spells
+
+
+# --- books --------------------------------------------------------------------
+
+def spell_record(s: dict) -> dict:
+    return {"name": s["name"], "level": s["level"], "cast": s.get("cast"),
+            "text": text(s["body"])}
+
+
+def item_record(it: dict, category: str, chapter: str) -> dict:
+    types = it.get("type")
+    given = [] if types is None else [types] if isinstance(types, str) else types
+    # Several types worn at once are joined, the later ones in lower case.
+    typed = " and ".join(t if i == 0 else t.lower() for i, t in enumerate(given)) or None
+    return {"category": category, "name": it["name"], "cost": it["cost"],
+            "type": typed if typed is not None else WEAPON_TYPE if category == "weapon" else None,
+            "only": it.get("only"), "bound": it.get("bound"),
+            "oneUse": it.get("one-use", False), "common": it.get("common", False),
+            "chapter": chapter, "text": text(it["body"])}
+
+
+def upgrade_record(up: dict, chapter: str, group: str | None) -> dict:
+    cost = up["cost"]
+    if isinstance(cost, list) and cost and all(isinstance(c, dict) for c in cost):
+        # A price list: (who, price) a line.
+        cost = [[c["who"], c["price"]] for c in cost]
+    return {"chapter": chapter, "group": group, "name": up["name"], "cost": cost,
+            "only": up.get("only"), "bound": up.get("bound"),
+            "oneUse": up.get("one-use", False), "text": text(up["body"])}
+
+
+def faction(src: dict) -> dict:
+    """One army book as the mapping reads it."""
+    meta = src["meta"]
+    fac: dict = {"id": meta["slug"], "name": meta["army"], "version": meta["version"],
+                 "align": meta.get("align"), "rules": [], "items": [], "upgrades": [],
+                 "lores": [], "units": []}
+    sources: list[dict] = []    # each unit as the book writes it
+    for c in src["chapters"]:
+        kind, title = c.get("kind"), clean(c["title"])
+        if kind not in CHAPTER_KINDS:
+            raise SourceError(f"chapter {c['title']}: unknown kind {kind!r}")
+        if kind == "special-rules":
+            # The rules cut at their heads, as the page sets them; another chapter of
+            # rules is prose, which the mapping does not read.
+            if title.upper() == ARMY_RULES:
+                f = Flat()
+                f.body(c.get("intro") or [])
+                for r in c["rules"]:
+                    f.push(("head", r["name"]))
+                    f.body(r["body"])
+                f.flush()
+                fac["rules"].extend(heads_of(f.out))
+        elif kind == "lore":
+            fac["lores"].append({"name": title, "spells": [spell_record(s) for s in c["spells"]]})
+        elif kind == "upgrades":
+            fac["upgrades"] += [upgrade_record(up, title, None) for up in c["upgrades"]]
+            for g in c.get("groups") or []:
+                fac["upgrades"] += [upgrade_record(up, title, clean(g["name"]))
+                                    for up in g["upgrades"]]
+        elif kind == "magic-items":
+            fac["items"] += [item_record(it, s["category"], title)
+                             for s in c["sections"] for it in s["items"]]
+        else:
+            if c.get("category") not in UNIT_CATEGORIES:
+                raise SourceError(f"chapter {c['title']}: unknown category {c.get('category')!r}")
+            lore = None
+            for u in c["units"]:
+                unit, spells = unit_record(u, c, title)
+                fac["units"].append(unit)
+                sources.append(u)
+                # A special character's own spell: a lore named by the chapter it is in.
+                for s in spells:
+                    if lore is None:
+                        lore = {"name": title, "spells": []}
+                        fac["lores"].append(lore)
+                    lore["spells"].append(spell_record(s))
+
+    # The ids, minted from the names as upstream mints them (ids.py): every unit's
+    # first, then each unit's profiles and option groups.
+    ids = Ids()
+    unit_ids = {u["name"]: ids.assign(("units",), u["name"]) for u in sources}
+    unit_named = {u["name"].casefold(): unit_ids[u["name"]] for u in sources}
+    for unit, u in zip(fac["units"], sources):
+        profile_ids: dict[str, str] = {}
+        seen: Counter = Counter()
+        for row in unit["profiles"]:
+            seen[row["name"]] += 1
+            n = seen[row["name"]]
+            row["id"] = ids.assign(("profiles", u["name"]),
+                                   row["name"] if n == 1 else f"{row['name']} #{n}")
+            profile_ids.setdefault(row["name"], row["id"])
+        unit["optionGroups"] = option_groups(u, ids, unit_ids, unit_named, profile_ids)
+    return fac
+
+
+def read(books: dict[str, dict]) -> dict:
+    """The army books, each `src/<slug>.json` parsed and keyed by its slug, as the
+    record builder.layout maps and checks.check_layout checks."""
+    factions = {}
+    for name, src in sorted(books.items()):
+        try:
+            meta_slug = src["meta"]["slug"]
+            if meta_slug != name:
+                raise SourceError(f"its meta slug is {meta_slug!r}")
+            factions[name] = faction(src)
+        except SourceError as e:
+            raise SourceError(f"src/{name}.json: {e}") from None
+        except (KeyError, TypeError, AttributeError) as e:
+            raise SourceError(f"src/{name}.json: not the army book format this reader "
+                              f"knows ({type(e).__name__}: {e})") from None
+    return {"factions": factions}
