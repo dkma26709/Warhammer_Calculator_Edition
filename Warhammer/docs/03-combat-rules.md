@@ -277,7 +277,10 @@ wap-v3 removed inherent Swiftstride from every troop type and put Independent in
 which is a unit-joining rule with no combat effect here. Chariots keep their Impact Hits in
 both editions, carried on the unit entry rather than the troop type.
 
-### Split Profile (Cavalry/Monstrous Cavalry)
+### Split Profile
+- Which types split is core-rules.json's `split-profile`: Cavalry, Monstrous Cavalry, Chariots, Shrines and
+  War Machines always; Monsters and Monstrous Creatures only when ridden, i.e. the entry names a `mount` or
+  `crew` (`UnitConfiguration.ResolveMountRole`). A chariot's or crewed monster's crew fights as the second model
 - Rider and mount attack independently (own WS, S, I, A)
 - When attacked: use highest WS, T, W from rider or mount
 - Equipment/magic items apply to rider only (unless specified)
@@ -602,7 +605,8 @@ function ResolveImpactHits(charger, target, rng):
     impactHits = charger.TotalImpactHits(rng)  // from troop type + special rules, highest source
     if impactHits == 0: return 0
 
-    // Impact Hits use model's Strength (mount's S for cavalry troop type IH)
+    // Impact Hits use the mount's S where the second profile is a mount (cavalry, a character's
+    // monster), else the priced model's: a chariot's or crewed monster's body, not its crew
     strength = charger.ImpactHitStrength()
 
     // Roll to wound, armour saves, ward saves (no Parry)

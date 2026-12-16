@@ -105,6 +105,9 @@ Army rules, magic items, lores. Currently loaded but not used in combat simulati
 | Monstrous Cavalry | 3 | 2 | 3 | Yes |
 | War Beasts | 5 | 1 | 1 | No |
 | Monstrous Beasts | 3 | 2 | 2 | No |
-| Monster | 1 | 0 | 3 | No |
-| Chariot | 1 | 0 | 3 | No |
+| Monster | 1 | 0 | 3 | Ridden |
+| Chariot | 1 | 0 | 3 | Yes |
 | Swarms | 3 | 5 | 3 | No |
+
+Ridden: only when the entry names a `mount` or `crew`. Whether a unit's second profile fights, and as
+its mount or its crew, is `UnitConfiguration.ResolveMountRole`; `Unit.Mount` is set exactly when it does.

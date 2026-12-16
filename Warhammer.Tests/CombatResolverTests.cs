@@ -146,7 +146,7 @@ public class CombatResolverTests
             var monster = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monster", s: 6, w: 10, a: 0, unitSize: "1"))
                 { ModelCount = 1, Frontage = 1 };
             var creature = new UnitConfiguration(TestHelpers.MakeUnit(
-                troopType: "Monstrous Creature", t: 3, w: 20, a: 0, unitSize: "1", mountProfile: mount))
+                troopType: "Monstrous Creature", t: 3, w: 20, a: 0, unitSize: "1", mountProfile: mount, mount: mount?.Name))
                 { ModelCount = 1, Frontage = 1 };
             return Resolve(resolver, monster, creature, new CombatContext { CombatRound = 1 }, rng);
         }).TotalAttackerWounds;
@@ -154,7 +154,7 @@ public class CombatResolverTests
         var beast = new ProfileEntry { Name = "Manticore", M = 6, WS = 5, S = 5, T = 3, W = 20, I = 5, A = 0 };
         Assert.True(Wounds(null) > 0);
         Assert.Equal(0, Wounds(beast));
-        Assert.Equal(4, new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monstrous Creature", mountProfile: beast))
+        Assert.Equal(4, new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monstrous Creature", mountProfile: beast, mount: "Manticore"))
             .LineOfSight);
     }
 

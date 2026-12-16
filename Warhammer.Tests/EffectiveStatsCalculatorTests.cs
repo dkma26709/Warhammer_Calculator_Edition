@@ -47,7 +47,7 @@ public class EffectiveStatsCalculatorTests
         Assert.Equal("3+", stats.ToWoundNeeded.ToString());
         Assert.True(stats.ArmourSave > 6, $"expected no armour save, got {stats.ArmourSave}+");
         Assert.Equal(7, stats.WardSave);
-        Assert.Equal(0, stats.ImpactHits);
+        Assert.Null(stats.ImpactHits);
         Assert.False(stats.IsCharging);
         Assert.Equal(2, stats.StrikePriority);
     }
@@ -67,7 +67,7 @@ public class EffectiveStatsCalculatorTests
         Assert.Equal("2+", stats.ToWoundNeeded.ToString());
         Assert.Equal(6, stats.ArmourSave);
         Assert.Equal(7, stats.WardSave);
-        Assert.Equal(0, stats.ImpactHits);
+        Assert.Null(stats.ImpactHits);
         Assert.False(stats.IsCharging);
         Assert.Equal(1, stats.StrikePriority);
     }
@@ -227,9 +227,67 @@ public class EffectiveStatsCalculatorTests
     [Fact]
     public void FightSummary_CountsOfOne_AreSingular()
     {
-        var stats = OnFoot() with { TotalAttacks = 1, ImpactHits = 1 };
+        var stats = OnFoot() with { TotalAttacks = 1, ImpactHits = "1" };
 
         Assert.Equal("5 in base contact · 1 attack at S3 · hits on 4+ · wounds on 4+ · 1 impact hit · I3",
             stats.FightSummary(null));
+    }
+
+    // ─── Impact hits ─────────────────────────────────────────────
+
+    [Fact]
+    public async Task AChargingColdOneChariot_StatesItsTroopTypesD6ImpactHits()
+    {
+        var chariot = await Picked(FactionKey.DarkElves, "Cold One Chariot");
+        var (greatswords, _) = await Matchup();
+        // Guard the premise: the D6 is the Chariot troop type's, not a rule of the entry's own.
+        Assert.DoesNotContain("impact", chariot.UnitEntry.SpecialRules ?? "", StringComparison.OrdinalIgnoreCase);
+
+        var charging = Calculator.Compute(chariot, greatswords, ChargeState.AttackerCharged, isAttackerSide: true);
+        var holding = Calculator.Compute(chariot, greatswords, ChargeState.Neither, isAttackerSide: true);
+
+        Assert.Equal("D6", charging.ImpactHits);
+        Assert.Contains(" · D6 impact hits · ", charging.FightSummary(null));
+        Assert.Null(holding.ImpactHits);
+        Assert.DoesNotContain("impact", holding.FightSummary(null));
+    }
+
+    [Fact]
+    public async Task AChargingIronDaemon_StatesItsOwnImpactHits()
+    {
+        var ironDaemon = await Picked(FactionKey.ChaosDwarfs, "Iron Daemon");
+        var (greatswords, _) = await Matchup();
+
+        var stats = Calculator.Compute(ironDaemon, greatswords, ChargeState.AttackerCharged, isAttackerSide: true);
+
+        Assert.Equal("D6+1", stats.ImpactHits);
+    }
+
+    [Fact]
+    public async Task AFixedImpactHitsRule_StatesHitsPerFrontRankModel()
+    {
+        var (greatswords, _) = await Matchup();
+        var cavalry = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Cavalry", specialRules: "Impact Hits (2)"))
+            { ModelCount = 10, Frontage = 5 };
+
+        var stats = Calculator.Compute(cavalry, greatswords, ChargeState.AttackerCharged, isAttackerSide: true);
+
+        Assert.Equal("10", stats.ImpactHits);
+        Assert.Contains(" · 10 impact hits · ", stats.FightSummary(null));
+    }
+
+    [Theory]
+    [InlineData(2, null, 1, false, "2")]
+    [InlineData(1, "D6", 5, false, "5")]
+    [InlineData(null, "D6", 1, false, "D6")]
+    [InlineData(null, "D3", 3, false, "D3×3")]
+    [InlineData(null, "D6+1", 2, false, "(D6+1)×2")]
+    [InlineData(null, null, 3, true, "3")]
+    [InlineData(null, "D3", 2, true, "D3×2")]
+    [InlineData(null, null, 3, false, null)]
+    [InlineData(null, "D6", 0, false, null)]
+    public void ImpactHitFormula_StatesItsCount(int? perModel, string? dice, int frontRank, bool ogreCharge, string? expected)
+    {
+        Assert.Equal(expected, new ImpactHitFormula(perModel, dice, frontRank, ogreCharge).Text);
     }
 }

@@ -366,7 +366,7 @@ public class TroopTypeTests
     {
         var beast = new ProfileEntry { Name = "Dragon", M = 6, WS = 6, S = 6, T = 6, W = 6, I = 3, A = 5 };
         var ridden = new UnitConfiguration(TestHelpers.MakeUnit(
-            troopType: "Monster", w: 3, unitSize: "1", mountProfile: beast));
+            troopType: "Monster", w: 3, unitSize: "1", mountProfile: beast, mount: "Dragon"));
 
         Assert.True(ridden.HasMount);
         Assert.Equal(2 * 6 + 1, ridden.UnitStrengthPerModel);
@@ -378,7 +378,7 @@ public class TroopTypeTests
         var mount = new ProfileEntry { Name = "Manticore", M = 6, WS = 5, S = 5, T = 5, W = 4, I = 5, A = 4 };
         Assert.Equal(4, new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monstrous Creature"))
             .UnitStrengthPerModel);
-        Assert.Equal(5, new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monstrous Creature", mountProfile: mount))
+        Assert.Equal(5, new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monstrous Creature", mountProfile: mount, mount: "Manticore"))
             .UnitStrengthPerModel);
     }
 

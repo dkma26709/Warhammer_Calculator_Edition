@@ -20,7 +20,7 @@ Triggered when `ChargeState` is `AttackerCharged` or `DefenderCharged`.
 - **Cavalry / Monstrous Cavalry:** 1 impact hit per model in the front rank (from troop type)
 - **Special rules:** `ImpactHits(N)` or `ImpactHitsRoll(DX)` per front-rank model
 - Uses the higher of troop-type impact hits and special-rule impact hits (don't stack)
-- Wounds at model's Strength (mount S for cavalry) + Mighty Blow in round 1
+- Wounds at the mount's Strength where the second profile is a mount (cavalry, a character's monster), otherwise at the priced model's — a chariot's or crewed monster's body, not its crew (`UnitConfiguration.MountRole`) — + Mighty Blow in round 1
 - Saves: armour + ward/regen (no parry)
 
 ### Phase 2-3: Melee Attacks (strike order)
@@ -65,7 +65,7 @@ Winner = higher CR total. Ties are draws.
 ### 1. Attack Count
 
 - **Rider:** `UnitConfiguration.TotalAttacks()` — base A + Frenzy (+1) + Devastating Charge (+1 on charge) + weapon extra attacks. Front rank at full attacks, supporting ranks capped by troop type.
-- **Mount:** `UnitConfiguration.MountAttacks()` — split-profile cavalry/monstrous cavalry only. Support attacks: Cavalry 1/model, Monstrous Cavalry 2/model.
+- **Mount:** `UnitConfiguration.MountAttacks()` — only where the second profile fights (`UnitConfiguration.ResolveMountRole`): a mount, or a chariot's or crewed monster's crew. A Monster's or Monstrous Creature's second profile fights only when the entry names a `mount` or `crew`; otherwise it is a handler or an alternative profile. Support attacks: Cavalry 1/model, Monstrous Cavalry 2/model.
 
 ### 2. Effective Strength
 

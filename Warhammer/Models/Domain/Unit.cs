@@ -23,8 +23,14 @@ public sealed record Unit
     /// <summary>The regular trooper or character model.</summary>
     public required Model BaseModel { get; init; }
 
-    /// <summary>Mount model for cavalry/monstrous cavalry (null if unmounted).</summary>
+    /// <summary>
+    /// The second profile's model when it fights (see <see cref="MountRole"/>): a mount, or a
+    /// chariot's or crewed monster's crew. Null exactly when <see cref="MountRole"/> is None.
+    /// </summary>
     public Model? Mount { get; init; }
+
+    /// <summary>What <see cref="Mount"/> is to the priced model; set by <see cref="UnitConfiguration.ResolveMountRole"/>.</summary>
+    public MountRole MountRole { get; init; }
 
     /// <summary>Base width in mm (parsed from baseSize field).</summary>
     public required int BaseWidthMm { get; init; }
@@ -120,4 +126,17 @@ public sealed record CommandAvailability
     public double MusicianCost { get; init; }
     public bool CanHaveStandardBearer { get; init; }
     public double StandardBearerCost { get; init; }
+}
+
+/// <summary>What a unit's second profile is to its priced model, and so whether it fights.</summary>
+public enum MountRole
+{
+    /// <summary>It does not fight: no second profile, or an unridden monster's handler or alternative profile.</summary>
+    None,
+
+    /// <summary>The priced model rides it: a cavalry mount, a character's monster.</summary>
+    Mount,
+
+    /// <summary>It rides, crews or draws the priced model: a chariot's crew, a crewed monster's.</summary>
+    Crew,
 }

@@ -969,16 +969,20 @@ public class UnitConfiguration
     private int SplitProfileMax(Func<ProfileEntry, int?> stat, int fallback)
     {
         int primary = stat(PrimaryProfile) ?? fallback;
-        if (MountProfile != null && TroopType.HasSplitProfile)
-            return Math.Max(primary, stat(MountProfile) ?? fallback);
+        if (HasMount)
+            return Math.Max(primary, stat(MountProfile!) ?? fallback);
         return primary;
     }
 
     /// <summary>
     /// Whether this model fights as rider plus mount. The books call it a split profile, and
     /// distinguish it from a model of a mounted troop type that has no separate mount line.
+    /// The repository fields a mount profile only where <see cref="ResolveMountRole"/> says it fights.
     /// </summary>
-    public bool HasMount => MountProfile != null && TroopType.HasSplitProfile;
+    public bool HasMount => MountProfile != null;
+
+    /// <summary>What <see cref="MountProfile"/> is to the priced model: its mount, or its crew.</summary>
+    public MountRole MountRole => ResolvedUnit.MountRole;
 
     /// <summary>Number of complete ranks (models / frontage, rounded down).</summary>
     public int Ranks => Frontage > 0 ? ModelCount / Frontage : 1;
@@ -1113,6 +1117,29 @@ public class UnitConfiguration
         var mount = profiles.FirstOrDefault(p => p != primary);
 
         return (primary, mount);
+    }
+
+    /// <summary>
+    /// Whether the second profile <see cref="ResolveProfiles"/> picks fights, and as what. A
+    /// Monster's or Monstrous Creature's fights only when the entry names a mount or crew:
+    /// without one it is a handler or an alternative profile, not a rider.
+    /// </summary>
+    public static MountRole ResolveMountRole(UnitEntry entry, TroopTypeInfo type, ProfileEntry? mountProfile)
+    {
+        if (mountProfile is null || type.SplitProfile == SplitProfileKind.No)
+            return MountRole.None;
+
+        bool namesMount = !string.IsNullOrWhiteSpace(entry.Mount);
+        bool namesCrew = !string.IsNullOrWhiteSpace(entry.Crew);
+        if (type.SplitProfile == SplitProfileKind.Ridden && !namesMount && !namesCrew)
+            return MountRole.None;
+
+        if (namesMount)
+            return MountRole.Mount;
+        if (namesCrew || !string.IsNullOrWhiteSpace(entry.DrawnBy))
+            return MountRole.Crew;
+        // Cavalry with no mount field (Changebringers): its second profile is still the mount.
+        return MountRole.Mount;
     }
 
     // ─── Points Cost ─────────────────────────────────────────────

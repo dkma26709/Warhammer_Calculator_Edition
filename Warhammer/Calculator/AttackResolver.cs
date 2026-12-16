@@ -241,7 +241,9 @@ public class AttackResolver
         var chargerRules = charger.EffectiveSpecialRules;
         var targetRules = target.EffectiveSpecialRules;
 
-        int strength = charger.MountProfile?.S ?? charger.PrimaryProfile.S ?? 3;
+        // A mount strikes the impact hits; a chariot's or crewed monster's body does, not its crew.
+        int primaryS = charger.PrimaryProfile.S ?? 3;
+        int strength = charger.MountRole == MountRole.Mount ? charger.MountProfile?.S ?? primaryS : primaryS;
         if (context.CombatRound == 1 && chargerRules.MightyBlow.HasValue)
             strength += chargerRules.MightyBlow.Value;
 
@@ -553,7 +555,7 @@ public class AttackResolver
         int parryValue = defender.BaseParry(defenderWeapon) ?? 7;
 
         int defenderS = defender.PrimaryProfile.S ?? 3;
-        if (attackerStrength >= defenderS + 3 || defender.TroopType.HasSplitProfile)
+        if (attackerStrength >= defenderS + 3 || defender.HasMount)
             parryValue = 7;
 
         return parryValue;
@@ -608,21 +610,9 @@ public class AttackResolver
         return finalWounds;
     }
 
-    private static int GetImpactHitCount(UnitConfiguration unit, Random rng)
-    {
-        var rules = unit.EffectiveSpecialRules;
-        int fromRules = 0;
-        if (rules.ImpactHits.HasValue)
-            fromRules = rules.ImpactHits.Value * unit.ModelsInFrontRank;
-        else if (rules.ImpactHitsRoll != null)
-            fromRules = DiceRoller.Roll(rules.ImpactHitsRoll, rng) * unit.ModelsInFrontRank;
-
-        if (rules.OgreCharge)
-            fromRules = Math.Max(fromRules, unit.ModelsInFrontRank);
-
-        // A troop type's own Impact Hits — a Chariot's D6 — arrive among its granted rules.
-        return fromRules;
-    }
+    // A troop type's own Impact Hits — a Chariot's D6 — arrive among its granted rules.
+    private static int GetImpactHitCount(UnitConfiguration unit, Random rng) =>
+        ImpactHitFormula.For(unit).Roll(rng);
 
     private static AttackResult ResolveTreeWhacks(
         UnitConfiguration attacker, UnitConfiguration defender,

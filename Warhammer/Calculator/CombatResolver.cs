@@ -339,7 +339,7 @@ public class CombatResolver
     private void AddMountGroup(List<AttackGroup> groups,
         UnitConfiguration unit, UnitConfiguration opponent, bool isAttackerSide)
     {
-        if (unit.MountProfile == null || !unit.TroopType.HasSplitProfile) return;
+        if (!unit.HasMount) return;
 
         groups.Add(new AttackGroup
         {
@@ -348,7 +348,7 @@ public class CombatResolver
             Weapon = null,
             IsMountAttack = true,
             IsAttackerSide = isAttackerSide,
-            Initiative = unit.MountProfile.I ?? 1,
+            Initiative = unit.MountProfile!.I ?? 1,
             HasASF = false,
             HasASL = false,
             CachedWeaponRules = null,
