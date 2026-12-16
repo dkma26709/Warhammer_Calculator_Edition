@@ -231,6 +231,7 @@ public static class TestHelpers
             BaseModel = baseModel,
             Mount = mountModel,
             MountRole = mountRole,
+            SecondProfile = mountProfile,
             BaseWidthMm = UnitConfiguration.ParseBaseWidthMm(baseSize),
             Options = options ?? [],
             MinUnitSize = parsedTroopType.IsCharacter ? 1 : UnitConfiguration.ParseMinUnitSize(unitSize),

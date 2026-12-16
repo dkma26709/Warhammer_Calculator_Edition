@@ -18,6 +18,12 @@ public class UnitConfiguration
     public ProfileEntry PrimaryProfile { get; }
     public ProfileEntry? MountProfile { get; }
 
+    /// <summary>
+    /// The entry's second profile as the book prints it, whether or not it fights (see
+    /// <see cref="Domain.Unit.SecondProfile"/>); <see cref="MountProfile"/> is set only where it does.
+    /// </summary>
+    public ProfileEntry? SecondProfile { get; }
+
     // ─── User configuration ─────────────────────────────────────
 
     public int ModelCount { get; set; }
@@ -615,6 +621,7 @@ public class UnitConfiguration
         UnitEntry = unit.RawEntry;
         PrimaryProfile = unit.BaseModel.Stats;
         MountProfile = unit.Mount?.Stats;
+        SecondProfile = unit.SecondProfile;
         TroopType = unit.BaseModel.TroopType;
         BaseWidthMm = unit.BaseWidthMm;
         SpecialRules = unit.BaseModel.SpecialRules;
@@ -989,6 +996,17 @@ public class UnitConfiguration
     /// <summary>What <see cref="MountProfile"/> is to the priced model: its mount, or its crew.</summary>
     public MountRole MountRole => ResolvedUnit.MountRole;
 
+    /// <summary>
+    /// The model's body, whose Strength its impact hits and Stomp are struck at: the mount where
+    /// the priced model rides one with T or W (a horse, a dragon, a Drake, Esske, Ghurk), else the
+    /// priced model itself (a chariot's or crewed monster's body, Ku'gath, whose Palanquin has
+    /// neither T nor W, a model on foot).
+    /// </summary>
+    public ProfileEntry BodyProfile =>
+        MountRole == MountRole.Mount && MountProfile is { } mount && !IsPartOfAModel(mount)
+            ? mount
+            : PrimaryProfile;
+
     /// <summary>Number of complete ranks (models / frontage, rounded down).</summary>
     public int Ranks => Frontage > 0 ? ModelCount / Frontage : 1;
 
@@ -1095,7 +1113,9 @@ public class UnitConfiguration
     public int MountAttacks()
     {
         if (!HasMount) return 0;
-        int mountA = MountProfile!.A ?? 1;
+        // A "–" in A makes no attacks: the Palanquin under Glutos, the Anvil of Doom, a chariot
+        // body that only strikes impact hits.
+        int mountA = MountProfile!.A ?? 0;
 
         int frontAttacks = ModelsInFrontRank * mountA;
 
@@ -1110,6 +1130,11 @@ public class UnitConfiguration
         return frontAttacks + supportAttacks;
     }
 
+    /// <summary>
+    /// The priced profile and the one second to it. Where the priced profile has neither T nor W it
+    /// rides a body listed further down, past riders like itself: The Glottkin's Otto and Ethrac on
+    /// Ghurk, Glutos and his three attendants on the Palanquin. A third profile is not modelled.
+    /// </summary>
     public static (ProfileEntry Primary, ProfileEntry? Mount) ResolveProfiles(UnitEntry unit)
     {
         var profiles = unit.Profiles;
@@ -1119,7 +1144,10 @@ public class UnitConfiguration
             return (profiles[0], null);
 
         var primary = profiles.FirstOrDefault(p => p.Points.HasValue) ?? profiles[0];
-        var mount = profiles.FirstOrDefault(p => p != primary);
+        var others = profiles.Where(p => p != primary).ToList();
+        var mount = IsPartOfAModel(primary)
+            ? others.FirstOrDefault(p => !IsPartOfAModel(p)) ?? others.FirstOrDefault()
+            : others.FirstOrDefault();
 
         return (primary, mount);
     }

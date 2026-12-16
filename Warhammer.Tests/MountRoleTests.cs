@@ -9,7 +9,7 @@ namespace Warhammer.Tests;
 /// <summary>
 /// Whether a unit's second profile fights, and as what (<see cref="UnitConfiguration.ResolveMountRole"/>),
 /// on WAR's own entries, and what that decides: the mount's attacks, Unit Strength, impact-hit
-/// Strength and Parry.
+/// and Stomp Strength, and Parry; and which profile is second (<see cref="UnitConfiguration.ResolveProfiles"/>).
 /// </summary>
 public class MountRoleTests
 {
@@ -96,6 +96,69 @@ public class MountRoleTests
         Assert.Equal(4, syllEsske.LineOfSight);
     }
 
+    // ─── The second profile ──────────────────────────────────────
+
+    // Where the priced profile has neither T nor W, the second is the first profile that has
+    // either: Ghurk past Ethrac (T and W "–"), the Palanquin (T5 W6) past Glutos's three attendants.
+    [Theory]
+    [InlineData(FactionKey.WarriorsOfChaos, "The Glottkin", "Ghurk Glott", 7)]
+    [InlineData(FactionKey.WarriorsOfChaos, "Glutos Orscollion", "Palanquin", 5)]
+    [InlineData(FactionKey.DaemonsOfChaos, "Syll'Esske", "Esske", 5)]
+    public async Task ARiderWithNeitherTNorW_TakesTheFirstProfileThatHasThem(
+        FactionKey faction, string name, string second, int bestT)
+    {
+        var config = new UnitConfiguration(await Entry(faction, name));
+
+        Assert.Equal(second, config.SecondProfile!.Name);
+        Assert.Equal(second, config.MountProfile!.Name);
+        Assert.Equal(bestT, config.BestT);
+    }
+
+    // A "–" in A makes no attacks, though the profile fights: Glutos's Palanquin, the Anvil of
+    // Doom under Thorek, Settra's Chariot of the Gods. It used to make one.
+    [Theory]
+    [InlineData(FactionKey.WarriorsOfChaos, "Glutos Orscollion")]
+    [InlineData(FactionKey.Dwarfs, "Thorek Ironbrow")]
+    [InlineData(FactionKey.TombKings, "Settra the Imperishable")]
+    public async Task ASecondProfileWithNoAttacks_MakesNone(FactionKey faction, string name)
+    {
+        var config = new UnitConfiguration(await Entry(faction, name));
+
+        Assert.True(config.HasMount);
+        Assert.Null(config.MountProfile!.A);
+        Assert.Equal(0, config.MountAttacks());
+    }
+
+    [Theory]
+    [InlineData(FactionKey.HighElves, "Flamespyre Phoenix", "Frostheart Phoenix")]
+    [InlineData(FactionKey.DarkElves, "War Hydra", "Beastmaster Apprentice")]
+    public async Task ASecondProfileThatDoesNotFight_IsStillKept(FactionKey faction, string name, string second)
+    {
+        var config = new UnitConfiguration(await Entry(faction, name));
+
+        Assert.Equal(second, config.SecondProfile!.Name);
+        Assert.Null(config.MountProfile);
+    }
+
+    // ─── Stomp Strength ──────────────────────────────────────────
+
+    // STOMP is "resolved at the model's Strength", and the Stomp is the monster's: a ridden
+    // monster's body is its mount (Imrik's Star Dragon S7, the Drakemaster's Drake S5), a crewed
+    // one's or Ku'gath's (his Palanquin has neither T nor W) the priced profile.
+    [Theory]
+    [InlineData(FactionKey.HighElves, "Imrik", 7)]
+    [InlineData(FactionKey.HighElves, "Drakemaster", 5)]
+    [InlineData(FactionKey.DaemonsOfChaos, "Ku'gath Plaguefather", 6)]
+    [InlineData(FactionKey.Lizardmen, "Stegadon", 5)]
+    public async Task AMonster_StompsAtItsBodysStrength(FactionKey faction, string name, int strength)
+    {
+        var config = new UnitConfiguration(await Entry(faction, name));
+
+        // Guard the premise: each has the Stomp its troop type grants.
+        Assert.NotNull(config.EffectiveSpecialRules.StompRoll);
+        Assert.Equal(strength, config.BodyProfile.S);
+    }
+
     // ─── Impact-hit Strength ─────────────────────────────────────
 
     // Average wounds a charge's impact hits deal to a T6 target with no saves.
@@ -133,6 +196,18 @@ public class MountRoleTests
         Assert.Equal((5, 3), (stegadon.PrimaryProfile.S, stegadon.MountProfile!.S));
 
         TestHelpers.AssertRate(ImpactWoundsAgainstT6(stegadon), 1.25, 1.75, "Stegadon impact wounds");
+    }
+
+    [Fact]
+    public async Task TheGlottkin_ImpactsAtGhurksStrength()
+    {
+        // Impact Hits (D3), 2 on average: at Ghurk's S6 vs T6 half wound, 1.0; at Otto's S5 0.67.
+        var glottkin = new UnitConfiguration(await Entry(FactionKey.WarriorsOfChaos, "The Glottkin"))
+            { ModelCount = 1, Frontage = 1 };
+        Assert.Equal("D3", glottkin.EffectiveSpecialRules.ImpactHitsRoll);
+        Assert.Equal(6, glottkin.BodyProfile.S);
+
+        TestHelpers.AssertRate(ImpactWoundsAgainstT6(glottkin), 0.88, 1.12, "Glottkin impact wounds");
     }
 
     [Fact]

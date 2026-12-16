@@ -159,6 +159,27 @@ public class CombatResolverTests
     }
 
     [Fact]
+    public void Stomp_ARiddenMonsterStompsAtItsMountsStrength_NotItsRiders()
+    {
+        // STOMP is "resolved at the model's Strength", the monster's. D6 hits (3.5) vs T7: at the
+        // dragon's S7 half wound, 1.75 a round; at the rider's S3 (6, then 3+) about 0.4.
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+        var dragon = new ProfileEntry { Name = "Dragon", M = 6, WS = 6, S = 7, T = 6, W = 6, I = 3, A = 0 };
+
+        var result = TestHelpers.RunRoundTrials(Iterations, rng =>
+        {
+            var rider = new UnitConfiguration(TestHelpers.MakeUnit(
+                troopType: "Monster", s: 3, a: 0, unitSize: "1", mountProfile: dragon, mount: "Dragon"))
+                { ModelCount = 1, Frontage = 1 };
+            var target = new UnitConfiguration(TestHelpers.MakeUnit(t: 7, a: 0, unitSize: "30+"))
+                { ModelCount = 30, Frontage = 5 };
+            return Resolve(resolver, rider, target, new CombatContext { CombatRound = 1 }, rng);
+        });
+
+        TestHelpers.AssertRate(result.AvgAttackerWounds, 1.5, 2.0, "Ridden monster stomp wounds");
+    }
+
+    [Fact]
     public void Stomp_InfantryVsInfantry_NoStomp()
     {
         // Infantry should never stomp infantry — verify by comparing

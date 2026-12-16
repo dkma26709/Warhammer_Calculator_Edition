@@ -446,6 +446,7 @@ public class GameDataRepository : IGameDataRepository
             BaseModel = baseModel,
             Mount = mount,
             MountRole = mountRole,
+            SecondProfile = mountProfile,
             BaseWidthMm = UnitConfiguration.ParseBaseWidthMm(entry.BaseSize),
             Options = entry.Options ?? [],
             MinUnitSize = troopType.IsCharacter ? 1 : UnitConfiguration.ParseMinUnitSize(entry.UnitSize),

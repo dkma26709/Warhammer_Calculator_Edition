@@ -229,6 +229,44 @@ public class ArmyRosterBuilderTests
         Assert.Equal("8", profiles[1].Stats[0]);
     }
 
+    private static async Task<(UnitConfiguration Config, IReadOnlyList<RosterProfile> Profiles)> ProfilesOnTheSheet(
+        FactionKey faction, string name)
+    {
+        var unit = (await TestHelpers.RepoFor(GameSystems.War).GetUnitsAsync(faction)).Single(u => u.Name == name);
+        var config = Configure(unit);
+        return (config, Only(MakeBuilder().Build(MakeList(config) with { Faction = faction })).Profiles);
+    }
+
+    // The nine stats as the sheet prints them, a missing one as "*".
+    private static string[] StatsOf(ProfileEntry p) =>
+        new[] { p.M, p.WS, p.BS, p.S, p.T, p.W, p.I, p.A, p.Ld }.Select(v => v?.ToString() ?? "*").ToArray();
+
+    /// <summary>A handler or an alternative profile does not fight, but the sheet still prints it as the book does.</summary>
+    [Theory]
+    [InlineData(FactionKey.DarkElves, "War Hydra", "Beastmaster Apprentice")]
+    [InlineData(FactionKey.HighElves, "Flamespyre Phoenix", "Frostheart Phoenix")]
+    [InlineData(FactionKey.ChaosDwarfs, "Hellcannon", "Chaos Dwarf Handler")]
+    public async Task A_SecondProfileThatDoesNotFight_StillGetsItsOwnLine(FactionKey faction, string name, string second)
+    {
+        var (config, profiles) = await ProfilesOnTheSheet(faction, name);
+
+        Assert.Null(config.MountProfile);
+        Assert.Equal(new[] { name, second }, profiles.Select(p => p.Name));
+        Assert.Equal(StatsOf(config.SecondProfile!), profiles[1].Stats);
+    }
+
+    [Theory]
+    [InlineData(FactionKey.DarkElves, "Dark Riders", "Dark Steed")]
+    [InlineData(FactionKey.DarkElves, "Cold One Chariot", "Charioteer")]
+    public async Task A_FightingMountOrCrew_PrintsItsProfileAsBefore(FactionKey faction, string name, string second)
+    {
+        var (config, profiles) = await ProfilesOnTheSheet(faction, name);
+
+        Assert.Equal(2, profiles.Count);
+        Assert.Equal(second, profiles[1].Name);
+        Assert.Equal(StatsOf(config.MountProfile!), profiles[1].Stats);
+    }
+
     // ─── Saves ───────────────────────────────────────────────────
 
     [Fact]

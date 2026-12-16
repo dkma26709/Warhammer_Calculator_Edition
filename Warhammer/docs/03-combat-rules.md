@@ -162,7 +162,7 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 ### Stomp (X)
 - Additional X automatic hits, resolved at model's Strength
 - Always Strikes Last
-- Only against models with Line of Sight ≤ 1 (≤ 2 if stomper is a Monster)
+- Only against models with Line of Sight ≤ 1 (≤ 3 if stomper is a Monster)
 - Special rules from model's normal attacks do NOT apply to Stomps (unless specified)
 
 ### Multiple Wounds (X)
@@ -228,8 +228,9 @@ which `GameDataRepository` maps by name to `BaseTroopType` and resolves into `Tr
 and thence `TroopTypeInfo`. A type with no member, or a member with no type, throws on load,
 naming core-rules.json, rather than falling back to another type's figures.
 
-The tables below record the wap-v2 and wap-v3 books' Troop Types chapters (p71–76), from before
-those systems were switched off; for WAR, core-rules.json is the source of truth, not this document.
+The tables below record the wap-v2 and wap-v3 books' Troop Types chapters (p71–76), which those
+systems kept in their own `troop-types.json`, unread since they were switched off; for WAR,
+core-rules.json is the source of truth, not this document (`docs/data-models.md` tabulates it).
 
 ### Rank width, Unit Strength and supporting attacks
 
@@ -249,8 +250,9 @@ than as rider plus mount.
 | Monstrous Beasts | 3 | 2 | **v2 2 / v3 3** | – | **v2 2 / v3 3** |
 | Chariots, Monsters, Shrines, War Machines | 1 (no rank bonus) | 3 | 0 | – | 0 |
 
-† wap-v3 drops Large Infantry as a troop type. One v3 entry still names it (Zoggrok
-Anvilsmasha), so the row is kept with the wap-v2 figures rather than letting a lookup throw.
+† wap-v2's figures. wap-v3 drops Large Infantry as a troop type, though one v3 entry still names
+it (Zoggrok Anvilsmasha), and WAR has none: `BaseTroopType` has no member for it, so the name
+parses as Infantry.
 
 wap-v3 bars mounts from supporting attacks outright: *"Mounts are not allowed to make
 supporting attacks."*
@@ -357,7 +359,7 @@ These are derived from the rule descriptions above:
 8. **Frenzy + Frenzy (dual source)**: +1 Attack (additional), must always pursue.
 9. **KB + KB (dual source)**: Triggers on 5+ instead of 6.
 10. **Mighty Blow + Mighty Blow**: Cumulative (add both values).
-11. **Multiple sources of Impact Hits**: Never added. A fixed count is used over a roll, the higher of two fixed counts, and of two rolls the unit's own over its troop type's or a modifier's.
+11. **Multiple sources of Impact Hits**: Never added. A fixed count is used over a roll; of two fixed counts, the higher; of two rolls, the unit's (its own, else its troop type's) over a modifier's (`ParsedSpecialRules.WithGranted`, `Merge`, `ImpactHitFormula`).
 12. **Natural 1 always misses To Hit, natural 6 always hits** (regardless of modifiers).
 13. **Impact Hits/Stomps**: Model's special rules do NOT apply to these unless specified.
 14. **Ethereal vs mundane**: Ward Save 2+. Ethereal vs magical: Ward Save 5+.
@@ -611,9 +613,10 @@ function ResolveImpactHits(charger, target, rng):
     impactHits = ImpactHitFormula.For(charger).Roll(rng)
     if impactHits == 0: return 0
 
-    // Impact Hits use the mount's S where the second profile is a mount (cavalry, a character's
-    // monster), else the priced model's: a chariot's or crewed monster's body, not its crew
-    strength = charger.ImpactHitStrength()
+    // Impact Hits, like a Stomp, use the body's S: the mount where the priced model rides one with
+    // T or W (cavalry, a character's monster, Esske, Ghurk), else the priced model's own: a
+    // chariot's or crewed monster's body, not its crew, and Ku'gath, whose Palanquin has neither
+    strength = charger.BodyProfile.S ?? charger.PrimaryProfile.S ?? 3
 
     // Roll to wound, armour saves, ward saves (no Parry)
     // Model's special rules do NOT apply (no Poison, KB, etc.)
