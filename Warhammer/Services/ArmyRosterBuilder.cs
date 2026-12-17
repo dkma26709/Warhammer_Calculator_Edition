@@ -114,9 +114,10 @@ public class ArmyRosterBuilder
         cfg.ModelCount <= 1 ? "1 model" : $"{cfg.ModelCount} models";
 
     /// <summary>
-    /// The rider's line, then the mount's. Printed whenever the book gives the entry a second
-    /// profile, including one that does not fight, a War Hydra's handler or the Frostheart
-    /// Phoenix — the sheet is there to save looking it up, whether or not it gets its own attacks.
+    /// The priced profile's line, then the second profile's. Printed whenever the book gives the
+    /// entry a second profile, including one that does not fight: a War Hydra's handler, the
+    /// Frostheart Phoenix, or a champion such as the Dark Elf Slaves' Slavemaster — the sheet is
+    /// there to save looking it up, whether or not it gets its own attacks.
     /// </summary>
     private static IReadOnlyList<RosterProfile> Profiles(UnitConfiguration cfg)
     {

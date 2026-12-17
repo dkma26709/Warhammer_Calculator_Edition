@@ -118,6 +118,7 @@ public static class TestHelpers
     /// Equipment strings are parsed and resolved to domain objects. Whether the mount profile
     /// fights is <see cref="UnitConfiguration.ResolveMountRole"/>'s call, as in the repository:
     /// a Monster or Monstrous Creature needs <paramref name="mount"/> or <paramref name="crew"/>.
+    /// As there, the mount takes only the rules scoped to it by name, "Hatred (Horse only)".
     /// </summary>
     public static Unit MakeUnit(
         string name = "Test Unit",
@@ -144,7 +145,6 @@ public static class TestHelpers
         };
 
         var parsedTroopType = TroopTypeInfo.Parse(troopType, repo.GetTroopTypeRules);
-        var parsedRules = ParsedSpecialRules.Parse(specialRules);
 
         // Resolve equipment
         var (weaponStringKeys, armourStringKeys) = EquipmentParser.Parse(equipment);
@@ -168,16 +168,6 @@ public static class TestHelpers
             }
         }
 
-        var baseModel = new Model
-        {
-            Name = name,
-            Stats = primaryProfile,
-            TroopType = parsedTroopType,
-            SpecialRules = parsedRules,
-            Weapons = weapons,
-            Armour = armour,
-        };
-
         // Build the raw UnitEntry for RawEntry
         var profiles = new List<ProfileEntry> { primaryProfile };
         if (mountProfile != null) profiles.Add(mountProfile);
@@ -198,6 +188,20 @@ public static class TestHelpers
         };
 
         var mountRole = UnitConfiguration.ResolveMountRole(rawEntry, primaryProfile, parsedTroopType, mountProfile);
+
+        // As the repository scopes them: the mount gets only the rules the book scopes to it by name.
+        var (parsedRules, mountRules) = UnitConfiguration.ScopeRules(rawEntry, primaryProfile, mountProfile, mountRole);
+
+        var baseModel = new Model
+        {
+            Name = name,
+            Stats = primaryProfile,
+            TroopType = parsedTroopType,
+            SpecialRules = parsedRules,
+            Weapons = weapons,
+            Armour = armour,
+        };
+
         Model? mountModel = null;
         if (mountRole != MountRole.None)
         {
@@ -206,7 +210,7 @@ public static class TestHelpers
                 Name = mountProfile!.Name,
                 Stats = mountProfile,
                 TroopType = parsedTroopType,
-                SpecialRules = parsedRules,
+                SpecialRules = mountRules,
                 Weapons = [],
                 Armour = [],
             };

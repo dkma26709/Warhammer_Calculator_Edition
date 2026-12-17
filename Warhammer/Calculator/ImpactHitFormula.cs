@@ -14,13 +14,17 @@ namespace Warhammer.Calculator;
 /// <param name="OgreCharge">At least one hit per front-rank model.</param>
 public sealed record ImpactHitFormula(int? PerModel, string? Dice, int FrontRank, bool OgreCharge)
 {
-    /// <summary>The unit's formula, from its effective rules, a troop type's included.</summary>
+    /// <summary>
+    /// The unit's formula, from its effective rules, a troop type's included, or else from the
+    /// rules the book scopes to its mount: "Impact Hits (D6+1) (Zlaaq only)". Ogre Charge is the unit's.
+    /// </summary>
     public static ImpactHitFormula For(UnitConfiguration unit)
     {
         var rules = unit.EffectiveSpecialRules;
+        var impact = rules.ImpactHits.HasValue || rules.ImpactHitsRoll != null ? rules : unit.MountSpecialRules;
         return new ImpactHitFormula(
-            rules.ImpactHits,
-            rules.ImpactHits.HasValue ? null : rules.ImpactHitsRoll,
+            impact.ImpactHits,
+            impact.ImpactHits.HasValue ? null : impact.ImpactHitsRoll,
             unit.ModelsInFrontRank,
             rules.OgreCharge);
     }

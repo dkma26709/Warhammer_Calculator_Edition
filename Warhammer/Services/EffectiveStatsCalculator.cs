@@ -105,7 +105,7 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
         int mountAttacks = unit.MountAttacks();
 
         // To-hit
-        int attackerWS = unit.PrimaryProfile.WS ?? 1;
+        int attackerWS = unit.FighterProfile.WS ?? 1;
         int toHitNeeded = repo.GetToHitRequirement(attackerWS, opponent.BestWS).FirstRoll ?? 6;
 
         // To-wound
@@ -127,8 +127,7 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
         }
         int opponentS = opponent.EffectiveStrength(
             opponentWeapon, opponentIsCharging, context.CombatRound, opponentWeaponMB);
-        var opponentRules = opponent.EffectiveSpecialRules;
-        int opponentAP = opponentRules.ArmourPiercing ?? 0;
+        int opponentAP = opponent.FighterRules.ArmourPiercing ?? 0;
         int strengthMod = repo.GetArmourSaveModifier(opponentS);
         int armourSave = unit.EffectiveArmourSave(opponentS, opponentAP, strengthMod);
 
@@ -145,21 +144,25 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
         // Base contact
         int baseContact = BaseContactCalculator.ModelsInBaseContact(unit, opponent);
 
+        // The rules arming the unit's own attacks, a crew's where it fights in its body's place
+        var fighterRules = unit.FighterRules;
+
         // Strike order, by the formula the engine sorts its attack groups with
         int strikePriority = CombatResolver.StrikePriority(
-            effectiveI, unitRules.AlwaysStrikesFirst, unitRules.AlwaysStrikesLast);
+            effectiveI, fighterRules.AlwaysStrikesFirst, fighterRules.AlwaysStrikesLast);
 
         return new EffectiveStats
         {
             BaseContact = baseContact,
             TotalAttacks = totalAttacks,
             MountAttacks = mountAttacks,
-            HasMount = unit.HasMount,
+            // A crew that fights as the rider makes no second attack, as the engine fields none.
+            HasMount = unit.HasMount && !unit.CrewFightsAsRider,
             EffectiveStrength = effectiveS,
             EffectiveInitiative = effectiveI,
             ToHitNeeded = toHitNeeded,
             ToWoundNeeded = toWoundNeeded,
-            HasPoison = unitRules.PoisonedAttacks,
+            HasPoison = fighterRules.PoisonedAttacks,
             ArmourSave = armourSave,
             WardSave = bestWard,
             ImpactHits = impactHits,
