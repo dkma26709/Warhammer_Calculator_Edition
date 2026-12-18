@@ -51,7 +51,7 @@ public class ArmyListSerializer
         Composition = list.Overrides.IsEmpty ? null : list.Overrides,
     };
 
-    private static ArmyListUnitDto UnitToDto(UnitConfiguration u) => new()
+    internal static ArmyListUnitDto UnitToDto(UnitConfiguration u) => new()
     {
         UnitName = u.ResolvedUnit.Name,
         CustomName = string.IsNullOrWhiteSpace(u.Loadout.CustomName) ? null : u.Loadout.CustomName.Trim(),
@@ -137,17 +137,7 @@ public class ArmyListSerializer
             return new ImportResult(null, warnings,
                 [$"Faction '{dto.Faction}' is not in the current system '{_system.CurrentSystem}'."]);
 
-        var factionUnits = await _repo.GetUnitsAsync(faction);
-        // A mount and a unit can share a name (High Elves' Great Eagle), and exported data may
-        // repeat an entry outright. A list names a unit it holds, so a non-mount entry wins.
-        var unitsByName = factionUnits
-            .GroupBy(u => u.Name, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(
-                g => g.Key,
-                g => g.FirstOrDefault(u => u.Category != UnitCategory.CharacterMounts) ?? g.First(),
-                StringComparer.OrdinalIgnoreCase);
-        var upgrades = await LoadFactionUpgradesAsync(faction);
-        var itemNames = await LoadMagicItemNamesAsync(faction);
+        var context = await LoadFactionContextAsync(faction);
 
         var list = new ArmyList
         {
@@ -159,17 +149,59 @@ public class ArmyListSerializer
 
         foreach (var entry in dto.Units)
         {
-            if (!unitsByName.TryGetValue(entry.UnitName, out var unit))
-            {
-                warnings.Add($"Unit '{entry.UnitName}' not found in faction '{faction.ToDisplayName()}' — skipped.");
-                continue;
-            }
-
-            var cfg = ApplyUnitDto(unit, entry, upgrades, itemNames, warnings);
-            list.Units.Add(cfg);
+            var cfg = UnitFromDto(context, entry, warnings);
+            if (cfg != null)
+                list.Units.Add(cfg);
         }
 
         return new ImportResult(list, warnings, errors);
+    }
+
+    // ─── Shared with CollectionSerializer ────────────────────────
+
+    /// <summary>
+    /// The faction data a saved unit is resolved against: its units by name, its upgrade entries
+    /// and its magic item names. Loaded once per faction and shared by every unit read from it.
+    /// </summary>
+    internal sealed record FactionImportContext(
+        FactionKey Faction,
+        Dictionary<string, Unit> UnitsByName,
+        Dictionary<string, List<UpgradeEntry>> Upgrades,
+        List<string> ItemNames);
+
+    /// <summary>Loads the data <see cref="UnitFromDto"/> resolves a faction's saved units against.</summary>
+    internal async Task<FactionImportContext> LoadFactionContextAsync(FactionKey faction)
+    {
+        var factionUnits = await _repo.GetUnitsAsync(faction);
+        // A mount and a unit can share a name (High Elves' Great Eagle), and exported data may
+        // repeat an entry outright. A list names a unit it holds, so a non-mount entry wins.
+        var unitsByName = factionUnits
+            .GroupBy(u => u.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                g => g.Key,
+                g => g.FirstOrDefault(u => u.Category != UnitCategory.CharacterMounts) ?? g.First(),
+                StringComparer.OrdinalIgnoreCase);
+        var upgrades = await LoadFactionUpgradesAsync(faction);
+        var itemNames = await LoadMagicItemNamesAsync(faction);
+        return new FactionImportContext(faction, unitsByName, upgrades, itemNames);
+    }
+
+    /// <summary>
+    /// Rebuilds one saved unit against its faction's data, or returns null with a warning when the
+    /// faction no longer has a unit of that name.
+    /// </summary>
+    internal static UnitConfiguration? UnitFromDto(
+        FactionImportContext context,
+        ArmyListUnitDto dto,
+        List<string> warnings)
+    {
+        if (!context.UnitsByName.TryGetValue(dto.UnitName, out var unit))
+        {
+            warnings.Add($"Unit '{dto.UnitName}' not found in faction '{context.Faction.ToDisplayName()}' — skipped.");
+            return null;
+        }
+
+        return ApplyUnitDto(unit, dto, context.Upgrades, context.ItemNames, warnings);
     }
 
     /// <summary>
