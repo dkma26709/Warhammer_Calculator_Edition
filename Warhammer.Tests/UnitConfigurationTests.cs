@@ -112,6 +112,29 @@ public class UnitConfigurationTests
         Assert.Equal(0, config.SteadfastRanks(models));
     }
 
+    // Narrower than a complete rank counts no ranks, as for the rank bonus: 20 Infantry four wide.
+    [Fact]
+    public void SteadfastRanks_Infantry_20Models_Frontage4_CountsNone()
+    {
+        var config = new UnitConfiguration(MakeUnit(unitSize: "20+")) { ModelCount = 20, Frontage = 4 };
+        Assert.Equal(0, config.SteadfastRanks(20));
+    }
+
+    // A lone character stands at frontage 1, no complete rank of its type: against a Monster's 0
+    // it must not count 1 and be Steadfast.
+    [Theory]
+    [InlineData(FactionKey.Dwarfs, "King")]
+    [InlineData(FactionKey.TombKings, "Settra the Imperishable")]
+    public async Task SteadfastRanks_ALoneCharacter_CountsNone(FactionKey faction, string name)
+    {
+        var units = await TestHelpers.Repo.GetUnitsAsync(faction);
+        var character = new UnitConfiguration(units.Single(u => u.Name == name)) { ModelCount = 1 };
+
+        Assert.True(character.TroopType.FormsRanks);
+        Assert.Equal(1, character.Frontage);
+        Assert.Equal(0, character.SteadfastRanks(1));
+    }
+
     [Fact]
     public async Task SteadfastRanks_ALoneChariot_CountsNone()
     {

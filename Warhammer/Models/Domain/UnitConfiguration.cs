@@ -1041,10 +1041,14 @@ public class UnitConfiguration
 
     /// <summary>
     /// The ranks <paramref name="models"/> count for Steadfast: models / frontage, rounded down,
-    /// and none for a troop type that forms no ranks (Monsters, Monstrous Creatures, Shrines, War Machines).
+    /// and, as for the rank bonus, none for a unit narrower than its type's complete rank (a lone
+    /// character at frontage 1) or of a troop type that forms no ranks (Monsters, Monstrous
+    /// Creatures, Shrines, War Machines).
     /// </summary>
     public int SteadfastRanks(int models) =>
-        TroopType.FormsRanks && Frontage > 0 ? models / Frontage : 0;
+        TroopType.FormsRanks && Frontage > 0 && Frontage >= TroopType.MinRankWidth
+            ? models / Frontage
+            : 0;
 
     /// <summary>
     /// Rank bonus for combat resolution. Max +3, requires minimum rank width, and none for a
