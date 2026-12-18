@@ -130,6 +130,20 @@ public class CollectionSerializerTests
     }
 
     [Fact]
+    public async Task Deserialize_ArmyDataCannotBeFetched_ThrowsRatherThanCallingTheFileUnreadable()
+    {
+        string json = CreateSerializer().Serialize(CollectionMatcherTests.CollectionOf(await CollectionMatcherTests.SpearmenEntry(models: 10)));
+        string emptyFolder = Directory.CreateTempSubdirectory().FullName;
+        HttpClient http = new(new FileBasedHttpHandler(emptyFolder)) { BaseAddress = new Uri("http://localhost/") };
+        GameSystemService system = new();
+        system.Initialize(GameSystems.War);
+        GameDataRepository repo = new(new CoreRulesService(http, system), new FactionDataService(http, system), system);
+        CollectionSerializer serializer = new(repo, system, new ArmyListSerializer(repo, system));
+
+        await Assert.ThrowsAsync<CollectionDataUnavailableException>(() => serializer.DeserializeAsync(json));
+    }
+
+    [Fact]
     public async Task Serialize_EmptyNote_IsLeftOut()
     {
         Collection original = CollectionMatcherTests.CollectionOf(await CollectionMatcherTests.SpearmenEntry(models: 10));

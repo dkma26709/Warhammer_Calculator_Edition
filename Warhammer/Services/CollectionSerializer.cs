@@ -15,6 +15,18 @@ public sealed record CollectionImportResult(
 }
 
 /// <summary>
+/// The army data a collection is read against could not be fetched, so nothing is known about the
+/// collection itself: it is neither readable nor unreadable, and must not be treated as either.
+/// </summary>
+public sealed class CollectionDataUnavailableException : Exception
+{
+    public CollectionDataUnavailableException(Exception inner)
+        : base($"The army data could not be loaded: {inner.Message}", inner)
+    {
+    }
+}
+
+/// <summary>
 /// Collection ↔ JSON. Each entry's unit goes through <see cref="ArmyListSerializer"/>'s own unit
 /// mapping, so a unit reads back from a collection exactly as it does from a list.
 /// </summary>
@@ -74,11 +86,12 @@ public class CollectionSerializer
     {
         // A collection arrives from other people's files as well as our own save, so anything
         // the file does that the mapping did not foresee is an unreadable file, never a crash.
+        // Army data that cannot be fetched says nothing about the file, so that passes through.
         try
         {
             return await ReadAsync(json);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException and not CollectionDataUnavailableException)
         {
             return new CollectionImportResult(null, [], [$"The collection could not be read: {ex.Message}"]);
         }
@@ -116,7 +129,7 @@ public class CollectionSerializer
                 [$"Collection was saved for system '{collectionDto.System}' but the current system is '{_system.CurrentSystem}'."]);
         }
 
-        await _repo.EnsureLoadedAsync();
+        await FetchDataAsync(() => _repo.EnsureLoadedAsync());
 
         Collection collection = new()
         {
@@ -143,25 +156,71 @@ public class CollectionSerializer
 
             if (!contextsByFaction.TryGetValue(faction, out ArmyListSerializer.FactionImportContext? context))
             {
-                context = await _listSerializer.LoadFactionContextAsync(faction);
+                context = await FetchDataAsync(() => _listSerializer.LoadFactionContextAsync(faction));
                 contextsByFaction[faction] = context;
             }
 
-            UnitConfiguration? configuration = ArmyListSerializer.UnitFromDto(context, entryDto.Unit, warnings);
-            if (configuration is null)
+            // One entry the mapping cannot read costs that entry, not the whole collection.
+            CollectionEntry? entry;
+            try
             {
+                entry = ReadEntry(entryDto, faction, context, idsSeen, warnings);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                warnings.Add($"'{entryDto.Unit.UnitName}' could not be read and was skipped ({ex.Message}).");
                 continue;
             }
 
-            // Two entries with one id (an entry pasted twice by hand) cannot be told apart, so a
-            // repeat is read as having none and gets a new one.
-            CollectionEntryDto uniqueDto = idsSeen.Contains(entryDto.Id) ? entryDto with { Id = Guid.Empty } : entryDto;
-            CollectionEntry entry = EntryFromDto(uniqueDto, faction, configuration, warnings);
-            idsSeen.Add(entry.Id);
-            collection.Entries.Add(entry);
+            if (entry is not null)
+            {
+                idsSeen.Add(entry.Id);
+                collection.Entries.Add(entry);
+            }
         }
 
         return new CollectionImportResult(collection, warnings, []);
+    }
+
+    private static CollectionEntry? ReadEntry(
+        CollectionEntryDto entryDto,
+        FactionKey faction,
+        ArmyListSerializer.FactionImportContext context,
+        HashSet<Guid> idsSeen,
+        List<string> warnings)
+    {
+        UnitConfiguration? configuration = ArmyListSerializer.UnitFromDto(context, entryDto.Unit, warnings);
+        if (configuration is null)
+        {
+            return null;
+        }
+
+        // Two entries with one id (an entry pasted twice by hand) cannot be told apart, so a
+        // repeat is read as having none and gets a new one.
+        CollectionEntryDto entryDtoWithFreshId = idsSeen.Contains(entryDto.Id) ? entryDto with { Id = Guid.Empty } : entryDto;
+        return EntryFromDto(entryDtoWithFreshId, faction, configuration, warnings);
+    }
+
+    /// <summary>Runs a fetch of army data, reporting any failure as <see cref="CollectionDataUnavailableException"/>.</summary>
+    private static async Task<T> FetchDataAsync<T>(Func<Task<T>> fetch)
+    {
+        try
+        {
+            return await fetch();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new CollectionDataUnavailableException(ex);
+        }
+    }
+
+    private static async Task FetchDataAsync(Func<Task> fetch)
+    {
+        await FetchDataAsync(async () =>
+        {
+            await fetch();
+            return true;
+        });
     }
 
     private static CollectionEntryDto EntryToDto(CollectionEntry entry)
@@ -207,7 +266,7 @@ public class CollectionSerializer
                 && OptionLayout.IsPinnable(options[optionIndex]);
             if (!pinnable)
             {
-                warnings.Add($"'{configuration.DisplayName}': a pin on option {optionIndex + 1} does not match a gear, mount or upgrade choice and was dropped.");
+                warnings.Add($"'{configuration.DisplayName}': a pin that no longer matches one of its options was dropped.");
                 continue;
             }
 

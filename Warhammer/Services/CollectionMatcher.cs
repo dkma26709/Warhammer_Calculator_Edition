@@ -55,7 +55,7 @@ public class CollectionMatcher
     private static UnitCoverage Allocate(DemandCandidates demand, List<EntrySupply> supplies)
     {
         UnitConfiguration listUnit = demand.ListUnit;
-        int modelsNeeded = ModelsIn(listUnit);
+        int modelsNeeded = listUnit.PhysicalModelCount();
         List<CoverageDraw> draws = new();
         List<string> shortfalls = new();
         int modelsSupplied = 0;
@@ -64,6 +64,13 @@ public class CollectionMatcher
         // entry that has one free, and counts towards the unit's size.
         foreach (CommandRole role in RolesNeeded(listUnit))
         {
+            // A unit smaller than its command group (one model with a full command) is all
+            // command; its size, not its roles, is what it draws.
+            if (modelsSupplied >= modelsNeeded)
+            {
+                break;
+            }
+
             EntrySupply? supplyWithRole = demand.Candidates
                 .FirstOrDefault(supply => supply.RemainingModels > 0 && supply.HasFree(role, listUnit));
             if (supplyWithRole is null)
@@ -122,17 +129,6 @@ public class CollectionMatcher
         }
 
         draws[existingIndex] = draws[existingIndex] with { Models = draws[existingIndex].Models + models };
-    }
-
-    /// <summary>
-    /// The models a unit stands for. A character is one model however it is mounted or what its
-    /// count says; anything else is its model count.
-    /// </summary>
-    private static int ModelsIn(UnitConfiguration configuration)
-    {
-        bool isCharacter = configuration.ResolvedUnit.Category.IsCharacterCategory()
-            || configuration.TroopType.IsCharacter;
-        return isCharacter ? 1 : configuration.ModelCount;
     }
 
     private static IEnumerable<CommandRole> RolesNeeded(UnitConfiguration listUnit)
@@ -256,7 +252,7 @@ public class CollectionMatcher
         public EntrySupply(CollectionEntry entry)
         {
             Entry = entry;
-            RemainingModels = ModelsIn(entry.Configuration);
+            RemainingModels = entry.Configuration.PhysicalModelCount();
         }
 
         public CollectionEntry Entry { get; }
