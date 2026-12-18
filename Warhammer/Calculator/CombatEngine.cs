@@ -289,10 +289,10 @@ public class CombatEngine
                             bool attackerLost = crDiff < 0;
                             var loserState = attackerLost ? ref attackerState : ref defenderState;
                             var loserUnit = attackerLost ? attacker : defender;
-                            int loserRanks = loserState.CurrentModelCount / loserUnit.Frontage;
+                            int loserRanks = loserUnit.SteadfastRanks(loserState.CurrentModelCount);
                             var winnerUnit = attackerLost ? defender : attacker;
                             var winnerState = attackerLost ? ref defenderState : ref attackerState;
-                            int winnerRanks = winnerState.CurrentModelCount / winnerUnit.Frontage;
+                            int winnerRanks = winnerUnit.SteadfastRanks(winnerState.CurrentModelCount);
 
                             // Track who was tested
                             if (attackerLost) roundAttTested[ri]++;
@@ -300,7 +300,7 @@ public class CombatEngine
 
                             var breakResult = BreakTestResolver.Resolve(
                                 Math.Abs(crDiff),
-                                loserUnit.PrimaryProfile.Ld ?? 7,
+                                loserUnit.Leadership,
                                 loserUnit.EffectiveSpecialRules,
                                 loserRanks,
                                 winnerRanks,

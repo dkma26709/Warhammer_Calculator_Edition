@@ -127,14 +127,11 @@ public record TroopTypeInfo
 
     public UnitStrengthRule UnitStrength { get; init; } = UnitStrengthRule.None;
 
-    /// <summary>Upstream's <c>split-profile</c>: never, always, or only when ridden (Monsters, Monstrous Creatures).</summary>
-    public SplitProfileKind SplitProfile { get; init; }
-
     /// <summary>
-    /// Whether the type can field a split profile at all. Whether a unit's second profile
-    /// actually fights is <see cref="UnitConfiguration.HasMount"/>.
+    /// Upstream's <c>split-profile</c>: never, always, or only when ridden (Monsters, Monstrous
+    /// Creatures). Whether a unit's second profile actually fights is <see cref="UnitConfiguration.HasMount"/>.
     /// </summary>
-    public bool HasSplitProfile => SplitProfile != SplitProfileKind.No;
+    public SplitProfileKind SplitProfile { get; init; }
 
     /// <summary>The type's Line of Sight value, which decides what a Stomp can reach.</summary>
     public int LineOfSight { get; init; }

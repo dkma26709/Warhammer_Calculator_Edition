@@ -32,7 +32,8 @@ public class AttackResolver
         int cachedDefenderBaseArmour = -1,
         int cachedEffectiveDefenderI = -1)
     {
-        var attackerRules = attacker.EffectiveSpecialRules;
+        // The rider's attacks are its fighter's: the crew's, rules and all, where it fights in the body's place.
+        var attackerRules = isMountAttack ? attacker.EffectiveSpecialRules : attacker.FighterRules;
         var defenderRules = defender.EffectiveSpecialRules;
         bool isRider = !isMountAttack;
 
@@ -48,7 +49,7 @@ public class AttackResolver
         bool isFirstRound = context.CombatRound == 1;
 
         var weaponRules = isRider ? cachedWeaponRules : null;
-        var profile = isMountAttack ? attacker.MountProfile! : attacker.PrimaryProfile;
+        var profile = isMountAttack ? attacker.MountProfile! : attacker.FighterProfile;
 
         // ── Tree Whack (replaces normal attacks) ──────────────────
         if (attacker.UseTreeWhack && ownRules.TreeWhack)
@@ -297,7 +298,7 @@ public class AttackResolver
     {
         bool isCharging = context.IsCharging(isAttackerSide);
         bool isBeingCharged = context.IsHoldingAgainstCharge(isAttackerSide);
-        var profile = attacker.PrimaryProfile;
+        var profile = attacker.FighterProfile;
         int effectiveStrength = ComputeEffectiveStrength(
             attacker, defender, attackerWeapon, attackerWeaponRules, profile,
             false, isCharging, isBeingCharged, context.CombatRound);
@@ -553,7 +554,7 @@ public class AttackResolver
             ?? _repo.GetWeapon(defender.SelectedWeapon);
         int parryValue = defender.BaseParry(defenderWeapon) ?? 7;
 
-        int defenderS = defender.PrimaryProfile.S ?? 3;
+        int defenderS = defender.FighterProfile.S ?? 3;
         if (attackerStrength >= defenderS + 3 || defender.HasMount)
             parryValue = 7;
 
@@ -618,7 +619,7 @@ public class AttackResolver
         ParsedSpecialRules defenderRules, Random rng)
     {
         int models = attacker.ModelsInFrontRank;
-        int defenderI = defender.PrimaryProfile.I ?? 1;
+        int defenderI = defender.FighterProfile.I ?? 1;
         int wardValue = defenderRules.WardSave ?? 7;
         int regenValue = defenderRules.Regeneration ?? 7;
         int effectiveWard = Math.Min(wardValue, regenValue);

@@ -17,6 +17,11 @@ public readonly record struct DiceExpression(int Count, int Sides, int Modifier)
         @"^([0-9]*)D([0-9]+)(?:([+-])([0-9]+))?$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    // Far past any book's dice, and low enough that an imported override can neither loop for long nor overflow.
+    private const int MaxCount = 100;
+    private const int MaxSides = 100;
+    private const int MaxModifier = 100;
+
     /// <summary>Reads an expression, ignoring case and surrounding whitespace.</summary>
     public static bool TryParse(string? text, out DiceExpression expression)
     {
@@ -38,6 +43,7 @@ public readonly record struct DiceExpression(int Count, int Sides, int Modifier)
         }
 
         if (count < 1 || sides < 1) return false;
+        if (count > MaxCount || sides > MaxSides || Math.Abs(modifier) > MaxModifier) return false;
         expression = new DiceExpression(count, sides, modifier);
         return true;
     }
@@ -46,15 +52,16 @@ public readonly record struct DiceExpression(int Count, int Sides, int Modifier)
         int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out value);
 
     /// <summary>
-    /// Rolls the dice in order, then adds the modifier. One die is one <c>rng.Next</c>, so a
-    /// D6, D3, 2D6 or D6+1 draws from <paramref name="rng"/> as the hand-written rolls before it did.
+    /// Rolls the dice in order, then adds the modifier, never below 0: a D3-2 cannot give wounds back.
+    /// One die is one <c>rng.Next</c>, so a D6, D3, 2D6 or D6+1 draws from <paramref name="rng"/>
+    /// as the hand-written rolls before it did.
     /// </summary>
     public int Roll(Random rng)
     {
         int total = Modifier;
         for (int i = 0; i < Count; i++)
             total += rng.Next(1, Sides + 1);
-        return total;
+        return Math.Max(total, 0);
     }
 
     /// <summary>

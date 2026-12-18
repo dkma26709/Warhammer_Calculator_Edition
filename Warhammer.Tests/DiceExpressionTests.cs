@@ -41,6 +41,31 @@ public class DiceExpressionTests
         Assert.False(DiceExpression.TryParse(text, out _));
     }
 
+    // An imported list's overrides reach the parser: a 2^31-die loop, or a D2147483647 whose
+    // sides + 1 overflows, must not.
+    [Theory]
+    [InlineData("2147483647D6")]
+    [InlineData("D2147483647")]
+    [InlineData("101D6")]
+    [InlineData("D101")]
+    [InlineData("D6+101")]
+    [InlineData("D6-101")]
+    public void TryParse_RejectsMoreThanAHundred(string text)
+    {
+        Assert.False(DiceExpression.TryParse(text, out _));
+    }
+
+    [Theory]
+    [InlineData("100D6", 100, 6, 0)]
+    [InlineData("D100", 1, 100, 0)]
+    [InlineData("D6+100", 1, 6, 100)]
+    [InlineData("D6-100", 1, 6, -100)]
+    public void TryParse_AcceptsUpToAHundred(string text, int count, int sides, int modifier)
+    {
+        Assert.True(DiceExpression.TryParse(text, out var dice));
+        Assert.Equal(new DiceExpression(count, sides, modifier), dice);
+    }
+
     // ─── Sums and text ──────────────────────────────────────────────
 
     [Theory]
@@ -76,6 +101,17 @@ public class DiceExpressionTests
 
         Assert.All(rolls, r => Assert.InRange(r, 3, 13));
         Assert.Contains(rolls, r => r > 7);
+    }
+
+    [Fact]
+    public void D3Minus2_NeverRollsBelowZero()
+    {
+        // A negative roll would hand wounds back through Multiple Wounds.
+        var rng = new Random(5);
+        var rolls = Enumerable.Range(0, 1_000).Select(_ => DiceRoller.Roll("D3-2", rng)).ToList();
+
+        Assert.All(rolls, r => Assert.InRange(r, 0, 1));
+        Assert.Contains(rolls, r => r == 0);
     }
 
     [Fact]

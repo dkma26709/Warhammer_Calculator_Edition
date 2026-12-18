@@ -1,4 +1,5 @@
 using Warhammer.Calculator;
+using Warhammer.Calculator.Models;
 using Warhammer.Models.Domain;
 using Warhammer.Models.Enums;
 
@@ -67,6 +68,44 @@ public class ImpactHitFormulaTests
         // Rolled, not the 1 an expression the grammar cannot read gets: more than one D6 could give.
         var rng = new Random(11);
         Assert.Contains(Enumerable.Range(0, 1_000).Select(_ => formula.Roll(rng)), h => h > 6 * formula.FrontRank);
+    }
+
+    // ─── Impact Hits the book scopes to the mount ──────────────────
+
+    [Theory]
+    [InlineData(FactionKey.Lizardmen, "Lord Mazdamundi", "D6+1")]
+    [InlineData(FactionKey.OgreKingdoms, "Ghark Ironskin", "D3")]
+    public async Task ImpactHitsScopedToTheMount_AreRolled(FactionKey faction, string name, string dice)
+    {
+        // "Impact Hits (D6+1) (Zlaaq only)", "Impact Hits (D3) (Iron Rhinox only)": the mount's, not the unit's.
+        var config = new UnitConfiguration(await Entry(faction, name)) { ModelCount = 1, Frontage = 1 };
+        var formula = ImpactHitFormula.For(config);
+
+        Assert.Null(config.EffectiveSpecialRules.ImpactHitsRoll);
+        Assert.Equal(dice, formula.Dice);
+        Assert.Equal(dice, formula.Text);
+    }
+
+    [Fact]
+    public async Task ChargingMazdamundi_ImpactsAtZlaaqsStrength()
+    {
+        // D6+1 hits (4.5 on average): at Zlaaq's S6 vs T6 half wound, 2.25; at Mazdamundi's S3 0.625.
+        var mazdamundi = new UnitConfiguration(await Entry(FactionKey.Lizardmen, "Lord Mazdamundi"))
+            { ModelCount = 1, Frontage = 1 };
+        Assert.Equal((6, 3), (mazdamundi.BodyProfile.S, mazdamundi.PrimaryProfile.S));
+
+        var resolver = new AttackResolver(TestHelpers.Repo);
+        var target = new UnitConfiguration(TestHelpers.MakeUnit(t: 6, unitSize: "20"))
+            { ModelCount = 20, Frontage = 5 };
+        int targetArmour = resolver.ComputeBaseArmour(target);
+        var context = new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 };
+
+        const int iterations = 2_000;
+        long wounds = 0;
+        for (int seed = 0; seed < iterations; seed++)
+            wounds += resolver.ResolveImpactHits(mazdamundi, target, context, new Random(seed), targetArmour);
+
+        TestHelpers.AssertRate((double)wounds / iterations, 1.95, 2.55, "Mazdamundi impact wounds");
     }
 
     /// <summary>

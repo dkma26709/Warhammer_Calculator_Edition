@@ -22,7 +22,7 @@ public class TroopTypeTests
         Assert.True(info.FormsRanks);
         Assert.Equal(5, info.MinRankWidth);
         Assert.Equal(1, info.MaxSupportingAttacks);
-        Assert.False(info.HasSplitProfile);
+        Assert.Equal(SplitProfileKind.No, info.SplitProfile);
         Assert.False(info.IsCharacter);
     }
 
@@ -41,7 +41,7 @@ public class TroopTypeTests
         Assert.Equal(new UnitStrengthRule(UnitStrengthKind.Value, 2), info.UnitStrength);
         Assert.Equal(3, info.MinRankWidth);
         Assert.Equal(3, info.MaxSupportingAttacks);
-        Assert.False(info.HasSplitProfile);
+        Assert.Equal(SplitProfileKind.No, info.SplitProfile);
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class TroopTypeTests
         Assert.Equal(BaseTroopType.Cavalry, info.BaseType);
         Assert.Equal(new UnitStrengthRule(UnitStrengthKind.Value, 2), info.UnitStrength);
         Assert.Equal(5, info.MinRankWidth);
-        Assert.True(info.HasSplitProfile);
+        Assert.Equal(SplitProfileKind.Yes, info.SplitProfile);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public class TroopTypeTests
         Assert.Equal(1, info.MaxSupportingAttacks);
         Assert.Equal(0, info.MountSupportingAttacks);
         Assert.Equal(3, info.NonSplitSupportingAttacks);
-        Assert.True(info.HasSplitProfile);
+        Assert.Equal(SplitProfileKind.Yes, info.SplitProfile);
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public class TroopTypeTests
         Assert.False(info.FormsRanks);
         Assert.Equal(1, info.MinRankWidth);
         Assert.Equal(0, info.MaxSupportingAttacks);
-        Assert.True(info.HasSplitProfile); // "ridden"
+        Assert.Equal(SplitProfileKind.Ridden, info.SplitProfile);
     }
 
     [Theory]

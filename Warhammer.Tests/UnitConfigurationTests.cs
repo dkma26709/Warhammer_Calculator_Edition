@@ -86,6 +86,93 @@ public class UnitConfigurationTests
         Assert.Equal(0, config.RankBonus);
     }
 
+    // ─── Steadfast ranks ─────────────────────────────────────────
+
+    [Fact]
+    public void SteadfastRanks_Infantry_20Models_Frontage5_Counts4()
+    {
+        var config = new UnitConfiguration(MakeUnit(unitSize: "20+")) { ModelCount = 20, Frontage = 5 };
+        Assert.Equal(4, config.SteadfastRanks(20));
+    }
+
+    // A type with no ranks in core-rules.json counts none, at any model count: a 3-model unit of
+    // Grimhorn Rhinox Riders, frontage 1, used to count 3.
+    [Theory]
+    [InlineData(FactionKey.HighElves, "Flamespyre Phoenix", 1)]
+    [InlineData(FactionKey.OgreKingdoms, "Grimhorn Rhinox Riders", 3)]
+    [InlineData(FactionKey.Skaven, "Plague Furnace", 1)]
+    [InlineData(FactionKey.Dwarfs, "Bolt Thrower", 1)]
+    public async Task SteadfastRanks_ATypeThatFormsNoRanks_CountsNone(FactionKey faction, string name, int models)
+    {
+        var units = await TestHelpers.Repo.GetUnitsAsync(faction);
+        var config = new UnitConfiguration(units.Single(u => u.Name == name)) { ModelCount = models };
+
+        Assert.False(config.TroopType.FormsRanks);
+        Assert.Equal(1, config.Frontage);
+        Assert.Equal(0, config.SteadfastRanks(models));
+    }
+
+    // Narrower than a complete rank counts no ranks, as for the rank bonus: 20 Infantry four wide.
+    [Fact]
+    public void SteadfastRanks_Infantry_20Models_Frontage4_CountsNone()
+    {
+        var config = new UnitConfiguration(MakeUnit(unitSize: "20+")) { ModelCount = 20, Frontage = 4 };
+        Assert.Equal(0, config.SteadfastRanks(20));
+    }
+
+    // A lone character stands at frontage 1, no complete rank of its type: against a Monster's 0
+    // it must not count 1 and be Steadfast.
+    [Theory]
+    [InlineData(FactionKey.Dwarfs, "King")]
+    [InlineData(FactionKey.TombKings, "Settra the Imperishable")]
+    public async Task SteadfastRanks_ALoneCharacter_CountsNone(FactionKey faction, string name)
+    {
+        var units = await TestHelpers.Repo.GetUnitsAsync(faction);
+        var character = new UnitConfiguration(units.Single(u => u.Name == name)) { ModelCount = 1 };
+
+        Assert.True(character.TroopType.FormsRanks);
+        Assert.Equal(1, character.Frontage);
+        Assert.Equal(0, character.SteadfastRanks(1));
+    }
+
+    [Fact]
+    public async Task SteadfastRanks_ALoneChariot_CountsNone()
+    {
+        // Chariots form ranks three wide: one chariot is no complete rank.
+        var units = await TestHelpers.Repo.GetUnitsAsync(FactionKey.HighElves);
+        var chariot = new UnitConfiguration(units.Single(u => u.Name == "Tiranoc Chariot")) { ModelCount = 1 };
+
+        Assert.True(chariot.TroopType.FormsRanks);
+        Assert.Equal(0, chariot.SteadfastRanks(1));
+    }
+
+    // ─── A "*" in A is not a "–" ─────────────────────────────────
+
+    [Fact]
+    public async Task TotalAttacks_AGiantsStarredA_StillMakesOne()
+    {
+        // The Giant prints A "*" beside WS 3, read as null like a "–": it still strikes once a model.
+        var units = await TestHelpers.Repo.GetUnitsAsync(FactionKey.OrcsAndGoblins);
+        var giant = new UnitConfiguration(units.Single(u => u.Name == "Giant")) { ModelCount = 1, Frontage = 1 };
+
+        Assert.Null(giant.PrimaryProfile.A);
+        Assert.Equal(3, giant.PrimaryProfile.WS);
+        Assert.Equal(1, giant.TotalAttacks(isCharging: false, combatRound: 2));
+    }
+
+    [Fact]
+    public async Task TotalAttacks_AWarAltarOfSigmar_MakesNone()
+    {
+        // WS and A "–", no crew named: the altar strikes nothing, its Warhorse fights as the second attack.
+        var units = await TestHelpers.Repo.GetUnitsAsync(FactionKey.TheEmpire);
+        var altar = new UnitConfiguration(units.Single(u => u.Name == "War Altar of Sigmar")) { ModelCount = 1, Frontage = 1 };
+
+        Assert.Null(altar.PrimaryProfile.A);
+        Assert.Null(altar.PrimaryProfile.WS);
+        Assert.False(altar.CrewFightsAsRider);
+        Assert.Equal(0, altar.TotalAttacks(isCharging: false, combatRound: 2));
+    }
+
     [Fact]
     public void MountAttacks_Cavalry_FrontRankOnly()
     {
@@ -125,12 +212,12 @@ public class UnitConfigurationTests
     }
 
     [Fact]
-    public void ResolveProfiles_SingleProfile_NullMount()
+    public void ResolveProfiles_SingleProfile_NullSecond()
     {
         var unit = MakeUnit();
-        var (primary, mount) = UnitConfiguration.ResolveProfiles(unit.RawEntry);
+        var (primary, second) = UnitConfiguration.ResolveProfiles(unit.RawEntry);
         Assert.NotNull(primary);
-        Assert.Null(mount);
+        Assert.Null(second);
     }
 
     [Fact]
@@ -139,9 +226,9 @@ public class UnitConfigurationTests
         var p1 = new ProfileEntry { Name = "Rider", Points = 10 };
         var p2 = new ProfileEntry { Name = "Mount" };
         var unit = new UnitEntry { Name = "Cavalry", Profiles = [p1, p2], TroopType = "Cavalry" };
-        var (primary, mount) = UnitConfiguration.ResolveProfiles(unit);
+        var (primary, second) = UnitConfiguration.ResolveProfiles(unit);
         Assert.Equal("Rider", primary.Name);
-        Assert.Equal("Mount", mount!.Name);
+        Assert.Equal("Mount", second!.Name);
     }
 
     [Fact]

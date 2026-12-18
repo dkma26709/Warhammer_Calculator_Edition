@@ -33,6 +33,12 @@ public class MountRoleTests
     [InlineData(FactionKey.ChaosDwarfs, "Iron Daemon", MountRole.Crew)]
     [InlineData(FactionKey.DarkElves, "Cold One Chariot", MountRole.Crew)]
     [InlineData(FactionKey.DarkElves, "Dark Riders", MountRole.Mount)]
+    [InlineData(FactionKey.HighElves, "Tiranoc Chariot", MountRole.Crew)]
+    // Drawn by beasts, no crew named: a second profile with T or W is the chariot the priced model
+    // rides; one without is the beasts that draw the priced body.
+    [InlineData(FactionKey.TombKings, "Settra the Imperishable", MountRole.Mount)]
+    [InlineData(FactionKey.Dwarfs, "Beer Cart", MountRole.Crew)]
+    [InlineData(FactionKey.TombKings, "Skeleton Chariot", MountRole.Crew)]
     // No mount or crew named, but one profile has neither T nor W: one model in two profiles.
     [InlineData(FactionKey.DaemonsOfChaos, "Ku'gath Plaguefather", MountRole.Mount)]
     [InlineData(FactionKey.DaemonsOfChaos, "Syll'Esske", MountRole.Mount)]
@@ -49,6 +55,17 @@ public class MountRoleTests
         Assert.Equal(expected != MountRole.None, config.HasMount);
         if (expected == MountRole.None)
             Assert.Equal(0, config.MountAttacks());
+    }
+
+    [Fact]
+    public async Task Settra_RidesTheChariotOfTheGods()
+    {
+        // Settra (T5 W4 A5) rides the Chariot of the Gods (T5 W5 A "–"), drawn by Skeletal Steeds.
+        var settra = new UnitConfiguration(await Entry(FactionKey.TombKings, "Settra the Imperishable"));
+
+        Assert.Equal(MountRole.Mount, settra.MountRole);
+        Assert.Equal("Chariot of the Gods", settra.BodyProfile.Name);
+        Assert.Equal("Settra the Imperishable", settra.FighterProfile.Name);
     }
 
     [Fact]

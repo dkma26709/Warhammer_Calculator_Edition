@@ -115,8 +115,10 @@ name in an entry's `troopType`, Large Infantry among them, parses as Infantry.
 | Shrine | none (1) | 0 / 0 / 0 | 1 per Wound | Yes | 1 | — |
 | War Machine | none (1) | 0 / 0 / 0 | 1 per crew | Yes | 1 | Cumbersome, Move or Fire |
 
-- `ranks`: models wide for a complete rank (`MinRankWidth`, the default frontage). Null ("none")
-  means the type forms no ranks (`FormsRanks` false): no rank bonus, and a frontage of 1.
+- `ranks`: models wide for a complete rank (`MinRankWidth`, the default frontage). A unit
+  narrower than that, a lone character at frontage 1 among them, has no rank bonus and no ranks
+  for Steadfast. Null ("none") means the type forms no ranks (`FormsRanks` false): no rank bonus,
+  no ranks for Steadfast (`UnitConfiguration.SteadfastRanks`), and a frontage of 1.
 - Supporting attacks: a bare number in the file is the rider's and the no-split figure alike; an
   object gives `rider`, `mount` and `without-split-profile`; null (no section) is 0 throughout.
   `MaxSupportingAttacks` is the rider's, `MountSupportingAttacks` the mount's (0 in every WAR type),
@@ -130,6 +132,11 @@ name in an entry's `troopType`, Large Infantry among them, parses as Infantry.
 Ridden: only when the entry names a `mount` or `crew`, or when either profile has neither T nor W (one
 model in two profiles, Ku'gath and his Palanquin). Whether a unit's second profile fights, and as
 its mount or its crew, is `UnitConfiguration.ResolveMountRole`; `Unit.Mount` is set exactly when it does.
+An entry that names `drawnBy` but no crew rides a second profile with T or W as its mount (Settra's
+Chariot of the Gods); one without either is the beasts that draw the priced body, its crew (a Beer
+Cart's Draft Pony). Where the entry names a crew and the priced body's WS and A are "–", the crew fights in
+the body's place (`UnitConfiguration.CrewFightsAsRider`, `FighterProfile`, `FighterRules`).
+`UnitConfiguration.ScopeRules` gives each of the two profiles the rules the book scopes to it by name.
 `Unit.SecondProfile` (and `UnitConfiguration.SecondProfile`) keeps the second profile either way, for
 display. `UnitConfiguration.ResolveProfiles` picks it: the first profile other than the priced one, or,
 where the priced one has neither T nor W, the first other profile that has either (The Glottkin's Ghurk, Glutos

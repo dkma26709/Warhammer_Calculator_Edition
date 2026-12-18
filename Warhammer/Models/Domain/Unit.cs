@@ -25,7 +25,8 @@ public sealed record Unit
 
     /// <summary>
     /// The second profile's model when it fights (see <see cref="MountRole"/>): a mount, or a
-    /// chariot's or crewed monster's crew. Null exactly when <see cref="MountRole"/> is None.
+    /// chariot's or crewed monster's crew, which fights in the body's place where the body has no
+    /// attacks (<see cref="UnitConfiguration.CrewFightsAsRider"/>). Null exactly when <see cref="MountRole"/> is None.
     /// </summary>
     public Model? Mount { get; init; }
 
@@ -141,9 +142,12 @@ public enum MountRole
     /// <summary>It does not fight: no second profile, or an unridden monster's handler or alternative profile.</summary>
     None,
 
-    /// <summary>The priced model rides it: a cavalry mount, a character's monster.</summary>
+    /// <summary>The priced model rides it: a cavalry mount, a character's monster, Settra's Chariot of the Gods.</summary>
     Mount,
 
-    /// <summary>It rides, crews or draws the priced model: a chariot's crew, a crewed monster's.</summary>
+    /// <summary>
+    /// It rides, crews or draws the priced model: a chariot's crew, a crewed monster's, a Beer
+    /// Cart's pony. A named crew fights in place of a body with no attacks.
+    /// </summary>
     Crew,
 }

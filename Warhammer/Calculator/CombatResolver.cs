@@ -186,7 +186,7 @@ public class CombatResolver
         attacker.ModelCount = attackerState.CurrentModelCount;
         defender.ModelCount = defenderState.CurrentModelCount;
 
-        if (attacker.EffectiveSpecialRules.Deathblow && attModelsKilledInMelee > 0)
+        if (attacker.FighterRules.Deathblow && attModelsKilledInMelee > 0)
         {
             int deathblowWounds = ResolveDeathblows(attacker, defender, attModelsKilledInMelee, context, rng);
             int capped = Math.Min(deathblowWounds, defenderState.TotalRemainingHP);
@@ -195,7 +195,7 @@ public class CombatResolver
             defender.ModelCount = defenderState.CurrentModelCount;
         }
 
-        if (defender.EffectiveSpecialRules.Deathblow && defModelsKilledInMelee > 0)
+        if (defender.FighterRules.Deathblow && defModelsKilledInMelee > 0)
         {
             int deathblowWounds = ResolveDeathblows(defender, attacker, defModelsKilledInMelee, context, rng);
             int capped = Math.Min(deathblowWounds, attackerState.TotalRemainingHP);
@@ -272,14 +272,14 @@ public class CombatResolver
     }
 
     /// <summary>
-    /// The Initiative a unit's rider strikes at: its weapon's modifiers apply, except to a
-    /// Swordmaster, who keeps its profile Initiative.
+    /// The Initiative a unit's rider strikes at, its fighter's (<see cref="UnitConfiguration.FighterProfile"/>):
+    /// its weapon's modifiers apply, except to a Swordmaster, who keeps its profile Initiative.
     /// </summary>
     public static int RiderInitiative(UnitConfiguration unit, ParsedWeaponRules weaponRules,
         bool isCharging, bool isBeingCharged, int combatRound)
     {
-        int baseI = unit.PrimaryProfile.I ?? 1;
-        return unit.EffectiveSpecialRules.Swordmaster
+        int baseI = unit.FighterProfile.I ?? 1;
+        return unit.FighterRules.Swordmaster
             ? baseI
             : weaponRules.ApplyToInitiative(baseI, isCharging, isBeingCharged, combatRound);
     }
@@ -308,7 +308,7 @@ public class CombatResolver
 
         bool isCharging = context.IsCharging(isAttackerSide);
         bool isBeingCharged = context.IsHoldingAgainstCharge(isAttackerSide);
-        var unitRules = unit.EffectiveSpecialRules;
+        var unitRules = unit.FighterRules;
         int effectiveI = RiderInitiative(unit, weaponRules, isCharging, isBeingCharged, context.CombatRound);
 
         int defenderParry = _attackResolver.ComputeDefenderParry(opponent, unit, weapon, weaponRules, context, isAttackerSide);
@@ -339,7 +339,8 @@ public class CombatResolver
     private void AddMountGroup(List<AttackGroup> groups,
         UnitConfiguration unit, UnitConfiguration opponent, bool isAttackerSide)
     {
-        if (!unit.HasMount) return;
+        // A crew that fights in its body's place has already fought as the rider.
+        if (!unit.HasMount || unit.CrewFightsAsRider) return;
 
         groups.Add(new AttackGroup
         {
@@ -354,7 +355,7 @@ public class CombatResolver
             CachedWeaponRules = null,
             CachedDefenderParry = 7,
             CachedDefenderBaseArmour = _attackResolver.ComputeBaseArmour(opponent),
-            CachedEffectiveDefenderI = opponent.PrimaryProfile.I ?? 1
+            CachedEffectiveDefenderI = opponent.FighterProfile.I ?? 1
         });
     }
 
@@ -382,15 +383,15 @@ public class CombatResolver
         int slainCount, CombatContext context, Random rng)
     {
         var targetRules = target.EffectiveSpecialRules;
-        var deathblowerRules = deathblower.EffectiveSpecialRules;
+        var deathblowerRules = deathblower.FighterRules;
 
         int targetWS = target.BestWS;
         if (targetRules.Minus1WSToAttackers)
             targetWS = Math.Max(1, targetWS + 1);
-        int toHitNeeded = _repo.GetToHitRequirement(deathblower.PrimaryProfile.WS ?? 1, targetWS).FirstRoll ?? 6;
+        int toHitNeeded = _repo.GetToHitRequirement(deathblower.FighterProfile.WS ?? 1, targetWS).FirstRoll ?? 6;
         if (targetRules.Minus1ToBeHit)
             toHitNeeded = Math.Min(toHitNeeded + 1, 6);
-        int strength = deathblower.PrimaryProfile.S ?? 3;
+        int strength = deathblower.FighterProfile.S ?? 3;
         var toWoundNeeded = _repo.GetToWoundRequirement(strength, target.BestT);
         int strengthMod = _repo.GetArmourSaveModifier(strength);
 
