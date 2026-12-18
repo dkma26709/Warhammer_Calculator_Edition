@@ -21,7 +21,7 @@ public sealed record CollectionEntryDto
     public ArmyListUnitDto Unit { get; init; } = new();
     public CollectionPinsDto Pins { get; init; } = new();
 
-    // OptionFingerprint of the unit's options when saved; absent in files from before it existed.
+    // Additive field: OptionFingerprint.Of the unit's options when saved; null when the file carries none.
     public string? OptionsFingerprint { get; init; }
 
     // Omitted from the written JSON when empty.
@@ -35,4 +35,13 @@ public sealed record CollectionPinsDto
     public bool Musician { get; init; }
     public bool StandardBearer { get; init; }
     public bool CommandUpgrades { get; init; }
+}
+
+/// <summary>Wire format for one shelved collection; the shelf is a JSON array of these.</summary>
+public sealed record ShelvedCollectionDto
+{
+    public Guid Id { get; init; }
+    public string Reason { get; init; } = "";
+    public DateTimeOffset ShelvedAt { get; init; }
+    public string Json { get; init; } = "";
 }

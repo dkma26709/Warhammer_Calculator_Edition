@@ -108,7 +108,7 @@ public class CollectionMatcherTests
 
         ModelsShort modelsShort = Assert.IsType<ModelsShort>(Assert.Single(result.Units[1].Shortfalls));
         Assert.Equal(14, modelsShort.Count);
-        Assert.Equal(new TooFewFit(ModelsThatFit: 16, UsedByOtherUnits: 10), Assert.Single(modelsShort.Reasons));
+        Assert.Equal(new TooFewFit { ModelsThatFit = 16, UsedByOtherUnits = 10 }, Assert.Single(modelsShort.Reasons));
     }
 
     [Fact]

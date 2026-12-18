@@ -3,7 +3,7 @@ namespace Warhammer.Models.Domain;
 /// <summary>How far a collection covers an army list, one line per list unit in list order.</summary>
 public sealed record CollectionCheckResult
 {
-    /// <summary>The validation code of a collection shortfall, so a page can replace its own.</summary>
+    /// <summary>The validation code of a collection shortfall, so the Builder can remove its earlier ones before adding new.</summary>
     public const string ShortIssueCode = "COLLECTION_SHORT";
 
     public required IReadOnlyList<UnitCoverage> Units { get; init; }

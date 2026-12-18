@@ -189,7 +189,7 @@ public class CollectionMatcher
         }
         else if (fittingModelsOwned > 0)
         {
-            reasons.Insert(0, new TooFewFit(fittingModelsOwned, usedByOtherUnits));
+            reasons.Insert(0, new TooFewFit { ModelsThatFit = fittingModelsOwned, UsedByOtherUnits = usedByOtherUnits });
         }
 
         return new ModelsShort(modelsShort, reasons);
@@ -221,11 +221,13 @@ public class CollectionMatcher
                 continue;
             }
 
-            return new PinnedDifferently(
-                optionIndex,
-                listUnit.DescribeChoicesIn(optionIndex),
-                owned.DescribeChoicesIn(optionIndex),
-                owned.PhysicalModelCount());
+            return new PinnedDifferently
+            {
+                OptionIndex = optionIndex,
+                Needed = listUnit.DescribeChoicesIn(optionIndex),
+                Pinned = owned.DescribeChoicesIn(optionIndex),
+                ModelsPinned = owned.PhysicalModelCount(),
+            };
         }
 
         return null;

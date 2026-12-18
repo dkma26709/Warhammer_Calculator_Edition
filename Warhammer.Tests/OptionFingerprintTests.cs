@@ -30,10 +30,18 @@ public class OptionFingerprintTests
     }
 
     [Fact]
-    public void Of_KnownInput_IsStableAcrossRuns()
+    public void Of_NoOptions_IsTheEmptyDigest()
     {
         Assert.Equal(OptionFingerprint.Of([]), OptionFingerprint.Of(null));
         Assert.Equal("cbf29ce484222325", OptionFingerprint.Of([]));
+    }
+
+    [Fact]
+    public void Of_KnownOptions_GivesTheDigestSavedCollectionsCarry()
+    {
+        // Every saved entry carries this digest; a change to what goes into it, or how, would make
+        // every collection warn on its next load. Change this value only on purpose.
+        Assert.Equal("2431545c37c44eee", OptionFingerprint.Of(Weapons("Spears", "Halberds")));
     }
 
     private static List<UnitOption> Weapons(params string[] names)

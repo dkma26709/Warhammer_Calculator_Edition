@@ -274,9 +274,12 @@ else
                                         }
                                         else
                                         {
-                                            <small class="text-warning fw-bold d-block" title="@string.Join("; ", coverage.ShortfallTexts)">
+                                            @* The count alone can read as covered (every model owned, but no Leader),
+                                               so a short unit says what is missing instead. *@
+                                            string shortfalls = string.Join("; ", coverage.ShortfallTexts);
+                                            <small class="text-warning fw-bold d-block" title="@shortfalls">
                                                 <StatusIcon Severity="ValidationSeverity.Warning" Size="12" />
-                                                covered @coverage.ModelsSupplied / @coverage.ModelsNeeded: @string.Join("; ", coverage.ShortfallTexts)
+                                                not covered: @shortfalls
                                             </small>
                                         }
                                     }
@@ -849,7 +852,18 @@ else
             return;
         }
 
-        CollectionImportResult result = await CollectionSerializer.DeserializeAsync(saved);
+        // The Builder only reads the collection, so a collection it cannot read or data it cannot
+        // fetch leaves the check off; the collection page is where either is dealt with.
+        CollectionImportResult result;
+        try
+        {
+            result = await CollectionSerializer.DeserializeAsync(saved);
+        }
+        catch (CollectionDataUnavailableException)
+        {
+            return;
+        }
+
         if (result.Success)
         {
             _myCollection = result.Collection;

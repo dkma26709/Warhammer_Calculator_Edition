@@ -1,41 +1,45 @@
+using System.Text.Json;
 using Microsoft.JSInterop;
+using Warhammer.Models.Domain;
 
 namespace Warhammer.Services;
 
 /// <summary>
 /// Where this player's collection is kept, as the JSON <see cref="CollectionSerializer"/> writes,
-/// for the current game system. Two slots: the collection itself, and one set-aside copy that an
-/// edit must not overwrite (see <see cref="ArmyListStorage.CollectionSetAsideKey"/>). The pages
-/// read and write only through this, so a store behind a login replaces it in one registration.
+/// for the current game system: the collection itself, and the shelf of saved copies no edit may
+/// overwrite. The pages read and write only through this, so a store behind a login replaces it in
+/// one registration. Every write says whether it landed, so a page can keep a copy until its replacement is written.
 /// </summary>
 public interface ICollectionStore
 {
     /// <summary>The saved collection, or null when there is none or the store cannot be read.</summary>
     Task<string?> LoadAsync();
 
-    /// <summary>Saves the collection. A store that cannot be written leaves it on screen, unsaved.</summary>
-    Task SaveAsync(string json);
+    /// <summary>Saves the collection.</summary>
+    /// <returns>Whether it was written.</returns>
+    Task<bool> SaveAsync(string json);
 
     /// <summary>Removes the saved collection.</summary>
-    Task ClearAsync();
+    /// <returns>Whether it was removed.</returns>
+    Task<bool> ClearAsync();
 
-    /// <summary>The set-aside copy, or null when there is none or the store cannot be read.</summary>
-    Task<string?> LoadSetAsideAsync();
+    /// <summary>The shelf, newest first; empty when there is none or the store cannot be read.</summary>
+    Task<IReadOnlyList<ShelvedCollection>> LoadShelfAsync();
 
-    /// <summary>Keeps <paramref name="json"/> as the set-aside copy, replacing any earlier one.</summary>
-    Task SetAsideAsync(string json);
-
-    /// <summary>Removes the set-aside copy.</summary>
-    Task ClearSetAsideAsync();
+    /// <summary>Replaces the shelf with <paramref name="shelf"/>.</summary>
+    /// <returns>Whether it was written.</returns>
+    Task<bool> SaveShelfAsync(IReadOnlyList<ShelvedCollection> shelf);
 }
 
 /// <summary>
 /// <see cref="ICollectionStore"/> over the browser's localStorage, under the per-system keys in
-/// <see cref="ArmyListStorage"/>. Storage that is unavailable (private mode, a full quota) reads
-/// as empty and drops writes, so the page keeps working on what is on screen.
+/// <see cref="ArmyListStorage"/>. Storage that cannot be read (private mode) reads as empty; a write
+/// it refuses (a full quota) reports false.
 /// </summary>
 public class LocalStorageCollectionStore : ICollectionStore
 {
+    private static readonly JsonSerializerOptions ShelfJsonOptions = new(JsonSerializerDefaults.Web);
+
     private readonly IJSRuntime _js;
     private readonly GameSystemService _system;
 
@@ -47,36 +51,71 @@ public class LocalStorageCollectionStore : ICollectionStore
 
     private string CollectionKey => ArmyListStorage.CollectionKey(_system.CurrentSystem);
 
-    private string SetAsideKey => ArmyListStorage.CollectionSetAsideKey(_system.CurrentSystem);
+    private string ShelfKey => ArmyListStorage.CollectionShelfKey(_system.CurrentSystem);
 
-    public Task<string?> LoadAsync()
+    public async Task<string?> LoadAsync()
     {
-        return ReadAsync(CollectionKey);
+        return await ReadAsync(CollectionKey);
     }
 
-    public Task SaveAsync(string json)
+    public async Task<bool> SaveAsync(string json)
     {
-        return WriteAsync(CollectionKey, json);
+        return await WriteAsync(CollectionKey, json);
     }
 
-    public Task ClearAsync()
+    public async Task<bool> ClearAsync()
     {
-        return RemoveAsync(CollectionKey);
+        return await RemoveAsync(CollectionKey);
     }
 
-    public Task<string?> LoadSetAsideAsync()
+    public async Task<IReadOnlyList<ShelvedCollection>> LoadShelfAsync()
     {
-        return ReadAsync(SetAsideKey);
+        string? json = await ReadAsync(ShelfKey);
+        if (json is null)
+        {
+            return [];
+        }
+
+        List<ShelvedCollectionDto>? shelfDtos;
+        try
+        {
+            shelfDtos = JsonSerializer.Deserialize<List<ShelvedCollectionDto>>(json, ShelfJsonOptions);
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+
+        // A copy whose reason this build does not know still keeps its collection.
+        return (shelfDtos ?? [])
+            .Where(shelvedDto => !string.IsNullOrWhiteSpace(shelvedDto.Json))
+            .Select(shelvedDto => new ShelvedCollection
+            {
+                Id = shelvedDto.Id,
+                Reason = Enum.TryParse(shelvedDto.Reason, out ShelfReason reason) ? reason : ShelfReason.WouldNotOpen,
+                ShelvedAt = shelvedDto.ShelvedAt,
+                Json = shelvedDto.Json,
+            })
+            .ToList();
     }
 
-    public Task SetAsideAsync(string json)
+    public async Task<bool> SaveShelfAsync(IReadOnlyList<ShelvedCollection> shelf)
     {
-        return WriteAsync(SetAsideKey, json);
-    }
+        if (shelf.Count == 0)
+        {
+            return await RemoveAsync(ShelfKey);
+        }
 
-    public Task ClearSetAsideAsync()
-    {
-        return RemoveAsync(SetAsideKey);
+        List<ShelvedCollectionDto> shelfDtos = shelf
+            .Select(shelved => new ShelvedCollectionDto
+            {
+                Id = shelved.Id,
+                Reason = shelved.Reason.ToString(),
+                ShelvedAt = shelved.ShelvedAt,
+                Json = shelved.Json,
+            })
+            .ToList();
+        return await WriteAsync(ShelfKey, JsonSerializer.Serialize(shelfDtos, ShelfJsonOptions));
     }
 
     private async Task<string?> ReadAsync(string key)
@@ -92,25 +131,27 @@ public class LocalStorageCollectionStore : ICollectionStore
         }
     }
 
-    private async Task WriteAsync(string key, string json)
+    private async Task<bool> WriteAsync(string key, string json)
     {
         try
         {
-            await _js.InvokeVoidAsync("armyBuilder.saveLocal", key, json);
+            return await _js.InvokeAsync<bool>("armyBuilder.saveLocal", key, json);
         }
         catch (JSException)
         {
+            return false;
         }
     }
 
-    private async Task RemoveAsync(string key)
+    private async Task<bool> RemoveAsync(string key)
     {
         try
         {
-            await _js.InvokeVoidAsync("armyBuilder.clearLocal", key);
+            return await _js.InvokeAsync<bool>("armyBuilder.clearLocal", key);
         }
         catch (JSException)
         {
+            return false;
         }
     }
 }
