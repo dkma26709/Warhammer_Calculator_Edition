@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Warhammer.Models.Domain;
 using Warhammer.Models.Enums;
+using Warhammer.Models.Json;
 
 namespace Warhammer.Services;
 
@@ -10,7 +11,7 @@ public sealed record CollectionImportResult(
     List<string> Warnings,
     List<string> Errors)
 {
-    public bool Success => Collection != null && Errors.Count == 0;
+    public bool Success => Collection is not null && Errors.Count == 0;
 }
 
 /// <summary>
@@ -71,6 +72,20 @@ public class CollectionSerializer
     /// <returns>The collection with any warnings, or errors when the file cannot be read at all.</returns>
     public async Task<CollectionImportResult> DeserializeAsync(string json)
     {
+        // A collection arrives from other people's files as well as our own save, so anything
+        // the file does that the mapping did not foresee is an unreadable file, never a crash.
+        try
+        {
+            return await ReadAsync(json);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return new CollectionImportResult(null, [], [$"The collection could not be read: {ex.Message}"]);
+        }
+    }
+
+    private async Task<CollectionImportResult> ReadAsync(string json)
+    {
         List<string> warnings = new();
 
         CollectionDto? collectionDto;
@@ -109,10 +124,17 @@ public class CollectionSerializer
             System = _system.CurrentSystem,
         };
         Dictionary<FactionKey, ArmyListSerializer.FactionImportContext> contextsByFaction = new();
+        HashSet<Guid> idsSeen = new();
 
-        foreach (CollectionEntryDto entryDto in collectionDto.Entries)
+        foreach (CollectionEntryDto? entryDto in collectionDto.Entries ?? [])
         {
-            if (!FactionKeyExtensions.TryFromJsonKey(entryDto.Faction, out FactionKey faction)
+            if (entryDto?.Unit is null)
+            {
+                warnings.Add("An entry with no unit was skipped.");
+                continue;
+            }
+
+            if (!FactionKeyExtensions.TryFromJsonKey(entryDto.Faction ?? "", out FactionKey faction)
                 || !_repo.AllFactions.Contains(faction))
             {
                 warnings.Add($"Faction '{entryDto.Faction}' is not in the current system — '{entryDto.Unit.UnitName}' skipped.");
@@ -131,7 +153,12 @@ public class CollectionSerializer
                 continue;
             }
 
-            collection.Entries.Add(EntryFromDto(entryDto, faction, configuration));
+            // Two entries with one id (an entry pasted twice by hand) cannot be told apart, so a
+            // repeat is read as having none and gets a new one.
+            CollectionEntryDto uniqueDto = idsSeen.Contains(entryDto.Id) ? entryDto with { Id = Guid.Empty } : entryDto;
+            CollectionEntry entry = EntryFromDto(uniqueDto, faction, configuration, warnings);
+            idsSeen.Add(entry.Id);
+            collection.Entries.Add(entry);
         }
 
         return new CollectionImportResult(collection, warnings, []);
@@ -140,6 +167,8 @@ public class CollectionSerializer
     /// <summary>
     /// A separate copy of an entry, with a new id: the same setup, pins and note. Goes through the
     /// unit's saved form, so the copy carries exactly what a save would and shares no state.
+    /// Unlike the Builder's Duplicate it keeps the Battle Standard flag: here that flag is what
+    /// the model can do, and a second model built the same way can do it too.
     /// </summary>
     /// <param name="entry">The entry to copy.</param>
     /// <returns>The copy, or null when the entry's unit no longer resolves.</returns>
@@ -147,13 +176,14 @@ public class CollectionSerializer
     {
         ArmyListSerializer.FactionImportContext context = await _listSerializer.LoadFactionContextAsync(entry.Faction);
         CollectionEntryDto entryDto = EntryToDto(entry) with { Id = Guid.NewGuid() };
-        UnitConfiguration? configuration = ArmyListSerializer.UnitFromDto(context, entryDto.Unit, new List<string>());
+        List<string> warnings = new();
+        UnitConfiguration? configuration = ArmyListSerializer.UnitFromDto(context, entryDto.Unit, warnings);
         if (configuration is null)
         {
             return null;
         }
 
-        return EntryFromDto(entryDto, entry.Faction, configuration);
+        return EntryFromDto(entryDto, entry.Faction, configuration, warnings);
     }
 
     private static CollectionEntryDto EntryToDto(CollectionEntry entry)
@@ -178,7 +208,8 @@ public class CollectionSerializer
     private static CollectionEntry EntryFromDto(
         CollectionEntryDto entryDto,
         FactionKey faction,
-        UnitConfiguration configuration)
+        UnitConfiguration configuration,
+        List<string> warnings)
     {
         CollectionEntry entry = new()
         {
@@ -190,7 +221,21 @@ public class CollectionSerializer
         };
 
         CollectionPinsDto pinsDto = entryDto.Pins ?? new CollectionPinsDto();
-        entry.Pins.OptionIndices.UnionWith(pinsDto.Options ?? []);
+        IReadOnlyList<UnitOption> options = configuration.ResolvedUnit.Options;
+        foreach (int optionIndex in pinsDto.Options ?? [])
+        {
+            bool pinnable = optionIndex >= 0
+                && optionIndex < options.Count
+                && OptionLayout.IsPinnable(options[optionIndex]);
+            if (!pinnable)
+            {
+                warnings.Add($"'{configuration.DisplayName}': a pin on option {optionIndex + 1} does not match a gear, mount or upgrade choice and was dropped.");
+                continue;
+            }
+
+            entry.Pins.OptionIndices.Add(optionIndex);
+        }
+
         entry.Pins.Champion = pinsDto.Champion;
         entry.Pins.Musician = pinsDto.Musician;
         entry.Pins.StandardBearer = pinsDto.StandardBearer;
