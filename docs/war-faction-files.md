@@ -29,15 +29,14 @@ display fault but a faction that does not load.
 
 `war_layout/source.py` reads each army book into the record the mapping
 takes: per army its `id` and `name` (the book's `meta` slug and army), its
-`rules`, `items`, `upgrades`, `lores` and `units`, in the shape
-upstream's export used to hand over, so the mapping did not change when the
-export went. Each value is what the book prints, by upstream's
-`src/template.typ`, in page order:
+`rules`, `items`, `upgrades`, `lores` and `units`. Each value is what the
+book prints, by upstream's `src/template.typ`, in page order:
 
 - `rules`: the rules of the `special-rules` chapter titled ARMY SPECIAL
-  RULES, `{name, text}`, with `tables`, each table's rows, where the text
-  holds one. Any other `special-rules` chapter (the Empire's THE CULT OF
-  ULRIC) is prose, and not read.
+  RULES, which every book has once, `{name, text}`, with `tables`, each
+  table's rows, where the text holds one. Another `special-rules` chapter is
+  prose, and not read, when its title is one the reader knows as prose (the
+  Empire's THE CULT OF ULRIC); any other title fails the fetch.
 - `items`: the items of every `magic-items` chapter, `{category, name, cost,
   type, only, bound, oneUse, common, chapter, text}`, `category` its
   section's, `type` its types joined with " and " (a weapon naming none is a
@@ -88,10 +87,25 @@ printed line, its price in the one wording the page prints. The ids are
 minted from the names as upstream mints them (`war_layout/ids.py`).
 
 A book holding a chapter kind, unit field, block or option kind the reader
-does not know fails the fetch, the data folder unchanged, and so does a key
-upstream's template did not allow at the pin (the reader keeps the template's
-lists, so a new key cannot be dropped unread) or a spell block outside a unit's
-field, which no lore would take.
+does not know fails the fetch, the data folder unchanged, and so does a
+`special-rules` chapter it knows neither as ARMY SPECIAL RULES nor as prose, a
+book without exactly one ARMY SPECIAL RULES chapter, a spell block outside a
+unit's field, which no lore would take, and a key upstream's template did not
+allow at the pin. The reader keeps the template's key lists for every object
+it reads: the book, its `meta`, a chapter by its kind, an army rule, an
+upgrades group, a magic-items section, an item, an upgrade and its price
+list's entries, a spell, a unit's fields, a profile row, a unit size, a troop
+type, a body's blocks by kind, a weapon's or armour's profile, a list item, a
+run, and an option line by its place (a menu's head, a line with no choices, a
+menu's choice) and its kind (a choice taking its menu's), a line holding
+`choices` or `options` but not both and a menu's choice no `choices` of its
+own. So a new key in any of them cannot be dropped unread. Keys the template
+allows that the mapping does not read are allowed and left unread: layout (a
+list's `tight`, a diagram's `fraction` and `span`), the intros and prose of
+the chapters other than ARMY SPECIAL RULES and of upgrades groups and
+magic-items sections, an upgrades group's `note`, `credits`, the `meta`
+`cover` and `based-on`, a unit's `limits` and `labels`; a prose chapter is
+not read at all.
 
 ## Layout
 
@@ -127,8 +141,9 @@ so a new upstream section fails the fetch until fetch.py knows it. The app
 reads five: the charts (`rolls`, as formulas it computes), the weapons and
 armour, the troop types, the composition limits and the Duplicate Choices
 chart, and the common magic items, which it shapes as a faction's are (the
-name in capitals by the rule below, the cost as text). `composition.json`
-and `common-magic-items.json` are no longer written.
+name in capitals by the rule below, the cost as text). The converter writes
+no `composition.json` or `common-magic-items.json`: the app reads both from
+`core-rules.json`.
 
 ## Faction keys
 

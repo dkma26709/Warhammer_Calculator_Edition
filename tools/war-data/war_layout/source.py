@@ -7,9 +7,8 @@ maps onto this app's files and checks.check_layout holds them to:
 
     {"factions": {slug: {id, name, version, align, rules, items, upgrades, lores, units}}}
 
-in the shape upstream's export used to hand over (the formatVersion 2 bundle), so
-the mapping did not change when the export went. docs/war-faction-files.md
-describes it. Each value is what the book prints, by the template's rules:
+an army per slug, which docs/war-faction-files.md describes. Each value is what the
+book prints, by the template's rules:
 
 - a unit's field is the line the page prints: a unit size `10-30`, a troop type
   `Infantry (Lizardman, Saurus)`, a list of names joined with ", "; a block under
@@ -48,9 +47,17 @@ UNIT_CATEGORIES = {
     "rare": ("Rare", "rare", None, False),
 }
 
-# The keys upstream's template (src/template.typ) lets each object hold; it rejects any
-# other, and so does this reader, which would otherwise drop it unread. A key here that the
-# mapping does not read (credits, a cover, prose, a note) is left out knowingly.
+# The keys upstream's template (src/template.typ) lets each object hold at the pin; it
+# rejects any other, and so does this reader in every object it reads: the book, its meta,
+# a chapter by its kind, an army rule, an upgrades group, a magic-items section, an item, an
+# upgrade and its price list's entries, a spell, a unit's fields, a profile row, a unit size,
+# a troop type, a body's blocks by kind, a weapon's or armour's profile, a list item, a run,
+# and an option line by its place and kind. So a key the template adds cannot be dropped
+# unread. A key here that the mapping does not read is allowed and left unread knowingly:
+# layout (a list's `tight`, a diagram's `fraction` and `span`), the intros and prose of the
+# chapters other than ARMY_RULES and of upgrades groups and magic-items sections, a group's
+# note, credits, meta's cover and based-on, a unit's limits and labels; a prose chapter
+# (PROSE_RULES) is not read at all.
 BOOK_KEYS = ("meta", "chapters", "credits")
 META_KEYS = ("slug", "army", "version", "align", "cover", "based-on")
 CHAPTER_KEYS = {
@@ -73,6 +80,23 @@ OPTION_KEYS = ("text", "cost", "per", "choices", "options", "kind", "name", "rol
                "select", "min", "max", "every-models", "applies-to", "condition", "replaces",
                "rule", "unit", "level", "level-delta", "limit", "item-types", "families",
                "family")
+# The keys a menu's head, a line with no choices and a menu's choice each may not take.
+OPTION_NOT_ON = {"head": ("name", "every-models", "rule", "unit", "level", "level-delta"),
+                 "single": ("select", "slot"),
+                 "choice": ("kind", "role", "slot", "select", "min", "limit", "item-types",
+                            "families", "family")}
+OPTION_PLACES = {"head": "a menu's head", "single": "a line with no choices",
+                 "choice": "a menu's choice"}
+# The keys only the lines of some kinds take, a menu's choices taking its kind.
+OPTION_KIND_KEYS = {"role": ("command",), "slot": ("equipment",),
+                    "limit": ("magic-standard", "magic-items", "faction-upgrade"),
+                    "item-types": ("magic-items",), "families": ("magic-items",),
+                    "family": ("faction-upgrade",), "unit": ("mount",),
+                    "level": ("wizard-level",), "level-delta": ("wizard-level",),
+                    "rule": ("special-rule", "upgrade")}
+UNIT_SIZE_KEYS = ("min", "max")
+TROOP_TYPE_KEYS = ("type", "keywords")
+PRICE_KEYS = ("who", "price")
 
 
 def closed(d: dict, keys, where: str) -> None:
@@ -81,8 +105,29 @@ def closed(d: dict, keys, where: str) -> None:
     if unknown:
         raise SourceError(f"{where}: unknown key {', '.join(unknown)}")
 
-# The special-rules chapter whose rules are the army's; any other is prose.
+
+def option_closed(o: dict, place: str, kind: str, where: str) -> None:
+    """Stop on a key an option line may not take: any the template did not know, and any
+    not for its place ("head", "single" or "choice") or its kind (a choice's, its menu's)."""
+    closed(o, OPTION_KEYS, where)
+    if "choices" in o and "options" in o:
+        raise SourceError(f"{where}: choices or options, not both")
+    for k in OPTION_NOT_ON[place]:
+        if k in o:
+            raise SourceError(f"{where}: {k} is not for {OPTION_PLACES[place]}")
+    # A choice's own menu: the template sets it, but option_groups reads only its options.
+    if place == "choice" and "choices" in o:
+        raise SourceError(f"{where}: choices is not for a menu's choice, which this reader "
+                          "would drop")
+    for k, kinds in OPTION_KIND_KEYS.items():
+        if k in o and kind not in kinds:
+            raise SourceError(f"{where}: {k} is for a {' or '.join(kinds)} line, not {kind}")
+
+
+# The special-rules chapter whose rules are the army's, one a book, and the special-rules
+# chapters known to be prose, which the mapping does not read; any other title stops.
 ARMY_RULES = "ARMY SPECIAL RULES"
+PROSE_RULES = ("THE CULT OF ULRIC",)
 
 # A unit's fields in the order the page sets them, unless the unit's `order` says
 # otherwise: the template's UNIT_FIELDS.
@@ -98,6 +143,8 @@ UNIT_SETTINGS = ("name", "subtitle", "compact", "profiles", "limits", "order", "
 
 STATS = {"m": "M", "ws": "WS", "bs": "BS", "s": "S", "t": "T", "w": "W", "i": "I", "a": "A",
          "ld": "Ld", "points": "points"}
+# A profile row: its name and the template's CHARACTERISTICS.
+PROFILE_ROW_KEYS = ("name", *STATS)
 
 # A magic weapon that names no type is a hand weapon.
 WEAPON_TYPE = "Hand weapon"
@@ -141,8 +188,21 @@ def cell(text: str) -> str:
 PROFILES = {"weapon": (["RANGE", "STRENGTH", "SPECIAL RULES"], ("range", "strength")),
             "armour": (["COMBAT", "MISSILE", "SPECIAL RULES"], ("combat", "missile"))}
 
-BLOCK_KINDS = ("rule", "weapon", "armour", "spell", "chart-label", "list", "head", "diagram",
-               "note", "chart")
+# A body block's keys by its kind, the template's _F_BLOCK_KEYS and _BLOCK_KEYS.
+BLOCK_KEYS = {"rule": ("rule", "body"), "weapon": ("weapon",), "armour": ("armour",),
+              "spell": ("spell",), "chart-label": ("chart-label",), "list": ("list", "tight"),
+              "head": ("head",), "diagram": ("diagram", "fraction", "span"), "note": ("note",),
+              "chart": ("chart",)}
+BLOCK_KINDS = tuple(BLOCK_KEYS)
+
+
+def block_kind(b) -> str:
+    """A body block's kind, the block closed to that kind's keys."""
+    kind = next((k for k in BLOCK_KINDS if k in b), None) if isinstance(b, dict) else None
+    if kind is None:
+        raise SourceError(f"unknown block {b!r}"[:120])
+    closed(b, BLOCK_KEYS[kind], f"{kind} block")
+    return kind
 
 
 class Flat:
@@ -194,9 +254,7 @@ class Flat:
         if isinstance(b, list):
             self.inline(runs(b))
             return
-        kind = next((k for k in BLOCK_KINDS if k in b), None) if isinstance(b, dict) else None
-        if kind is None:
-            raise SourceError(f"unknown block {b!r}"[:120])
+        kind = block_kind(b)
         if kind == "rule":
             if not rules:
                 raise SourceError(f"rule {b['rule']!r} outside a unit's field body")
@@ -209,6 +267,7 @@ class Flat:
         elif kind in PROFILES:
             heads, keys = PROFILES[kind]
             p = b[kind]
+            closed(p, keys + ("special-rules",), f"{kind} profile")
             names = p.get("special-rules") or []
             self.push(("table", [heads, [cell(p[k]) for k in keys]
                                  + [cell(", ".join(names) if names else "-")]]))
@@ -287,9 +346,12 @@ def render(blocks: list[tuple]) -> str:
     return "\n".join(p for p in parts if p)
 
 
-def text(blocks: list) -> str:
-    """A body as text."""
-    return render(flat(blocks))
+def text(blocks: list, in_field: bool = False) -> str:
+    """A body as text; `in_field`: a body in a unit's field, whose spells are the unit's own."""
+    f = Flat(in_field)
+    f.body(blocks)
+    f.flush()
+    return render(f.out)
 
 
 def heads_of(blocks: list[tuple]) -> list[dict]:
@@ -326,8 +388,8 @@ def line(o: dict) -> str:
     return f"{o['text']} {price(o['cost'], o.get('per'))}" if "cost" in o else o["text"]
 
 
-# The printed lines as formatVersion 1 read them, the price back off the end: the
-# words the mapping's name search (builder.book_text) counts, as it always has.
+# The printed lines, the price read back off the end of each: words the mapping's name
+# search (builder.book_text) counts.
 COST = re.compile(
     r"\s*\+\s*(?P<n>\d+(?:\.\d+)?)\s*(?:points?|pts)"
     r"(?P<per>\s*/\s*model|\s+per\s+model)?\s*\.?\s*$", re.I)
@@ -409,7 +471,6 @@ def option_groups(u: dict, ids: Ids, unit_ids: dict[str, str], unit_named: dict[
                     "perModel": per == "model", "raw": line(o)}
         if per and per != "model":
             ch["per"] = per
-        closed(o, OPTION_KEYS, f"{uname}: option {o.get('text') or o.get('name')!r}")
         if "replaces" in o or replaces:
             ch["replaces"] = o.get("replaces", replaces)
         if "level" in o:
@@ -435,14 +496,18 @@ def option_groups(u: dict, ids: Ids, unit_ids: dict[str, str], unit_named: dict[
         return ch
 
     def group_of(o: dict, path: str) -> dict:
-        closed(o, OPTION_KEYS, f"{uname}: option {o.get('text')!r}")
         if o.get("kind") not in KINDS:
             raise SourceError(f"{uname}: option {o.get('text')!r} has no kind this reader "
                               f"knows: {o.get('kind')!r}")
         kind = KINDS[o["kind"]]
         menu = "choices" in o
+        option_closed(o, "head" if menu else "single", o["kind"],
+                      f"{uname}: option {o.get('text')!r}")
         replaces = o.get("replaces") if menu else None
         if menu:
+            for c in o["choices"]:
+                option_closed(c, "choice", o["kind"],
+                              f"{uname}: option {c.get('text') or c.get('name')!r}")
             choices = [choice_of(c, None, replaces, kind == "mount") for c in o["choices"]]
             select = o.get("select", "one")
             mn = o.get("min", 0)
@@ -513,7 +578,10 @@ def option_groups(u: dict, ids: Ids, unit_ids: dict[str, str], unit_named: dict[
 def field_body(blocks: list):
     """A block under a field: its named rules, its bullets, or its text."""
     if blocks and all(isinstance(b, dict) and "rule" in b for b in blocks):
-        return [{"name": b["rule"], "text": text(b["body"])} for b in blocks]
+        for b in blocks:
+            block_kind(b)
+        # A rule's body is the field's, as below: a spell in it is the unit's own (spells_in).
+        return [{"name": b["rule"], "text": text(b["body"], in_field=True)} for b in blocks]
     out = flat(blocks, rules=True)
     if out and all(b[0] == "list" for b in out):
         items = [it for b in out for it in b[1]]
@@ -526,12 +594,14 @@ def field_value(u: dict, key: str):
     """A field as the page prints it."""
     v = u[key]
     if key == "unit-size":
+        closed(v, UNIT_SIZE_KEYS, f"unit {u['name']}: unit-size")
         if v["max"] == v["min"]:
             return str(v["min"])
         return f"{v['min']}+" if v["max"] is None else f"{v['min']}-{v['max']}"
     if key == "troop-type":
         if isinstance(v, str):
             return v
+        closed(v, TROOP_TYPE_KEYS, f"unit {u['name']}: troop-type")
         return v["type"] + (f" ({', '.join(v['keywords'])})" if "keywords" in v else "")
     if key in NAME_FIELDS:
         # No names over a block: the block is the field's value.
@@ -545,7 +615,8 @@ def field_value(u: dict, key: str):
     return v
 
 
-def profile_row(row: dict) -> dict:
+def profile_row(row: dict, unit: str) -> dict:
+    closed(row, PROFILE_ROW_KEYS, f"unit {unit}: profile {row.get('name')!r}")
     out = {"name": row["name"]}
     for k, label in STATS.items():
         v = row.get(k)
@@ -583,7 +654,7 @@ def unit_record(u: dict, chapter: dict, title: str) -> tuple[dict, list[dict]]:
         unit["solo"] = True
     if u.get("compact"):
         unit["compact"] = True
-    unit["profiles"] = [profile_row(r) for r in u["profiles"]]
+    unit["profiles"] = [profile_row(r, u["name"]) for r in u["profiles"]]
     spells: list[dict] = []
     for key in field_keys(u):
         unit[camel(key)] = field_value(u, key)
@@ -625,6 +696,8 @@ def upgrade_record(up: dict, chapter: str, group: str | None) -> dict:
     cost = up["cost"]
     if isinstance(cost, list) and cost and all(isinstance(c, dict) for c in cost):
         # A price list: (who, price) a line.
+        for c in cost:
+            closed(c, PRICE_KEYS, f"upgrade {up['name']!r}: cost")
         cost = [[c["who"], c["price"]] for c in cost]
     return {"chapter": chapter, "group": group, "name": up["name"], "cost": cost,
             "only": up.get("only"), "bound": up.get("bound"),
@@ -640,15 +713,19 @@ def faction(src: dict) -> dict:
                  "align": meta.get("align"), "rules": [], "items": [], "upgrades": [],
                  "lores": [], "units": []}
     sources: list[dict] = []    # each unit as the book writes it
+    army_rules = 0
     for c in src["chapters"]:
         kind, title = c.get("kind"), clean(c["title"])
         if kind not in CHAPTER_KINDS:
             raise SourceError(f"chapter {c['title']}: unknown kind {kind!r}")
         closed(c, CHAPTER_KEYS[kind], f"chapter {c['title']}")
         if kind == "special-rules":
-            # The rules cut at their heads, as the page sets them; another chapter of
-            # rules is prose, which the mapping does not read.
+            if title.upper() not in (ARMY_RULES, *PROSE_RULES):
+                raise SourceError(f"chapter {c['title']}: a special-rules chapter neither "
+                                  f"{ARMY_RULES} nor prose this reader knows")
+            # The rules cut at their heads, as the page sets them; a prose chapter is not read.
             if title.upper() == ARMY_RULES:
+                army_rules += 1
                 f = Flat()
                 f.body(c.get("intro") or [])
                 for r in c["rules"]:
@@ -683,6 +760,9 @@ def faction(src: dict) -> dict:
                         lore = {"name": title, "spells": []}
                         fac["lores"].append(lore)
                     lore["spells"].append(spell_record(s))
+    if army_rules != 1:
+        raise SourceError(f"the book has {army_rules} special-rules chapters titled "
+                          f"{ARMY_RULES}, not one")
 
     # The ids, minted from the names as upstream mints them (ids.py): every unit's
     # first, then each unit's profiles and option groups.
