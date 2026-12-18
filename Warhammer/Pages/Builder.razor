@@ -273,9 +273,9 @@ else
                                         }
                                         else
                                         {
-                                            <small class="text-warning fw-bold d-block" title="@string.Join("; ", coverage.Shortfalls)">
+                                            <small class="text-warning fw-bold d-block" title="@string.Join("; ", coverage.ShortfallTexts)">
                                                 <StatusIcon Severity="ValidationSeverity.Warning" Size="12" />
-                                                covered @coverage.ModelsSupplied / @coverage.ModelsNeeded: @string.Join("; ", coverage.Shortfalls)
+                                                covered @coverage.ModelsSupplied / @coverage.ModelsNeeded: @string.Join("; ", coverage.ShortfallTexts)
                                             </small>
                                         }
                                     }
