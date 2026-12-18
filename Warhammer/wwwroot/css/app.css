@@ -968,6 +968,15 @@ body {
     white-space: nowrap;
 }
 
+/* Builder: the collection picker sits on its own line at the foot of the validation band. */
+.wr-collection-check {
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
 .wr-builder-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

@@ -10,6 +10,8 @@
 @inject IGameDataRepository Repo
 @inject ArmyListValidator Validator
 @inject ArmyListSerializer Serializer
+@inject CollectionSerializer CollectionSerializer
+@inject CollectionMatcher CollectionMatcher
 @inject PortraitService Portraits
 @inject GameSystemService SystemService
 @inject NavigationManager Navigation
@@ -147,6 +149,42 @@ else
                 @IssueCount(errorCount, "error") @(errorCount > 0 && warningCount > 0 ? "·" : "") @IssueCount(warningCount, "warning")
             </div>
         }
+
+        @* ─── Check against a collection ──────────────────────────── *@
+        <div class="wr-collection-check small">
+            <label class="text-body-secondary" for="builder-check">Check against</label>
+            <select id="builder-check" class="form-select form-select-sm w-auto" value="@_checkSource"
+                    @onchange="OnCheckSourceChanged">
+                <option value="@CheckNone">No collection</option>
+                @if (_myCollection is not null)
+                {
+                    <option value="@CheckMine">@_myCollection.Name (yours)</option>
+                }
+                @if (_importedCollection is not null)
+                {
+                    <option value="@CheckImported">@_importedCollection.Name (imported)</option>
+                }
+            </select>
+            <label class="btn btn-sm btn-outline-light mb-0 wr-file-btn">
+                Import a collection
+                <InputFile OnChange="OnCollectionFileSelected" accept=".json" class="visually-hidden" />
+            </label>
+            @if (_collectionCheck is not null && CheckedCollection is { } checkedCollection)
+            {
+                @if (_collectionCheck.IsBuildable)
+                {
+                    <span class="text-success">✓ Buildable from @checkedCollection.Name</span>
+                }
+                else
+                {
+                    int unitsShort = _collectionCheck.Units.Count(unit => !unit.IsCovered);
+                    <span class="text-warning fw-bold">
+                        <StatusIcon Severity="ValidationSeverity.Warning" Size="14" />
+                        @unitsShort unit@(unitsShort == 1 ? "" : "s") short in @checkedCollection.Name
+                    </span>
+                }
+            }
+        </div>
     </section>
 
     <div class="wr-builder-body">
@@ -227,6 +265,20 @@ else
                                     <small class="text-body-secondary">
                                         @entry.ModelCount model@(entry.ModelCount == 1 ? "" : "s")
                                     </small>
+                                    @if (_coverageByUnit.TryGetValue(entry, out var coverage))
+                                    {
+                                        @if (coverage.IsCovered)
+                                        {
+                                            <small class="text-body-secondary"> · covered @coverage.ModelsSupplied / @coverage.ModelsNeeded</small>
+                                        }
+                                        else
+                                        {
+                                            <small class="text-warning fw-bold d-block" title="@string.Join("; ", coverage.Shortfalls)">
+                                                <StatusIcon Severity="ValidationSeverity.Warning" Size="12" />
+                                                covered @coverage.ModelsSupplied / @coverage.ModelsNeeded: @string.Join("; ", coverage.Shortfalls)
+                                            </small>
+                                        }
+                                    }
                                 </div>
                                 <span class="wr-entry-pts">@entry.TotalPointsCost.ToString("F0") <span class="small fw-normal text-body-secondary">pts</span></span>
                                 <div class="wr-entry-actions">
@@ -427,6 +479,29 @@ else
     };
 
     private List<ValidationIssue> _issues = [];
+
+    // ─── Collection check state ───────────────────────────────────
+
+    private const string CheckNone = "none";
+    private const string CheckMine = "mine";
+    private const string CheckImported = "imported";
+
+    /// <summary>The collection saved on this browser by the /collection page, if any.</summary>
+    private Collection? _myCollection;
+
+    /// <summary>Someone else's collection, imported here to check a list against; never saved.</summary>
+    private Collection? _importedCollection;
+
+    private string _checkSource = CheckNone;
+    private CollectionCheckResult? _collectionCheck;
+    private Dictionary<UnitConfiguration, UnitCoverage> _coverageByUnit = new();
+
+    private Collection? CheckedCollection => _checkSource switch
+    {
+        CheckMine => _myCollection,
+        CheckImported => _importedCollection,
+        _ => null,
+    };
     private readonly HashSet<UnitConfiguration> _expanded = new();
     private CompositionRules? _composition;
     private bool _showOverrides;
@@ -449,6 +524,7 @@ else
         await Portraits.EnsureLoadedAsync();
         _commonMagicItems = await Repo.GetCommonMagicItemsAsync();
         _composition = await Repo.GetCompositionRulesAsync();
+        await LoadMyCollectionAsync();
         await TryLoadFromStorage();
     }
 
@@ -757,7 +833,90 @@ else
     {
         if (_composition != null)
             _issues = Validator.Validate(_armyList, _composition);
+        CheckAgainstCollection();
         _ = AutosaveAsync();
+    }
+
+    // ─── Collection check ─────────────────────────────────────────
+
+    /// <summary>Loads the collection the /collection page saved; a missing or unreadable one is simply not offered.</summary>
+    private async Task LoadMyCollectionAsync()
+    {
+        string? saved;
+        try
+        {
+            saved = await JS.InvokeAsync<string?>("armyBuilder.loadLocal",
+                ArmyListStorage.CollectionKey(SystemService.CurrentSystem));
+        }
+        catch
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(saved))
+        {
+            return;
+        }
+
+        CollectionImportResult result = await CollectionSerializer.DeserializeAsync(saved);
+        if (result.Success)
+        {
+            _myCollection = result.Collection;
+        }
+    }
+
+    /// <summary>Shares the checked collection's models out over the list and adds a warning per unit short.</summary>
+    private void CheckAgainstCollection()
+    {
+        _collectionCheck = null;
+        _coverageByUnit = new();
+        // Before the composition rules load, _issues is not rebuilt, so last pass's warnings are still in it.
+        _issues.RemoveAll(issue => issue.Code == CollectionCheckResult.ShortIssueCode);
+        if (CheckedCollection is not { } collection)
+        {
+            return;
+        }
+
+        _collectionCheck = CollectionMatcher.Check(_armyList, collection);
+        _coverageByUnit = _collectionCheck.Units.ToDictionary(unit => unit.ListUnit, unit => unit);
+        _issues.AddRange(_collectionCheck.ToValidationIssues());
+    }
+
+    private void OnCheckSourceChanged(ChangeEventArgs e)
+    {
+        _checkSource = e.Value?.ToString() ?? CheckNone;
+        Revalidate();
+    }
+
+    private async Task OnCollectionFileSelected(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            await using Stream stream = e.File.OpenReadStream(maxAllowedSize: 2 * 1024 * 1024);
+            using StreamReader reader = new(stream);
+            string json = await reader.ReadToEndAsync();
+            CollectionImportResult result = await CollectionSerializer.DeserializeAsync(json);
+            if (!result.Success)
+            {
+                SetStatus("Collection import failed: " + string.Join("; ", result.Errors), isError: true);
+                return;
+            }
+
+            _importedCollection = result.Collection;
+            _checkSource = CheckImported;
+            string message = $"Checking against '{_importedCollection!.Name}'.";
+            if (result.Warnings.Count > 0)
+            {
+                message += " Warnings: " + string.Join("; ", result.Warnings);
+            }
+
+            SetStatus(message, isError: false);
+            Revalidate();
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Collection import error: {ex.Message}", isError: true);
+        }
     }
 
     private async Task AutosaveAsync()

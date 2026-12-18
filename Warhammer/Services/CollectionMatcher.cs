@@ -105,7 +105,7 @@ public class CollectionMatcher
 
         if (modelsSupplied < modelsNeeded)
         {
-            shortfalls.Add(ShortOfModelsReason(listUnit, modelsNeeded - modelsSupplied, supplies));
+            shortfalls.Add(ShortOfModelsReason(demand, modelsNeeded, modelsSupplied, supplies));
         }
 
         return new UnitCoverage
@@ -160,11 +160,18 @@ public class CollectionMatcher
     }
 
     /// <summary>
-    /// The reason a list unit ends short: none owned at all, or what keeps the owned ones out.
-    /// Entries that are compatible but already used elsewhere are counted rather than explained.
+    /// The reason a list unit ends short: none owned at all, too few owned that fit (and how many
+    /// of those other units took), what keeps the other owned ones out, or that enough fit but
+    /// other units in the list took them.
     /// </summary>
-    private static string ShortOfModelsReason(UnitConfiguration listUnit, int modelsShort, List<EntrySupply> supplies)
+    private static string ShortOfModelsReason(
+        DemandCandidates demand,
+        int modelsNeeded,
+        int modelsSupplied,
+        List<EntrySupply> supplies)
     {
+        UnitConfiguration listUnit = demand.ListUnit;
+        int modelsShort = modelsNeeded - modelsSupplied;
         List<CollectionEntry> sameUnitEntries = supplies
             .Select(supply => supply.Entry)
             .Where(entry => IsSameUnit(entry, listUnit))
@@ -176,17 +183,32 @@ public class CollectionMatcher
             return $"{shortText}: none in the collection";
         }
 
-        List<string> mismatches = sameUnitEntries
+        // The candidates are exactly the entries that fit, and this unit drew only from them, so
+        // whatever of theirs is neither drawn here nor still free went to other units.
+        int fittingModelsOwned = demand.Candidates.Sum(supply => supply.Entry.Configuration.PhysicalModelCount());
+        int fittingModelsFree = demand.Candidates.Sum(supply => supply.RemainingModels);
+        int usedByOtherUnits = fittingModelsOwned - modelsSupplied - fittingModelsFree;
+        List<string> reasons = sameUnitEntries
             .Select(entry => FirstMismatch(entry, listUnit))
             .OfType<string>()
             .Distinct()
             .ToList();
-        if (mismatches.Count == 0)
+
+        if (fittingModelsOwned >= modelsNeeded)
         {
-            return $"{shortText}: the rest are used by other units";
+            reasons.Add("the rest are used by other units");
+        }
+        else if (usedByOtherUnits > 0)
+        {
+            string usedText = usedByOtherUnits == 1 ? "1 of them is" : $"{usedByOtherUnits} of them are";
+            reasons.Insert(0, $"only {fittingModelsOwned} owned that fit, and {usedText} used by other units");
+        }
+        else if (fittingModelsOwned > 0)
+        {
+            reasons.Insert(0, $"only {fittingModelsOwned} owned that fit");
         }
 
-        return $"{shortText}: {string.Join("; ", mismatches)}";
+        return $"{shortText}: {string.Join("; ", reasons)}";
     }
 
     private static bool IsSameUnit(CollectionEntry entry, UnitConfiguration listUnit)
@@ -219,7 +241,8 @@ public class CollectionMatcher
 
             string needed = listUnit.DescribeChoicesIn(optionIndex);
             string pinned = owned.DescribeChoicesIn(optionIndex);
-            return $"needs {needed}, but {owned.ModelCount} are pinned to {pinned}";
+            string pinnedModels = owned.ModelCount == 1 ? "1 is" : $"{owned.ModelCount} are";
+            return $"needs {needed}, but {pinnedModels} pinned to {pinned}";
         }
 
         return null;
