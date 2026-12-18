@@ -1,0 +1,157 @@
+# Collections — Design & Plan
+
+Status: PLAN, 2026-12-16. Step 1 (model, serializer, matcher) built on `feature/collections-model`; steps 2 and 3 not started. Login and storage beyond the browser wait on the deployment question (see Later).
+
+## Goal
+
+A player records the models they physically own, as a **collection**. Any army list can then be checked against a collection: can this list be put on the table with these models, and if not, what is short?
+
+The collection is its own page and its own thing. It does not change how the Builder builds lists; the Builder only gains a check against a chosen collection.
+
+## Concept
+
+A collection entry is a unit set up exactly as the Builder sets up a unit — the same unit editor, the same option picks — plus two things the Builder has no use for:
+
+- **Pins.** Which choices the owner has fixed. A Saurus Scar-Veteran entered *on a Cold One* with the mount pinned can only stand in for a mounted Scar-Veteran; a unit of State Troops with spears pinned can only be used with spears. A choice left unpinned means *any*: "20 State Troops, weapon not pinned" covers spears, halberds or hand weapons.
+- **A note.** Free text per entry: "magnetised arms", "unpainted", "on loan from Anders".
+
+Checking a list means sharing out the collection's models across the list's units. Each list unit needs a number of models in a particular setup; each collection entry supplies models to the units it is compatible with.
+
+## Data model
+
+### What is reused
+
+`UnitConfiguration` is used unchanged for the entry's setup. Its army-list form already holds every physical choice:
+
+| Physical choice | Where it lives on `UnitConfiguration` |
+|---|---|
+| Unit | `ResolvedUnit.Name` |
+| Model count | `ModelCount` |
+| Equipment, mount (e.g. the Scar-Veteran's Cold One / Horned One / Aggradon) | `SelectedUpgrades` (option index → choice index; absent = nothing taken) and `SelectedMultiUpgrades` |
+| Champion, musician, standard | `HasChampion`, `HasMusician`, `HasStandardBearer` |
+| Command models' own gear | `SelectedCommandUpgrades` |
+| Battle Standard Bearer | `Loadout.IsBattleStandardBearer` (on a collection entry, read as *can be BSB*; see Decisions) |
+
+`SelectedWeapon` is **not** a separate choice in army-list mode: `UnitOptionsEditor` derives it from the equipment picks (`Configuration.SelectedWeapon = Configuration.ListedWeapon`). Matching therefore compares the option picks and ignores `SelectedWeapon`.
+
+Not physical, and ignored by the check: magic items, magic banner, wizard level, lore and spells, General, faction upgrades (Blessed Spawnings, runes), modifiers, Shadow Dances and Tree Aspects, custom name, frontage.
+
+### What is new
+
+The pins and note cannot go on `UnitConfiguration` without the Builder and engine carrying them, and the configuration cannot express "unpinned" on its own: absence in `SelectedUpgrades` already means "none taken", so "no spears" and "didn't say" look the same. So each entry wraps the configuration:
+
+```
+CollectionEntry
+├── Id             Guid — stable, so a later database can key notes or history on it
+├── Faction        FactionKey
+├── Configuration  UnitConfiguration (unchanged)
+├── Pins           which choices are fixed:
+│                    - a set of option indices (equipment, mount, upgrade groups)
+│                    - flags for champion / musician / standard
+│                    - the command sub-option picks, as a group
+├── CanBeBattleStandardBearer
+│                  read from Configuration.Loadout.IsBattleStandardBearer, so the
+│                  editor's own BSB toggle sets it and needs no extra control
+└── Note           string, empty by default
+
+Collection
+├── Name           "Daniel's models"
+├── System         the game system it was entered against
+└── Entries        list of CollectionEntry, across any number of factions
+```
+
+One collection holds a player's whole shelf, every faction in it.
+
+### Storage and file format
+
+Same pattern as army lists:
+
+- A `CollectionDto` with schema `wap-collection/v1`, system, name and entries. Each entry's setup is written as the existing `ArmyListUnitDto`, so the serializer's unit mapping is shared rather than copied; the entry adds `id`, `faction`, `pins` and `note` beside it.
+- A `CollectionSerializer` alongside `ArmyListSerializer`, reusing its unit-to-DTO and DTO-to-unit steps (extracted into a shared helper both call, not duplicated).
+- localStorage key `warhammer.collection.{system}`, added to `ArmyListStorage` (or a sibling `CollectionStorage`) so all keys stay defined in one place.
+- JSON export and import, which is also how a second person's collection reaches your browser until there is a backend.
+
+**Per system.** Option picks are stored as indices into the unit's options, so a collection is tied to the system it was entered in, exactly as a list is, and a file from another system is refused. In practice that system is WAR: it is the ruleset in use, and the WAP systems are no longer played.
+
+## The check
+
+### Compatibility
+
+A collection entry can supply a list unit when:
+
+1. Same faction and same unit name.
+2. For every **pinned** choice on the entry, the list unit's pick is the same. Pinned "no mount" matches only a list unit on foot; pinned "Cold One" matches only a Cold One.
+3. Unpinned choices are ignored.
+4. A list unit that is the Battle Standard Bearer needs an entry marked *can be BSB*.
+
+### Sharing out models
+
+Entries can split: 20 State Troops with spears can supply two blocks of 10. Characters are always one model.
+
+Command models are counted per entry: an entry with a standard pinned (or left unpinned and assumed present) can give its standard to **one** list unit, because it is one physical model. The same for champion and musician.
+
+The allocation is a small greedy pass, done per faction:
+
+1. Order the list's units by how few compatible entries each has — the hardest to fill first.
+2. For each unit, draw models from its compatible entries, **most pinned first**, so the specific models go where only they fit and the "any" entries are kept for the gaps.
+3. Record what each unit received and what it is short.
+
+Greedy can, in theory, miss an allocation that exists; the sizes here (tens of entries) would allow an exact max-flow instead. Start greedy, cover it with tests that include the awkward cases (a specific entry and an "any" entry competing for two units), and switch only if a real list exposes a miss.
+
+### Result
+
+```
+CollectionCheckResult
+├── per list unit:  needed, supplied, which entries supplied it, shortfall reasons
+│                   ("needs a standard bearer", "needs spears; your 10 are pinned to halberds")
+└── IsBuildable:    true when no unit is short
+```
+
+Lives in a new `CollectionMatcher` service under `Services/`, pure C# with no UI dependency, like `ArmyListValidator`, so the matching rules are tested directly.
+
+## UI
+
+### `/collection` page (new)
+
+- Nav link beside Builder.
+- Header: collection name, system, export / import, entry count per faction.
+- Left: faction picker and the existing add-unit list (as the Builder's Add units panel).
+- Middle: the entries, grouped by faction, each showing unit name, model count, a one-line summary of its pinned choices, and the note.
+- Right: the edit pane. `UnitConfigurator` in army-list mode, with:
+  - a **pin toggle** beside each physical option group and command flag;
+  - the note field;
+  - the non-physical panels hidden (magic items, banner, lore, General, faction upgrades, modifiers) and points hidden.
+
+The pin toggles need a hook in `UnitOptionsEditor`: a new optional parameter carrying the entry's pins and a callback for toggling one. When the parameter is not set the editor renders exactly as today, so the Builder is untouched. The hide-the-non-physical switch is a second optional parameter on `UnitConfigurator`, in the same way.
+
+Autosave on every change, as the Builder does.
+
+### Builder (changed)
+
+- The validation band gets a **"Check against collection"** picker: none (default), my collection, or an imported one.
+- With a collection picked, each unit row shows *owned / needed* ("16 / 20"), and a short unit shows the shortfall reasons on hover or in the row's detail.
+- The shortfalls also appear as validation lines in the band, as warnings — a list you can't build yet is not an invalid list.
+
+The Roster page is not changed.
+
+## Build order
+
+Each step lands as its own PR with tests.
+
+1. **Model and matcher.** `CollectionEntry`, `Collection`, pins, `CollectionDto`, `CollectionSerializer` (with the unit-mapping extraction from `ArmyListSerializer`), `CollectionMatcher`. xUnit tests on real data via `TestHelpers.CreateRepository`: Scar-Veteran mounted vs on foot, spears pinned vs unpinned, one unit split across two list blocks, a standard claimed by only one block, the specific-vs-any competition case.
+2. **Collection page.** Route, nav, entry list, edit pane with pins and note, autosave, export / import. Checked in a real browser with the existing Playwright harness, cold-loading `/collection` in a fresh tab.
+3. **Builder check.** The picker, owned / needed per row, warnings in the band.
+
+## Later (not in this plan)
+
+- **Login and shared storage.** Waiting on where Anders has deployed the app. If it runs the Docker image, a small ASP.NET backend with SQLite in the same container; if it is static hosting, a different route. The collection model above does not change either way — only the storage behind it.
+- **Pooling.** Checking a list against two or more collections added together.
+- **Campaign overview.** Everyone's collections side by side per faction.
+
+## Decisions
+
+Settled with DKM, 2026-12-16:
+
+1. **One collection per system.** WAR is the ruleset in use, so there is no cross-system matching.
+2. **An unpinned command flag counts as present.** Unpinned means any, for champion, musician and standard alike.
+3. **The Battle Standard Bearer is a capability, not a pin.** An entry is marked *can be BSB*; only a marked entry can fill a list's BSB. A marked entry can still fill the same character without the standard. Unmarked means *cannot*, the one place where leaving something unset does not mean any.
