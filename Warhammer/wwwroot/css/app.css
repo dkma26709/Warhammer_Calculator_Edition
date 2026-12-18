@@ -1066,7 +1066,8 @@ body {
 
 /* General, BSB and F/C are toggles, not statuses: pressed fills brass like
    the Matchup's .wr-segmented, never success/warning/info. */
-.wr-entry-actions .btn[aria-pressed=true] {
+.wr-entry-actions .btn[aria-pressed=true],
+.wr-pin[aria-pressed=true] {
     --bs-btn-color: var(--wr-on-fill);
     --bs-btn-bg: var(--wr-brass);
     --bs-btn-border-color: var(--wr-brass);
@@ -1076,6 +1077,23 @@ body {
     --bs-btn-active-color: var(--wr-on-fill);
     --bs-btn-active-bg: var(--wr-brass-hover);
     --bs-btn-active-border-color: var(--wr-brass-hover);
+}
+
+/* Collection page: an option group with its pin toggle beside it. */
+.wr-pinnable {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.wr-pinnable-control {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.wr-pin {
+    flex: 0 0 auto;
+    min-width: 4.5rem;
 }
 
 .wr-entry-config {

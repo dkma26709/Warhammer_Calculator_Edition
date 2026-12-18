@@ -34,7 +34,22 @@
         }
         @foreach (var placement in section)
         {
-            @RenderOptionControl(placement)
+            @if (Pins is not null)
+            {
+                var pinned = Pins.OptionIndices.Contains(placement.Index);
+                <div class="wr-pinnable">
+                    <div class="wr-pinnable-control">@RenderOptionControl(placement)</div>
+                    <button type="button" class="btn btn-sm btn-outline-light wr-pin"
+                            aria-pressed="@(pinned ? "true" : "false")"
+                            aria-label="@($"Pin {placement.Label}")"
+                            title="@(pinned ? "Pinned: only this pick counts" : "Not pinned: counts as any pick")"
+                            @onclick="() => TogglePin(placement.Index)">@(pinned ? "Pinned" : "Any")</button>
+                </div>
+            }
+            else
+            {
+                @RenderOptionControl(placement)
+            }
         }
     }
 }
@@ -51,6 +66,14 @@
     /// </summary>
     [Parameter] public bool ForArmyList { get; set; }
 
+    /// <summary>
+    /// Set on the collection page: each option group gets a pin toggle, and only the groups that
+    /// describe the physical models are shown. Null everywhere else, which leaves the editor as it was.
+    /// </summary>
+    [Parameter] public CollectionPins? Pins { get; set; }
+
+    [Parameter] public EventCallback PinsChanged { get; set; }
+
     private string _id = Guid.NewGuid().ToString("N")[..8];
 
     private List<OptionPlacement> _placements = [];
@@ -62,7 +85,27 @@
         _placements = OptionLayout.Arrange(Unit?.Options)
             .Where(p => ForArmyList || !OptionLayout.IsCloseCombatWeaponGroup(p.Option))
             .Where(p => !p.Option.IsType(OptionType.FactionUpgrade) || HasFactionUpgradeCategory(p.Option))
+            .Where(p => Pins is null || IsPhysical(p.Option))
             .ToList();
+    }
+
+    /// <summary>Gear, mounts and upgrades change the models; spawnings, faction upgrades and wizard levels do not.</summary>
+    private static bool IsPhysical(UnitOption option) =>
+        option.GetOptionType() is OptionType.Equipment or OptionType.Mount or OptionType.Upgrade;
+
+    private async Task TogglePin(int optionIndex)
+    {
+        if (Pins is null)
+        {
+            return;
+        }
+
+        if (!Pins.OptionIndices.Remove(optionIndex))
+        {
+            Pins.OptionIndices.Add(optionIndex);
+        }
+
+        await PinsChanged.InvokeAsync();
     }
 
     private static string SectionTitle(OptionSection section) => section switch

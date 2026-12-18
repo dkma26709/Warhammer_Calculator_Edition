@@ -6,13 +6,14 @@ Reference for AI agents (and humans) working in this repo. Verified against the 
 
 A **Blazor WebAssembly (.NET 10)** app that simulates **Warhammer Armies Project (WAP) 9th Edition** tabletop combat using Monte Carlo dice simulation (default 10,000 iterations), plus a full army list builder. All game data lives in static JSON files under `wwwroot/data/`; there is no backend server.
 
-Four pages:
+Five pages:
 
 | Route | File | Purpose |
 |---|---|---|
 | `/` and `/matchup` | `Warhammer/Pages/Matchup.razor` | Two units head-to-head: win %, wounds, combat-resolution breakdown, distributions |
 | `/gauntlet` | `Warhammer/Pages/Gauntlet.razor` | One "subject" unit profiled against a list of opponent matchups |
 | `/builder` | `Warhammer/Pages/Builder.razor` | Army list builder with WAP composition validation, magic items, banners, wizard lores, JSON export/import, LocalStorage autosave |
+| `/collection` | `Warhammer/Pages/CollectionPage.razor` | The models one player owns, entered with the Builder's own unit editor plus pins (a pinned choice must match; unpinned counts as any) and a note per entry. LocalStorage autosave per system, JSON export/import. Design: `Warhammer/docs/08-collections.md` |
 | `/roster` | `Warhammer/Pages/Roster.razor` | Printable battle roster for the current list — stats, saves, equipment, rules and points under Characters/Core/Special/Rare headings. Prints via the browser's own Save-as-PDF |
 
 ## Build / Run / Test

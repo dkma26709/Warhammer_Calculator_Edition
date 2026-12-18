@@ -25,4 +25,10 @@ public static class ArmyListStorage
     /// again once it opens. One per system: a later list that will not open takes its place.
     /// </summary>
     public static string ShelvedKey(string system) => $"warhammer.armylist.shelved.{system}";
+
+    /// <summary>
+    /// The collection page's autosave: the models this browser's player owns. Per system, because
+    /// its option picks are indices into that system's data.
+    /// </summary>
+    public static string CollectionKey(string system) => $"warhammer.collection.{system}";
 }

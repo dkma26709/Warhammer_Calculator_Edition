@@ -137,6 +137,25 @@ public class CollectionSerializer
         return new CollectionImportResult(collection, warnings, []);
     }
 
+    /// <summary>
+    /// A separate copy of an entry, with a new id: the same setup, pins and note. Goes through the
+    /// unit's saved form, so the copy carries exactly what a save would and shares no state.
+    /// </summary>
+    /// <param name="entry">The entry to copy.</param>
+    /// <returns>The copy, or null when the entry's unit no longer resolves.</returns>
+    public async Task<CollectionEntry?> CopyEntryAsync(CollectionEntry entry)
+    {
+        ArmyListSerializer.FactionImportContext context = await _listSerializer.LoadFactionContextAsync(entry.Faction);
+        CollectionEntryDto entryDto = EntryToDto(entry) with { Id = Guid.NewGuid() };
+        UnitConfiguration? configuration = ArmyListSerializer.UnitFromDto(context, entryDto.Unit, new List<string>());
+        if (configuration is null)
+        {
+            return null;
+        }
+
+        return EntryFromDto(entryDto, entry.Faction, configuration);
+    }
+
     private static CollectionEntryDto EntryToDto(CollectionEntry entry)
     {
         return new CollectionEntryDto

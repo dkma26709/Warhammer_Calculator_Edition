@@ -1,0 +1,498 @@
+@page "/collection"
+
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.JSInterop
+@using Warhammer.Models.Domain
+@using Warhammer.Models.Enums
+@using Warhammer.Models.Json
+@using Warhammer.Services
+
+@inject IGameDataRepository Repo
+@inject CollectionSerializer Serializer
+@inject PortraitService Portraits
+@inject GameSystemService SystemService
+@inject IJSRuntime JS
+
+@* The models one player owns. Each entry is a unit set up with the Builder's own editor, plus
+   pins (a pinned choice must match the list; an unpinned one counts as any) and a note. The
+   Builder checks a list against it; this page only records what is on the shelf. *@
+
+<section class="wr-band" aria-label="Collection details">
+    <div class="wr-listhead">
+        <div class="d-flex flex-column gap-2 min-w-0">
+            <label class="visually-hidden" for="collection-name">Collection name</label>
+            <input id="collection-name" type="text" class="wr-listname" placeholder="Name this collection"
+                   value="@_collection.Name" @onchange="OnNameChanged" />
+            <span class="small text-body-secondary">
+                @EntryCountText(_collection.Entries.Count) · @ModelCountText(_collection.Entries.Sum(ModelsIn)) · @SystemService.CurrentSystem
+            </span>
+        </div>
+
+        <div class="d-flex flex-wrap gap-1 justify-content-lg-end align-self-end">
+            <button type="button" class="btn btn-sm btn-outline-light"
+                    disabled="@(_collection.Entries.Count == 0)"
+                    @onclick="ExportCollection">Export</button>
+            <label class="btn btn-sm btn-outline-light mb-0 wr-file-btn">
+                Import
+                <InputFile OnChange="OnImportFileSelected" accept=".json" class="visually-hidden" />
+            </label>
+            <button type="button" class="btn btn-sm btn-outline-secondary"
+                    @onclick="NewCollection">New</button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_statusMessage))
+    {
+        <div class="alert @(_statusIsError ? "alert-danger" : "alert-info") py-1 px-2 small mt-3 mb-0" role="alert">
+            @_statusMessage
+        </div>
+    }
+</section>
+
+@if (!_loaded)
+{
+    <div class="wr-page-pad">
+        <p class="wr-empty mb-0">Loading…</p>
+    </div>
+}
+else
+{
+    <div class="wr-builder-body">
+
+        @* ─── Add models ──────────────────────────────────────────── *@
+        <section class="wr-builder-add" aria-labelledby="collection-add">
+            <h2 id="collection-add" class="wr-section-title mb-3">Add models</h2>
+            <label class="form-label small text-body-secondary" for="collection-faction">Faction</label>
+            <select id="collection-faction" class="form-select form-select-sm mb-3" value="@_browseFactionKey"
+                    @onchange="OnBrowseFactionChanged">
+                <option value="">-- Select Faction --</option>
+                @foreach (FactionKey faction in Repo.AllFactions)
+                {
+                    <option value="@faction.ToJsonKey()">@faction.ToDisplayName()</option>
+                }
+            </select>
+            @if (_browseUnits is not null)
+            {
+                <div class="wr-browse">
+                    @foreach (UnitCategory category in BrowseCategories)
+                    {
+                        List<Unit> units = _browseUnits.Where(unit => unit.Category == category).OrderBy(unit => unit.Name).ToList();
+                        if (units.Count == 0)
+                        {
+                            continue;
+                        }
+
+                        <h3 class="wr-cat-title mt-2 mb-1">@category.ToJsonKey()</h3>
+                        @foreach (Unit unit in units)
+                        {
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-light w-100 text-start d-flex align-items-center gap-2 mb-1"
+                                    @onclick="() => AddEntry(unit)">
+                                <UnitPortrait Unit="unit" Height="32" ShowBorder="false" />
+                                <span class="flex-grow-1"><span class="visually-hidden">Add </span>@unit.Name</span>
+                                <span aria-hidden="true" class="text-body-secondary">+</span>
+                            </button>
+                        }
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="wr-empty mb-0">Pick a faction to see its units.</p>
+            }
+        </section>
+
+        @* ─── The collection ──────────────────────────────────────── *@
+        <section class="wr-builder-list" aria-labelledby="collection-list">
+            <div class="d-flex justify-content-between align-items-baseline mb-2">
+                <h2 id="collection-list" class="wr-section-title">Models owned</h2>
+                <span class="small text-body-secondary">@EntryCountText(_collection.Entries.Count)</span>
+            </div>
+            @if (_collection.Entries.Count == 0)
+            {
+                <p class="wr-empty mb-0">Nothing yet. Pick a faction under Add models and add what you own.</p>
+            }
+            else
+            {
+                @foreach (IGrouping<FactionKey, CollectionEntry> factionGroup in EntriesByFaction)
+                {
+                    <div class="wr-cat-head">
+                        <h3 class="wr-cat-title mb-0">@factionGroup.Key.ToDisplayName()</h3>
+                        <span class="small text-body-secondary">@ModelCountText(factionGroup.Sum(ModelsIn))</span>
+                    </div>
+                    @foreach (CollectionEntry entry in factionGroup)
+                    {
+                        UnitConfiguration configuration = entry.Configuration;
+                        IReadOnlyList<string> pins = entry.DescribePins();
+                        <div class="wr-entry" @key="entry.Id">
+                            <div class="wr-entry-row">
+                                <UnitPortrait Unit="configuration.ResolvedUnit" Height="44" ShowBorder="false" />
+                                <div class="wr-entry-main">
+                                    <div class="d-flex flex-wrap align-items-center gap-1">
+                                        <strong>@configuration.ResolvedUnit.Name</strong>
+                                        @if (entry.CanBeBattleStandardBearer)
+                                        {
+                                            <span class="badge bg-info text-dark">Can be BSB</span>
+                                        }
+                                    </div>
+                                    <small class="text-body-secondary d-block">
+                                        @ModelCountText(ModelsIn(entry)) ·
+                                        @(pins.Count == 0 ? "any setup" : "pinned: " + string.Join(", ", pins))
+                                    </small>
+                                    @if (!string.IsNullOrWhiteSpace(entry.Note))
+                                    {
+                                        <small class="fst-italic d-block">@entry.Note</small>
+                                    }
+                                </div>
+                                <div class="wr-entry-actions">
+                                    @if (configuration.IsBattleStandardEligible)
+                                    {
+                                        <button class="btn btn-sm btn-outline-light"
+                                                aria-pressed="@(entry.CanBeBattleStandardBearer ? "true" : "false")"
+                                                title="This model can carry the Battle Standard"
+                                                @onclick="() => ToggleCanBeBsb(entry)">BSB</button>
+                                    }
+                                    <button class="btn btn-sm btn-outline-secondary"
+                                            title="Edit"
+                                            aria-expanded="@(_expanded.Contains(entry) ? "true" : "false")"
+                                            @onclick="() => ToggleExpand(entry)">
+                                        @(_expanded.Contains(entry) ? "Collapse" : "Edit")
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-secondary"
+                                            title="Duplicate"
+                                            @onclick="() => DuplicateEntry(entry)">Duplicate</button>
+                                    <button class="btn btn-sm btn-outline-danger"
+                                            title="Remove"
+                                            aria-label="Remove @configuration.ResolvedUnit.Name"
+                                            @onclick="() => RemoveEntry(entry)">✕</button>
+                                </div>
+                            </div>
+
+                            @if (_expanded.Contains(entry))
+                            {
+                                <div class="wr-entry-config">
+                                    <UnitConfigurator @key="@($"cfg-{entry.Id}")"
+                                                      Unit="configuration.ResolvedUnit"
+                                                      Configuration="configuration"
+                                                      ConfigurationChanged="OnEntryChanged"
+                                                      FactionExtras="ExtrasFor(entry.Faction)"
+                                                      ShowStats="false"
+                                                      ShowArmouryButton="false"
+                                                      ForArmyList="true"
+                                                      Pins="entry.Pins"
+                                                      PinsChanged="Save" />
+                                    <label class="form-label small text-body-secondary mt-2" for="@($"note-{entry.Id}")">Note</label>
+                                    <textarea id="@($"note-{entry.Id}")" class="form-control form-control-sm" rows="2"
+                                              placeholder="e.g. magnetised arms, unpainted, on loan from Anders"
+                                              value="@entry.Note"
+                                              @onchange="e => OnNoteChanged(entry, e)"></textarea>
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+            }
+        </section>
+
+        @* ─── How pins work ───────────────────────────────────────── *@
+        <section class="wr-builder-comp" aria-labelledby="collection-help">
+            <h2 id="collection-help" class="wr-section-title mb-3">Pins</h2>
+            <p class="small mb-2">
+                A choice left on <strong>Any</strong> counts as whatever a list asks for: twenty
+                Spearmen with no weapon pinned can stand in for Spearmen with shields or with pikes.
+            </p>
+            <p class="small mb-2">
+                <strong>Pinned</strong> means the models are built that way and count only as that:
+                a Scar-Veteran pinned on a Cold One cannot be fielded on foot.
+            </p>
+            <p class="small mb-0">
+                <strong>BSB</strong> marks a character that can carry the Battle Standard. Only a
+                marked model fills a list's Battle Standard Bearer; it can still be fielded without it.
+            </p>
+        </section>
+    </div>
+}
+
+@code {
+    private static readonly UnitCategory[] BrowseCategories =
+    [
+        UnitCategory.Lords, UnitCategory.Heroes, UnitCategory.Characters,
+        UnitCategory.Core, UnitCategory.Special, UnitCategory.Rare,
+        UnitCategory.NamedCharacters,
+    ];
+
+    private Collection _collection = new() { System = "" };
+    private readonly HashSet<CollectionEntry> _expanded = new();
+    private readonly Dictionary<FactionKey, FactionExtrasData> _extrasByFaction = new();
+    private bool _loaded;
+    private string? _browseFactionKey;
+    private IReadOnlyList<Unit>? _browseUnits;
+    private string? _statusMessage;
+    private bool _statusIsError;
+
+    private string StorageKey => ArmyListStorage.CollectionKey(SystemService.CurrentSystem);
+
+    /// <summary>Entries grouped by faction in display-name order, each group in add order.</summary>
+    private IEnumerable<IGrouping<FactionKey, CollectionEntry>> EntriesByFaction =>
+        _collection.Entries
+            .GroupBy(entry => entry.Faction)
+            .OrderBy(factionGroup => factionGroup.Key.ToDisplayName());
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Repo.EnsureLoadedAsync();
+        await Portraits.EnsureLoadedAsync();
+        _collection = new Collection { System = SystemService.CurrentSystem };
+        await LoadFromStorageAsync();
+        _loaded = true;
+    }
+
+    private async Task LoadFromStorageAsync()
+    {
+        string? saved;
+        try
+        {
+            saved = await JS.InvokeAsync<string?>("armyBuilder.loadLocal", StorageKey);
+        }
+        catch
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(saved))
+        {
+            return;
+        }
+
+        CollectionImportResult result = await Serializer.DeserializeAsync(saved);
+        if (!result.Success)
+        {
+            // Moved aside so the next edit cannot overwrite the only copy.
+            string asideKey = $"{StorageKey}.unreadable";
+            try
+            {
+                await JS.InvokeVoidAsync("armyBuilder.saveLocal", asideKey, saved);
+                await JS.InvokeVoidAsync("armyBuilder.clearLocal", StorageKey);
+            }
+            catch
+            {
+            }
+
+            SetStatus($"Your saved collection could not be opened ({string.Join("; ", result.Errors)}). It was kept in browser storage under '{asideKey}'.", isError: true);
+            return;
+        }
+
+        await UseCollectionAsync(result.Collection!);
+        if (result.Warnings.Count > 0)
+        {
+            SetStatus("Opened with warnings: " + string.Join("; ", result.Warnings), isError: false);
+        }
+    }
+
+    /// <summary>Puts a loaded collection on screen, with the faction data its editors need.</summary>
+    private async Task UseCollectionAsync(Collection collection)
+    {
+        _collection = collection;
+        _expanded.Clear();
+        foreach (FactionKey faction in collection.Entries.Select(entry => entry.Faction).Distinct())
+        {
+            await EnsureExtrasAsync(faction);
+        }
+    }
+
+    private async Task EnsureExtrasAsync(FactionKey faction)
+    {
+        if (_extrasByFaction.ContainsKey(faction))
+        {
+            return;
+        }
+
+        _extrasByFaction[faction] = await Repo.GetFactionExtrasAsync(faction);
+    }
+
+    private FactionExtrasData? ExtrasFor(FactionKey faction) =>
+        _extrasByFaction.GetValueOrDefault(faction);
+
+    // ─── Browsing + adding ────────────────────────────────────────
+
+    private async Task OnBrowseFactionChanged(ChangeEventArgs e)
+    {
+        string? key = e.Value?.ToString();
+        _browseFactionKey = string.IsNullOrEmpty(key) ? null : key;
+        _browseUnits = null;
+        if (_browseFactionKey is null || !FactionKeyExtensions.TryFromJsonKey(_browseFactionKey, out FactionKey faction))
+        {
+            return;
+        }
+
+        _browseUnits = await Repo.GetUnitsAsync(faction);
+        await EnsureExtrasAsync(faction);
+    }
+
+    private void AddEntry(Unit unit)
+    {
+        if (_browseFactionKey is null || !FactionKeyExtensions.TryFromJsonKey(_browseFactionKey, out FactionKey faction))
+        {
+            return;
+        }
+
+        CollectionEntry entry = new() { Faction = faction, Configuration = new UnitConfiguration(unit) };
+        _collection.Entries.Add(entry);
+        _expanded.Add(entry);
+        Save();
+    }
+
+    // ─── Entry operations ─────────────────────────────────────────
+
+    private void ToggleExpand(CollectionEntry entry)
+    {
+        if (!_expanded.Remove(entry))
+        {
+            _expanded.Add(entry);
+        }
+    }
+
+    private async Task DuplicateEntry(CollectionEntry entry)
+    {
+        CollectionEntry? copy = await Serializer.CopyEntryAsync(entry);
+        if (copy is null)
+        {
+            SetStatus($"Could not copy {entry.Configuration.ResolvedUnit.Name}.", isError: true);
+            return;
+        }
+
+        int index = _collection.Entries.IndexOf(entry);
+        _collection.Entries.Insert(index + 1, copy);
+        Save();
+    }
+
+    private void RemoveEntry(CollectionEntry entry)
+    {
+        _collection.Entries.Remove(entry);
+        _expanded.Remove(entry);
+        Save();
+    }
+
+    private void ToggleCanBeBsb(CollectionEntry entry)
+    {
+        entry.Configuration.SetBattleStandardBearer(!entry.CanBeBattleStandardBearer);
+        Save();
+    }
+
+    private void OnNoteChanged(CollectionEntry entry, ChangeEventArgs e)
+    {
+        entry.Note = e.Value?.ToString()?.Trim() ?? "";
+        Save();
+    }
+
+    private void OnEntryChanged(UnitConfiguration _)
+    {
+        // The configurator edits the entry's own configuration in place; only the save is left.
+        Save();
+    }
+
+    private void OnNameChanged(ChangeEventArgs e)
+    {
+        string name = e.Value?.ToString()?.Trim() ?? "";
+        _collection.Name = name.Length == 0 ? "My collection" : name;
+        Save();
+    }
+
+    // ─── Save / Export / Import / New ─────────────────────────────
+
+    private void Save()
+    {
+        _ = SaveAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            string json = Serializer.Serialize(_collection);
+            await JS.InvokeVoidAsync("armyBuilder.saveLocal", StorageKey, json);
+        }
+        catch
+        {
+            // Storage unavailable (private mode, quota): the collection stays on screen, unsaved.
+        }
+    }
+
+    private async Task ExportCollection()
+    {
+        string json = Serializer.Serialize(_collection);
+        string fileName = $"{SafeFileName(_collection.Name)}.json";
+        await JS.InvokeVoidAsync("armyBuilder.downloadJson", fileName, json);
+        SetStatus($"Exported '{fileName}'.", isError: false);
+    }
+
+    private async Task OnImportFileSelected(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            await using Stream stream = e.File.OpenReadStream(maxAllowedSize: 2 * 1024 * 1024);
+            using StreamReader reader = new(stream);
+            string json = await reader.ReadToEndAsync();
+            CollectionImportResult result = await Serializer.DeserializeAsync(json);
+            if (!result.Success)
+            {
+                SetStatus("Import failed: " + string.Join("; ", result.Errors), isError: true);
+                return;
+            }
+
+            await UseCollectionAsync(result.Collection!);
+            string message = $"Imported '{_collection.Name}': {EntryCountText(_collection.Entries.Count)}.";
+            if (result.Warnings.Count > 0)
+            {
+                message += " Warnings: " + string.Join("; ", result.Warnings);
+            }
+
+            SetStatus(message, isError: false);
+            Save();
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Import error: {ex.Message}", isError: true);
+        }
+    }
+
+    private async Task NewCollection()
+    {
+        _collection = new Collection { System = SystemService.CurrentSystem };
+        _expanded.Clear();
+        try
+        {
+            await JS.InvokeVoidAsync("armyBuilder.clearLocal", StorageKey);
+        }
+        catch
+        {
+        }
+
+        SetStatus("New collection started. Export first if you want to keep the old one.", isError: false);
+    }
+
+    // ─── Text ─────────────────────────────────────────────────────
+
+    /// <summary>The physical models an entry stands for: a character is one, however it is mounted.</summary>
+    private static int ModelsIn(CollectionEntry entry) => entry.Configuration.ModelCount;
+
+    private static string EntryCountText(int count) => $"{count} entr{(count == 1 ? "y" : "ies")}";
+
+    private static string ModelCountText(int count) => $"{count} model{(count == 1 ? "" : "s")}";
+
+    /// <summary>Letters, digits, spaces, dashes and underscores; the browser cleans the rest itself.</summary>
+    private static string SafeFileName(string? name)
+    {
+        string cleaned = new string((name ?? "")
+            .Select(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' ? c : '-')
+            .ToArray())
+            .Trim(' ', '-');
+        return string.IsNullOrWhiteSpace(cleaned) ? "collection" : cleaned;
+    }
+
+    private void SetStatus(string message, bool isError)
+    {
+        _statusMessage = message;
+        _statusIsError = isError;
+    }
+}
