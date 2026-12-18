@@ -22,21 +22,22 @@
         <div class="d-flex flex-column gap-2 min-w-0">
             <label class="visually-hidden" for="collection-name">Collection name</label>
             <input id="collection-name" type="text" class="wr-listname" placeholder="Name this collection"
-                   value="@_collection.Name" @onchange="OnNameChanged" />
+                   value="@_collection.Name" @onchange="OnNameChanged" disabled="@(!_loaded)" />
             <span class="small text-body-secondary">
-                @EntryCountText(_collection.Entries.Count) · @ModelCountText(_collection.Entries.Sum(ModelsIn)) · @SystemService.CurrentSystem
+                @EntryCountText(_collection.Entries.Count) · @ModelCountText(_collection.Entries.Sum(entry => entry.Configuration.ModelCount)) · @SystemService.CurrentSystem
             </span>
         </div>
 
         <div class="d-flex flex-wrap gap-1 justify-content-lg-end align-self-end">
             <button type="button" class="btn btn-sm btn-outline-light"
-                    disabled="@(_collection.Entries.Count == 0)"
+                    disabled="@(!_loaded || _collection.Entries.Count == 0)"
                     @onclick="ExportCollection">Export</button>
-            <label class="btn btn-sm btn-outline-light mb-0 wr-file-btn">
+            <label class="btn btn-sm btn-outline-light mb-0 wr-file-btn @(_loaded ? "" : "disabled")">
                 Import
-                <InputFile OnChange="OnImportFileSelected" accept=".json" class="visually-hidden" />
+                <InputFile OnChange="OnImportFileSelected" accept=".json" class="visually-hidden" disabled="@(!_loaded)" />
             </label>
             <button type="button" class="btn btn-sm btn-outline-secondary"
+                    disabled="@(!_loaded)"
                     @onclick="NewCollection">New</button>
         </div>
     </div>
@@ -45,6 +46,29 @@
     {
         <div class="alert @(_statusIsError ? "alert-danger" : "alert-info") py-1 px-2 small mt-3 mb-0" role="alert">
             @_statusMessage
+        </div>
+    }
+
+    @if (_setAsideJson is not null)
+    {
+        <div class="alert alert-info py-1 px-2 small mt-3 mb-0 d-flex flex-wrap align-items-center gap-2" role="status">
+            <span>
+                An earlier saved collection is set aside, so no edit here overwrites it.
+                @(_setAsideReadable
+                    ? "Opening it replaces the collection on screen, so export that first to keep it."
+                    : "It will not open as it is; download it to keep it or fix it.")
+            </span>
+            <span class="ms-auto d-flex gap-1">
+                @if (_setAsideReadable)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-primary py-0"
+                            @onclick="OpenSetAside">Open</button>
+                }
+                <button type="button" class="btn btn-sm btn-outline-light py-0"
+                        @onclick="DownloadSetAside">Download</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary py-0"
+                        @onclick="DiscardSetAside">Discard</button>
+            </span>
         </div>
     }
 </section>
@@ -118,7 +142,7 @@ else
                 {
                     <div class="wr-cat-head">
                         <h3 class="wr-cat-title mb-0">@factionGroup.Key.ToDisplayName()</h3>
-                        <span class="small text-body-secondary">@ModelCountText(factionGroup.Sum(ModelsIn))</span>
+                        <span class="small text-body-secondary">@ModelCountText(factionGroup.Sum(entry => entry.Configuration.ModelCount))</span>
                     </div>
                     @foreach (CollectionEntry entry in factionGroup)
                     {
@@ -136,8 +160,8 @@ else
                                         }
                                     </div>
                                     <small class="text-body-secondary d-block">
-                                        @ModelCountText(ModelsIn(entry)) ·
-                                        @(pins.Count == 0 ? "any setup" : "pinned: " + string.Join(", ", pins))
+                                        @ModelCountText(configuration.ModelCount) ·
+                                        @(pins.Count == 0 ? "any setup" : $"pinned: {string.Join(", ", pins)}")
                                     </small>
                                     @if (!string.IsNullOrWhiteSpace(entry.Note))
                                     {
@@ -229,8 +253,12 @@ else
     private IReadOnlyList<Unit>? _browseUnits;
     private string? _statusMessage;
     private bool _statusIsError;
+    private string? _setAsideJson;
+    private bool _setAsideReadable;
 
     private string StorageKey => ArmyListStorage.CollectionKey(SystemService.CurrentSystem);
+
+    private string SetAsideKey => ArmyListStorage.CollectionSetAsideKey(SystemService.CurrentSystem);
 
     /// <summary>Entries grouped by faction in display-name order, each group in add order.</summary>
     private IEnumerable<IGrouping<FactionKey, CollectionEntry>> EntriesByFaction =>
@@ -244,6 +272,11 @@ else
         await Portraits.EnsureLoadedAsync();
         _collection = new Collection { System = SystemService.CurrentSystem };
         await LoadFromStorageAsync();
+        if (_setAsideJson is null)
+        {
+            await OfferSetAsideAsync();
+        }
+
         _loaded = true;
     }
 
@@ -267,25 +300,106 @@ else
         CollectionImportResult result = await Serializer.DeserializeAsync(saved);
         if (!result.Success)
         {
-            // Moved aside so the next edit cannot overwrite the only copy.
-            string asideKey = $"{StorageKey}.unreadable";
+            // Set aside, and the autosave cleared, so the next edit cannot overwrite the only copy.
+            await SetAsideAsync(saved, readable: false);
             try
             {
-                await JS.InvokeVoidAsync("armyBuilder.saveLocal", asideKey, saved);
                 await JS.InvokeVoidAsync("armyBuilder.clearLocal", StorageKey);
             }
             catch
             {
             }
 
-            SetStatus($"Your saved collection could not be opened ({string.Join("; ", result.Errors)}). It was kept in browser storage under '{asideKey}'.", isError: true);
+            SetStatus($"Your saved collection could not be opened ({string.Join("; ", result.Errors)}).", isError: true);
             return;
         }
 
         await UseCollectionAsync(result.Collection!);
         if (result.Warnings.Count > 0)
         {
-            SetStatus("Opened with warnings: " + string.Join("; ", result.Warnings), isError: false);
+            // Entries were skipped; the next autosave would drop them for good, so the collection
+            // as saved is kept aside first.
+            await SetAsideAsync(saved, readable: true);
+            SetStatus($"Opened with warnings: {string.Join("; ", result.Warnings)}", isError: false);
+        }
+    }
+
+    private async Task SetAsideAsync(string json, bool readable)
+    {
+        _setAsideJson = json;
+        _setAsideReadable = readable;
+        try
+        {
+            await JS.InvokeVoidAsync("armyBuilder.saveLocal", SetAsideKey, json);
+        }
+        catch
+        {
+            // Storage unavailable: the copy is still offered for download until the page closes.
+        }
+    }
+
+    private async Task OfferSetAsideAsync()
+    {
+        string? setAside;
+        try
+        {
+            setAside = await JS.InvokeAsync<string?>("armyBuilder.loadLocal", SetAsideKey);
+        }
+        catch
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(setAside))
+        {
+            return;
+        }
+
+        CollectionImportResult result = await Serializer.DeserializeAsync(setAside);
+        _setAsideJson = setAside;
+        _setAsideReadable = result.Success;
+    }
+
+    private async Task OpenSetAside()
+    {
+        if (_setAsideJson is null)
+        {
+            return;
+        }
+
+        CollectionImportResult result = await Serializer.DeserializeAsync(_setAsideJson);
+        if (!result.Success)
+        {
+            _setAsideReadable = false;
+            SetStatus($"The set-aside collection could not be opened ({string.Join("; ", result.Errors)}).", isError: true);
+            return;
+        }
+
+        await UseCollectionAsync(result.Collection!);
+        Save();
+        await DiscardSetAside();
+        SetStatus($"Opened '{_collection.Name}': {EntryCountText(_collection.Entries.Count)}.", isError: false);
+    }
+
+    private async Task DownloadSetAside()
+    {
+        if (_setAsideJson is null)
+        {
+            return;
+        }
+
+        await JS.InvokeVoidAsync("armyBuilder.downloadJson", "collection-set-aside.json", _setAsideJson);
+    }
+
+    private async Task DiscardSetAside()
+    {
+        _setAsideJson = null;
+        try
+        {
+            await JS.InvokeVoidAsync("armyBuilder.clearLocal", SetAsideKey);
+        }
+        catch
+        {
         }
     }
 
@@ -310,8 +424,10 @@ else
         _extrasByFaction[faction] = await Repo.GetFactionExtrasAsync(faction);
     }
 
-    private FactionExtrasData? ExtrasFor(FactionKey faction) =>
-        _extrasByFaction.GetValueOrDefault(faction);
+    private FactionExtrasData? ExtrasFor(FactionKey faction)
+    {
+        return _extrasByFaction.GetValueOrDefault(faction);
+    }
 
     // ─── Browsing + adding ────────────────────────────────────────
 
@@ -325,8 +441,8 @@ else
             return;
         }
 
-        _browseUnits = await Repo.GetUnitsAsync(faction);
         await EnsureExtrasAsync(faction);
+        _browseUnits = await Repo.GetUnitsAsync(faction);
     }
 
     private void AddEntry(Unit unit)
@@ -354,6 +470,7 @@ else
 
     private async Task DuplicateEntry(CollectionEntry entry)
     {
+        Collection collectionCopiedFrom = _collection;
         CollectionEntry? copy = await Serializer.CopyEntryAsync(entry);
         if (copy is null)
         {
@@ -361,7 +478,14 @@ else
             return;
         }
 
+        // The copy loads faction data first; by then the entry may be removed, or the whole
+        // collection replaced by New or Import.
         int index = _collection.Entries.IndexOf(entry);
+        if (_collection != collectionCopiedFrom || index < 0)
+        {
+            return;
+        }
+
         _collection.Entries.Insert(index + 1, copy);
         Save();
     }
@@ -436,7 +560,7 @@ else
             CollectionImportResult result = await Serializer.DeserializeAsync(json);
             if (!result.Success)
             {
-                SetStatus("Import failed: " + string.Join("; ", result.Errors), isError: true);
+                SetStatus($"Import failed: {string.Join("; ", result.Errors)}", isError: true);
                 return;
             }
 
@@ -444,7 +568,7 @@ else
             string message = $"Imported '{_collection.Name}': {EntryCountText(_collection.Entries.Count)}.";
             if (result.Warnings.Count > 0)
             {
-                message += " Warnings: " + string.Join("; ", result.Warnings);
+                message += $" Warnings: {string.Join("; ", result.Warnings)}";
             }
 
             SetStatus(message, isError: false);
@@ -458,6 +582,12 @@ else
 
     private async Task NewCollection()
     {
+        bool hadEntries = _collection.Entries.Count > 0;
+        if (hadEntries)
+        {
+            await SetAsideAsync(Serializer.Serialize(_collection), readable: true);
+        }
+
         _collection = new Collection { System = SystemService.CurrentSystem };
         _expanded.Clear();
         try
@@ -468,23 +598,28 @@ else
         {
         }
 
-        SetStatus("New collection started. Export first if you want to keep the old one.", isError: false);
+        SetStatus(hadEntries
+            ? "New collection started. The previous one is set aside until you discard it."
+            : "New collection started.", isError: false);
     }
 
     // ─── Text ─────────────────────────────────────────────────────
 
-    /// <summary>The physical models an entry stands for: a character is one, however it is mounted.</summary>
-    private static int ModelsIn(CollectionEntry entry) => entry.Configuration.ModelCount;
+    private static string EntryCountText(int count)
+    {
+        return $"{count} entr{(count == 1 ? "y" : "ies")}";
+    }
 
-    private static string EntryCountText(int count) => $"{count} entr{(count == 1 ? "y" : "ies")}";
+    private static string ModelCountText(int count)
+    {
+        return $"{count} model{(count == 1 ? "" : "s")}";
+    }
 
-    private static string ModelCountText(int count) => $"{count} model{(count == 1 ? "" : "s")}";
-
-    /// <summary>Letters, digits, spaces, dashes and underscores; the browser cleans the rest itself.</summary>
+    /// <summary>Keeps letters, digits, spaces, dashes and underscores, and turns anything else into a dash.</summary>
     private static string SafeFileName(string? name)
     {
         string cleaned = new string((name ?? "")
-            .Select(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' ? c : '-')
+            .Select(character => char.IsLetterOrDigit(character) || character is ' ' or '-' or '_' ? character : '-')
             .ToArray())
             .Trim(' ', '-');
         return string.IsNullOrWhiteSpace(cleaned) ? "collection" : cleaned;

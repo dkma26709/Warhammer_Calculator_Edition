@@ -223,8 +223,10 @@
 
     private bool ForCollection => Pins is not null;
 
-    private static string CommandPinTitle(bool pinned) =>
-        pinned ? "Pinned: counts only as ticked above" : "Not pinned: counts as present";
+    private static string CommandPinTitle(bool pinned)
+    {
+        return pinned ? "Pinned: counts only as ticked above" : "Not pinned: counts as present";
+    }
 
     private async Task ToggleCommandPin(Action<CollectionPins> toggle)
     {
