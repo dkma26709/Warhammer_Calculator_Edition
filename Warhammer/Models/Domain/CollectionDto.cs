@@ -21,6 +21,9 @@ public sealed record CollectionEntryDto
     public ArmyListUnitDto Unit { get; init; } = new();
     public CollectionPinsDto Pins { get; init; } = new();
 
+    // OptionFingerprint of the unit's options when saved; absent in files from before it existed.
+    public string? OptionsFingerprint { get; init; }
+
     // Omitted from the written JSON when empty.
     public string? Note { get; init; }
 }
