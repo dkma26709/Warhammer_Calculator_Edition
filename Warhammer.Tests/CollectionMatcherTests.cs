@@ -1,0 +1,453 @@
+using Warhammer.Models.Domain;
+using Warhammer.Models.Enums;
+using Warhammer.Models.Json;
+using Warhammer.Services;
+
+namespace Warhammer.Tests;
+
+/// <summary>
+/// The collection check on real WAR data: Empire Spearmen for equipment pins and command
+/// models, the Saurus Scar-Veteran for mounts and the Battle Standard.
+/// </summary>
+public class CollectionMatcherTests
+{
+    private const string Spearmen = "Spearmen";
+    private const string ScarVeteran = "Scar-Veteran";
+
+    private readonly CollectionMatcher _matcher = new();
+
+    [Fact]
+    public async Task Check_UnpinnedEntryWithEnoughModels_IsCovered()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20);
+        ArmyList list = await SpearmenList(await SpearmenBlock(models: 20, choice: "Shields"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
+
+        Assert.True(result.IsBuildable);
+        Assert.Equal(20, result.Units[0].ModelsSupplied);
+    }
+
+    [Fact]
+    public async Task Check_EntryPinnedToPikeListWantsShield_IsShortAndNamesBoth()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20, pinnedChoice: "pikes");
+        ArmyList list = await SpearmenList(await SpearmenBlock(models: 20, choice: "Shields"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
+
+        Assert.False(result.IsBuildable);
+        string reason = Assert.Single(result.Units[0].Shortfalls);
+        Assert.Contains("needs Shields", reason);
+        Assert.Contains("pinned to pikes", reason);
+    }
+
+    [Fact]
+    public async Task Check_EntryPinnedToPikeListWantsPike_IsCovered()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20, pinnedChoice: "pikes");
+        ArmyList list = await SpearmenList(await SpearmenBlock(models: 20, choice: "pikes"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
+
+        Assert.True(result.IsBuildable);
+    }
+
+    [Fact]
+    public async Task Check_OneEntrySplitAcrossTwoBlocks_CoversBoth()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20);
+        ArmyList list = await SpearmenList(
+            await SpearmenBlock(models: 10, choice: "Shields"),
+            await SpearmenBlock(models: 10, choice: "Shields"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
+
+        Assert.True(result.IsBuildable);
+        Assert.All(result.Units, unit => Assert.Equal(10, unit.ModelsSupplied));
+    }
+
+    [Fact]
+    public async Task Check_TooFewModels_IsShortByTheDifference()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 16);
+        ArmyList list = await SpearmenList(await SpearmenBlock(models: 20, choice: "Shields"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
+
+        UnitCoverage coverage = result.Units[0];
+        Assert.Equal(16, coverage.ModelsSupplied);
+        Assert.Contains("4 models short", Assert.Single(coverage.Shortfalls));
+    }
+
+    [Fact]
+    public async Task Check_NoneOwned_SaysNoneInTheCollection()
+    {
+        ArmyList list = await SpearmenList(await SpearmenBlock(models: 10, choice: "Shields"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf());
+
+        Assert.Contains("none in the collection", Assert.Single(result.Units[0].Shortfalls));
+    }
+
+    [Fact]
+    public async Task Check_OneStandardTwoBlocksWantingOne_OnlyOneBlockGetsIt()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20);
+        owned.Configuration.HasStandardBearer = true;
+        owned.Pins.StandardBearer = true;
+        UnitConfiguration first = await SpearmenBlock(models: 10, choice: "Shields");
+        first.HasStandardBearer = true;
+        UnitConfiguration second = await SpearmenBlock(models: 10, choice: "Shields");
+        second.HasStandardBearer = true;
+
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(first, second), CollectionOf(owned));
+
+        Assert.True(result.Units[0].IsCovered);
+        Assert.Contains("needs a standard bearer", result.Units[1].Shortfalls);
+    }
+
+    [Fact]
+    public async Task Check_StandardPinnedAbsentListWantsOne_IsShort()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20);
+        owned.Pins.StandardBearer = true;
+        UnitConfiguration block = await SpearmenBlock(models: 20, choice: "Shields");
+        block.HasStandardBearer = true;
+
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
+
+        Assert.Contains("needs a standard bearer", result.Units[0].Shortfalls);
+    }
+
+    [Fact]
+    public async Task Check_StandardUnpinned_CountsAsPresent()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20);
+        UnitConfiguration block = await SpearmenBlock(models: 20, choice: "Shields");
+        block.HasStandardBearer = true;
+        block.HasMusician = true;
+        block.HasChampion = true;
+
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
+
+        Assert.True(result.IsBuildable);
+        Assert.Equal(20, result.Units[0].ModelsSupplied);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Check_PinnedAndAnyEntryCompeting_EachGoesWhereItFits(bool pikeBlockFirst)
+    {
+        CollectionEntry pikes = await SpearmenEntry(models: 10, pinnedChoice: "pikes");
+        CollectionEntry any = await SpearmenEntry(models: 10);
+        UnitConfiguration pikeBlock = await SpearmenBlock(models: 10, choice: "pikes");
+        UnitConfiguration shieldBlock = await SpearmenBlock(models: 10, choice: "Shields");
+        ArmyList list = pikeBlockFirst
+            ? await SpearmenList(pikeBlock, shieldBlock)
+            : await SpearmenList(shieldBlock, pikeBlock);
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(any, pikes));
+
+        Assert.True(result.IsBuildable);
+        UnitCoverage pikeCoverage = result.Units.Single(unit => unit.ListUnit == pikeBlock);
+        Assert.Same(pikes, Assert.Single(pikeCoverage.Draws).Entry);
+    }
+
+    [Fact]
+    public async Task Check_TiedDemands_PinnedEntryIsDrawnBeforeTheAnyEntry()
+    {
+        // Both blocks have two compatible entries, so neither goes first for being harder to fill;
+        // only drawing the pinned pikes before the "any" models leaves enough for the shields.
+        CollectionEntry pikes = await SpearmenEntry(models: 10, pinnedChoice: "pikes");
+        CollectionEntry shields = await SpearmenEntry(models: 5, pinnedChoice: "Shields");
+        CollectionEntry any = await SpearmenEntry(models: 10);
+        ArmyList list = await SpearmenList(
+            await SpearmenBlock(models: 10, choice: "pikes"),
+            await SpearmenBlock(models: 15, choice: "Shields"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(any, shields, pikes));
+
+        Assert.True(result.IsBuildable);
+    }
+
+    [Fact]
+    public async Task Check_ScarVeteranPinnedOnFootListMounted_IsShort()
+    {
+        CollectionEntry owned = await ScarVeteranEntry(mount: null, pinMount: true);
+        ArmyList list = await LizardmenList(await ScarVeteranUnit(mount: "Cold One"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
+
+        Assert.Contains("needs Cold One, but 1 are pinned to none", Assert.Single(result.Units[0].Shortfalls));
+    }
+
+    [Fact]
+    public async Task Check_ScarVeteranPinnedOnColdOneListOnFoot_IsShort()
+    {
+        CollectionEntry owned = await ScarVeteranEntry(mount: "Cold One", pinMount: true);
+        ArmyList list = await LizardmenList(await ScarVeteranUnit(mount: null));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
+
+        Assert.False(result.IsBuildable);
+    }
+
+    [Fact]
+    public async Task Check_ScarVeteranMountUnpinned_CoversMounted()
+    {
+        CollectionEntry owned = await ScarVeteranEntry(mount: null, pinMount: false);
+        ArmyList list = await LizardmenList(await ScarVeteranUnit(mount: "Aggradon"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
+
+        Assert.True(result.IsBuildable);
+    }
+
+    [Fact]
+    public async Task Check_BattleStandardNotMarkedOnEntry_IsShort()
+    {
+        CollectionEntry owned = await ScarVeteranEntry(mount: null, pinMount: false);
+        UnitConfiguration bsb = await ScarVeteranUnit(mount: null);
+        bsb.Loadout.IsBattleStandardBearer = true;
+
+        CollectionCheckResult result = _matcher.Check(await LizardmenList(bsb), CollectionOf(owned));
+
+        Assert.Contains("carry the Battle Standard", Assert.Single(result.Units[0].Shortfalls));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Check_EntryMarkedAsBattleStandardBearer_CoversWithOrWithoutTheStandard(bool listUnitIsBsb)
+    {
+        CollectionEntry owned = await ScarVeteranEntry(mount: null, pinMount: false);
+        owned.Configuration.Loadout.IsBattleStandardBearer = true;
+        UnitConfiguration listUnit = await ScarVeteranUnit(mount: null);
+        listUnit.Loadout.IsBattleStandardBearer = listUnitIsBsb;
+
+        CollectionCheckResult result = _matcher.Check(await LizardmenList(listUnit), CollectionOf(owned));
+
+        Assert.True(result.IsBuildable);
+    }
+
+    [Fact]
+    public async Task Check_EntriesOfAnotherFaction_AreIgnored()
+    {
+        CollectionEntry lizardman = await ScarVeteranEntry(mount: null, pinMount: false);
+        ArmyList list = await SpearmenList(await SpearmenBlock(models: 10, choice: "Shields"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(lizardman));
+
+        Assert.Contains("none in the collection", Assert.Single(result.Units[0].Shortfalls));
+    }
+
+    [Fact]
+    public async Task Check_OneScarVeteranTwoInList_SecondIsShort()
+    {
+        CollectionEntry owned = await ScarVeteranEntry(mount: null, pinMount: false);
+        ArmyList list = await LizardmenList(
+            await ScarVeteranUnit(mount: null),
+            await ScarVeteranUnit(mount: null));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
+
+        Assert.True(result.Units[0].IsCovered);
+        Assert.Contains("used by other units", Assert.Single(result.Units[1].Shortfalls));
+    }
+
+    [Fact]
+    public async Task Check_CharacterEntryCountingThree_SuppliesOneModel()
+    {
+        CollectionEntry owned = await ScarVeteranEntry(mount: null, pinMount: false);
+        owned.Configuration.ModelCount = 3;
+        ArmyList list = await LizardmenList(
+            await ScarVeteranUnit(mount: null),
+            await ScarVeteranUnit(mount: null));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
+
+        Assert.True(result.Units[0].IsCovered);
+        Assert.False(result.Units[1].IsCovered);
+    }
+
+    [Fact]
+    public async Task Check_OneModelUnitWithFullCommand_DrawsOneModel()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 10);
+        UnitConfiguration block = await SpearmenBlock(models: 1, choice: "Shields");
+        block.HasChampion = true;
+        block.HasStandardBearer = true;
+        block.HasMusician = true;
+
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
+
+        Assert.Equal(1, result.Units[0].ModelsSupplied);
+        Assert.True(result.Units[0].IsCovered);
+    }
+
+    [Fact]
+    public async Task PhysicalModelCount_CharacterCountingThree_IsOne()
+    {
+        UnitConfiguration character = await ScarVeteranUnit(mount: "Cold One");
+        character.ModelCount = 3;
+
+        Assert.Equal(1, character.PhysicalModelCount());
+    }
+
+    [Fact]
+    public async Task Check_CommandGearPinnedListBlockHasNoLeader_RankAndFileStillCover()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20);
+        owned.Configuration.HasChampion = true;
+        GiveLeaderPistol(owned.Configuration);
+        owned.Pins.Champion = true;
+        owned.Pins.CommandUpgrades = true;
+        UnitConfiguration block = await SpearmenBlock(models: 10, choice: "Shields");
+
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
+
+        Assert.True(result.Units[0].IsCovered);
+    }
+
+    [Fact]
+    public async Task Check_CommandGearPinnedListLeaderWithoutIt_IsShortOfALeaderOnly()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20);
+        owned.Configuration.HasChampion = true;
+        GiveLeaderPistol(owned.Configuration);
+        owned.Pins.Champion = true;
+        owned.Pins.CommandUpgrades = true;
+        UnitConfiguration block = await SpearmenBlock(models: 10, choice: "Shields");
+        block.HasChampion = true;
+
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
+
+        Assert.Equal(["needs a Leader"], result.Units[0].Shortfalls);
+    }
+
+    [Fact]
+    public async Task Check_CommandGearPinnedListLeaderWithIt_IsCovered()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20);
+        owned.Configuration.HasChampion = true;
+        GiveLeaderPistol(owned.Configuration);
+        owned.Pins.Champion = true;
+        owned.Pins.CommandUpgrades = true;
+        UnitConfiguration block = await SpearmenBlock(models: 10, choice: "Shields");
+        block.HasChampion = true;
+        GiveLeaderPistol(block);
+
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
+
+        Assert.True(result.Units[0].IsCovered);
+    }
+
+    // ─── Builders over real WAR data ─────────────────────────
+
+    /// <summary>Gives the unit's Leader the first gear its command option offers (a pistol, for Spearmen).</summary>
+    private static void GiveLeaderPistol(UnitConfiguration configuration)
+    {
+        int leaderOptionIndex = configuration.ResolvedUnit.Options.ToList()
+            .FindIndex(option => option.Type == "command" && option.Role == "Leader");
+        configuration.SelectCommandUpgrade(leaderOptionIndex, subOptionIndex: 0, choiceIndex: 0);
+        Assert.Single(configuration.TakenCommandUpgrades);
+    }
+
+    internal static async Task<Unit> UnitNamed(FactionKey faction, string name)
+    {
+        IReadOnlyList<Unit> factionUnits = await TestHelpers.RepoFor(GameSystems.War).GetUnitsAsync(faction);
+        return factionUnits.First(unit => unit.Name == name);
+    }
+
+    /// <summary>The option group of <paramref name="type"/> offering <paramref name="choice"/>, and the choice's index in it.</summary>
+    internal static (int OptionIndex, int ChoiceIndex) FindChoice(Unit unit, string type, string choice)
+    {
+        for (int optionIndex = 0; optionIndex < unit.Options.Count; optionIndex++)
+        {
+            UnitOption option = unit.Options[optionIndex];
+            int choiceIndex = (option.Choices ?? []).FindIndex(c => c.DisplayName == choice);
+            if (option.Type == type && choiceIndex >= 0)
+            {
+                return (optionIndex, choiceIndex);
+            }
+        }
+
+        throw new InvalidOperationException($"{unit.Name} offers no {type} choice '{choice}'.");
+    }
+
+    internal static Collection CollectionOf(params CollectionEntry[] entries)
+    {
+        Collection collection = new() { System = GameSystems.War };
+        collection.Entries.AddRange(entries);
+        return collection;
+    }
+
+    internal static async Task<CollectionEntry> SpearmenEntry(int models, string? pinnedChoice = null)
+    {
+        Unit unit = await UnitNamed(FactionKey.TheEmpire, Spearmen);
+        UnitConfiguration configuration = new(unit) { ModelCount = models };
+        CollectionEntry entry = new() { Faction = FactionKey.TheEmpire, Configuration = configuration };
+        if (pinnedChoice is not null)
+        {
+            (int optionIndex, int choiceIndex) = FindChoice(unit, "equipment", pinnedChoice);
+            configuration.SelectedUpgrades[optionIndex] = choiceIndex;
+            entry.Pins.OptionIndices.Add(optionIndex);
+        }
+
+        return entry;
+    }
+
+    private static async Task<UnitConfiguration> SpearmenBlock(int models, string choice)
+    {
+        Unit unit = await UnitNamed(FactionKey.TheEmpire, Spearmen);
+        UnitConfiguration block = new(unit) { ModelCount = models };
+        (int optionIndex, int choiceIndex) = FindChoice(unit, "equipment", choice);
+        block.SelectedUpgrades[optionIndex] = choiceIndex;
+        return block;
+    }
+
+    private static Task<ArmyList> SpearmenList(params UnitConfiguration[] units)
+    {
+        return Task.FromResult(ListOf(FactionKey.TheEmpire, units));
+    }
+
+    internal static async Task<CollectionEntry> ScarVeteranEntry(string? mount, bool pinMount)
+    {
+        UnitConfiguration configuration = await ScarVeteranUnit(mount);
+        CollectionEntry entry = new() { Faction = FactionKey.Lizardmen, Configuration = configuration };
+        if (pinMount)
+        {
+            (int mountOptionIndex, _) = FindChoice(configuration.ResolvedUnit, "mount", "Cold One");
+            entry.Pins.OptionIndices.Add(mountOptionIndex);
+        }
+
+        return entry;
+    }
+
+    private static async Task<UnitConfiguration> ScarVeteranUnit(string? mount)
+    {
+        Unit unit = await UnitNamed(FactionKey.Lizardmen, ScarVeteran);
+        UnitConfiguration character = new(unit);
+        if (mount is not null)
+        {
+            (int optionIndex, int choiceIndex) = FindChoice(unit, "mount", mount);
+            character.SelectedUpgrades[optionIndex] = choiceIndex;
+        }
+
+        return character;
+    }
+
+    private static Task<ArmyList> LizardmenList(params UnitConfiguration[] units)
+    {
+        return Task.FromResult(ListOf(FactionKey.Lizardmen, units));
+    }
+
+    private static ArmyList ListOf(FactionKey faction, UnitConfiguration[] units)
+    {
+        ArmyList list = new() { Faction = faction, PointsTarget = 2000 };
+        list.Units.AddRange(units);
+        return list;
+    }
+}
