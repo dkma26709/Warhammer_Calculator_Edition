@@ -68,7 +68,7 @@ Same pattern as army lists:
 
 - A `CollectionDto` with schema `wap-collection/v1`, system, name and entries. Each entry's setup is written as the existing `ArmyListUnitDto`, so the serializer's unit mapping is shared rather than copied; the entry adds `id`, `faction`, `pins` and `note` beside it.
 - A `CollectionSerializer` alongside `ArmyListSerializer`, reusing its unit-to-DTO and DTO-to-unit steps (extracted into a shared helper both call, not duplicated).
-- localStorage key `warhammer.collection.{system}`, added to `ArmyListStorage` (or a sibling `CollectionStorage`) so all keys stay defined in one place.
+- localStorage key `warhammer.collection.{system}`, added to `ArmyListStorage` so all keys stay defined in one place.
 - JSON export and import, which is also how a second person's collection reaches your browser until there is a backend.
 
 **Per system.** Option picks are stored as indices into the unit's options, so a collection is tied to the system it was entered in, exactly as a list is, and a file from another system is refused. In practice that system is WAR: it is the ruleset in use, and the WAP systems are no longer played.
@@ -88,7 +88,7 @@ A collection entry can supply a list unit when:
 
 Entries can split: 20 State Troops with spears can supply two blocks of 10. Characters are always one model.
 
-Command models are counted per entry: an entry with a standard pinned (or left unpinned and assumed present) can give its standard to **one** list unit, because it is one physical model. The same for champion and musician.
+Command models are counted per entry: an entry with a standard pinned (or left unpinned and assumed present) can give its standard to **one** list unit, because it is one physical model. The same for the Leader (champion) and musician. Pinned command gear binds only those command models: the rank and file of an entry whose Leader carries a pistol still fill a block that takes no Leader.
 
 The allocation is a small greedy pass, done per faction:
 
@@ -103,7 +103,7 @@ Greedy can, in theory, miss an allocation that exists; the sizes here (tens of e
 ```
 CollectionCheckResult
 ├── per list unit:  needed, supplied, which entries supplied it, shortfall reasons
-│                   ("needs a standard bearer", "needs spears; your 10 are pinned to halberds")
+│                   ("needs a standard bearer", "needs Shields, but 10 are pinned to pikes")
 └── IsBuildable:    true when no unit is short
 ```
 
@@ -114,11 +114,10 @@ Lives in a new `CollectionMatcher` service under `Services/`, pure C# with no UI
 ### `/collection` page (new)
 
 - Nav link beside Builder.
-- Header: collection name, system, export / import, entry count per faction.
+- Header: collection name, export / import, new.
 - Left: faction picker and the existing add-unit list (as the Builder's Add units panel).
-- Middle: the entries, grouped by faction, each showing unit name, model count, a one-line summary of its pinned choices, and the note.
-- Right: the edit pane. `UnitConfigurator` in army-list mode, with:
-  - a **pin toggle** beside each physical option group and command flag;
+- Middle: the entries, grouped by faction, each showing unit name, model count, a one-line summary of its pinned choices, and the note. An entry opens in place to edit, with `UnitConfigurator` in army-list mode and:
+  - a **pin toggle** beside each physical option group, and a row of command pins;
   - the note field;
   - the non-physical panels hidden (magic items, banner, lore, General, faction upgrades, modifiers) and points hidden.
 

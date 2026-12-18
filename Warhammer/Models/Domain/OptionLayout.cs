@@ -156,6 +156,15 @@ public static class OptionLayout
     }
 
     /// <summary>
+    /// True for an option a collection entry can pin: gear, a mount or an upgrade, the choices a
+    /// built model shows. Wizard levels, lores, magic items and faction picks are made per list.
+    /// </summary>
+    public static bool IsPinnable(UnitOption option)
+    {
+        return option.GetOptionType() is OptionType.Equipment or OptionType.Mount or OptionType.Upgrade;
+    }
+
+    /// <summary>
     /// True for an equipment group that offers nothing but close combat weapons — the groups
     /// the calculator folds into its "Fight with" dropdown. One choice that also brings a
     /// shield or a bow ("Light lances &amp; shields") keeps the group its own control.

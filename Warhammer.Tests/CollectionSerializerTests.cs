@@ -72,6 +72,63 @@ public class CollectionSerializerTests
         Assert.Contains("Imaginary Pikemen", Assert.Single(result.Warnings));
     }
 
+    [Theory]
+    [InlineData("entries")]
+    [InlineData("unit")]
+    [InlineData("faction")]
+    public async Task Deserialize_NullWhereAValueBelongs_DoesNotThrow(string nulledField)
+    {
+        Collection original = CollectionMatcherTests.CollectionOf(await CollectionMatcherTests.SpearmenEntry(models: 10));
+        CollectionSerializer serializer = CreateSerializer();
+        JsonObject json = JsonNode.Parse(serializer.Serialize(original))!.AsObject();
+        if (nulledField == "entries")
+        {
+            json["entries"] = null;
+        }
+        else
+        {
+            json["entries"]![0]![nulledField] = null;
+        }
+
+        CollectionImportResult result = await serializer.DeserializeAsync(json.ToJsonString());
+
+        Assert.True(result.Success);
+        Assert.Empty(result.Collection!.Entries);
+    }
+
+    [Fact]
+    public async Task Deserialize_TwoEntriesSharingAnId_GetDistinctIds()
+    {
+        CollectionEntry first = await CollectionMatcherTests.SpearmenEntry(models: 10);
+        CollectionEntry second = await CollectionMatcherTests.SpearmenEntry(models: 20);
+        Collection original = CollectionMatcherTests.CollectionOf(first, second);
+        CollectionSerializer serializer = CreateSerializer();
+        JsonObject json = JsonNode.Parse(serializer.Serialize(original))!.AsObject();
+        json["entries"]![1]!["id"] = first.Id.ToString();
+
+        CollectionImportResult result = await serializer.DeserializeAsync(json.ToJsonString());
+
+        Assert.Equal(2, result.Collection!.Entries.Count);
+        Assert.Equal(first.Id, result.Collection.Entries[0].Id);
+        Assert.NotEqual(first.Id, result.Collection.Entries[1].Id);
+    }
+
+    [Fact]
+    public async Task Deserialize_PinOutOfRangeOrNotPinnable_IsDroppedWithAWarning()
+    {
+        CollectionEntry spearmen = await CollectionMatcherTests.SpearmenEntry(models: 10, pinnedChoice: "pikes");
+        int pikeOptionIndex = Assert.Single(spearmen.Pins.OptionIndices);
+        int commandOptionIndex = spearmen.Configuration.ResolvedUnit.Options.ToList().FindIndex(option => option.Type == "command");
+        CollectionSerializer serializer = CreateSerializer();
+        JsonObject json = JsonNode.Parse(serializer.Serialize(CollectionMatcherTests.CollectionOf(spearmen)))!.AsObject();
+        json["entries"]![0]!["pins"]!["options"] = new JsonArray(pikeOptionIndex, -1, 999, commandOptionIndex);
+
+        CollectionImportResult result = await serializer.DeserializeAsync(json.ToJsonString());
+
+        Assert.Equal([pikeOptionIndex], result.Collection!.Entries[0].Pins.OptionIndices);
+        Assert.Equal(3, result.Warnings.Count);
+    }
+
     [Fact]
     public async Task Serialize_EmptyNote_IsLeftOut()
     {
