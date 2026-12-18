@@ -180,6 +180,29 @@ public class CombatResolverTests
     }
 
     [Fact]
+    public void Stomp_IsArmedByItsBodysMightyBlow_NotItsRiders()
+    {
+        // As Azhag's Mighty Blow (1) is his, not Skullmuncha's: S7 vs T7 wounds on 4+, S8 on 3+.
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+        var dragon = new ProfileEntry { Name = "Dragon", M = 6, WS = 6, S = 7, T = 6, W = 6, I = 3, A = 0 };
+
+        long Wounds(ProfileEntry? mount, string? rules) => TestHelpers.RunRoundTrials(Iterations, rng =>
+        {
+            var stomper = new UnitConfiguration(TestHelpers.MakeUnit(
+                troopType: "Monster", s: mount == null ? 7 : 3, w: 6, a: 0, unitSize: "1", specialRules: rules,
+                mountProfile: mount, mount: mount?.Name))
+                { ModelCount = 1, Frontage = 1 };
+            var target = new UnitConfiguration(TestHelpers.MakeUnit(t: 7, a: 0, unitSize: "30+"))
+                { ModelCount = 30, Frontage = 5 };
+            return Resolve(resolver, stomper, target, new CombatContext { CombatRound = 1 }, rng);
+        }).TotalAttackerWounds;
+
+        Assert.Equal(Wounds(dragon, null), Wounds(dragon, "Mighty Blow (1)"));
+        TestHelpers.AssertGreaterByRatio(Wounds(null, "Mighty Blow (1)"), Wounds(null, null), 1.2,
+            "A monster on foot stomps with its own Mighty Blow");
+    }
+
+    [Fact]
     public void Stomp_InfantryVsInfantry_NoStomp()
     {
         // Infantry should never stomp infantry — verify by comparing

@@ -1031,10 +1031,19 @@ public class UnitConfiguration
     /// Chariot of the Gods), else the priced model itself (a chariot's or crewed monster's body,
     /// Ku'gath, whose Palanquin has neither T nor W, a model on foot).
     /// </summary>
-    public ProfileEntry BodyProfile =>
-        MountRole == MountRole.Mount && MountProfile is { } mount && !IsPartOfAModel(mount)
-            ? mount
-            : PrimaryProfile;
+    public ProfileEntry BodyProfile => BodyIsTheMount ? MountProfile! : PrimaryProfile;
+
+    /// <summary>
+    /// The rules arming the body's blows, its impact hits and Stomp: <see cref="MountSpecialRules"/>
+    /// where <see cref="BodyProfile"/> is the mount, since a unit's rules belong to its riders,
+    /// else <see cref="EffectiveSpecialRules"/>. Azhag the Slaughterer's Mighty Blow (1) is his, not
+    /// his Skullmuncha's, which stomps at its own S6.
+    /// </summary>
+    public ParsedSpecialRules BodyRules => BodyIsTheMount ? MountSpecialRules : EffectiveSpecialRules;
+
+    // Whether the priced model rides its body: a mount with T or W, not one that is part of the model.
+    private bool BodyIsTheMount =>
+        MountRole == MountRole.Mount && MountProfile is { } mount && !IsPartOfAModel(mount);
 
     /// <summary>Number of complete ranks (models / frontage, rounded down).</summary>
     public int Ranks => Frontage > 0 ? ModelCount / Frontage : 1;

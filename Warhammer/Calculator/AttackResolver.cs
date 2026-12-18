@@ -239,10 +239,10 @@ public class AttackResolver
         int impactHits = GetImpactHitCount(charger, rng);
         if (impactHits <= 0) return 0;
 
-        var chargerRules = charger.EffectiveSpecialRules;
+        // The body strikes the impact hits with its own rules: a mount, not its rider; a chariot's body, not its crew.
+        var chargerRules = charger.BodyRules;
         var targetRules = target.EffectiveSpecialRules;
 
-        // The body strikes the impact hits: a mount, or a chariot's or crewed monster's body, not its crew.
         int strength = charger.BodyProfile.S ?? charger.PrimaryProfile.S ?? 3;
         if (context.CombatRound == 1 && chargerRules.MightyBlow.HasValue)
             strength += chargerRules.MightyBlow.Value;

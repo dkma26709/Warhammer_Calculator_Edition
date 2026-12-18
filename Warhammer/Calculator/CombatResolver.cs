@@ -444,22 +444,24 @@ public class CombatResolver
 
         // The Stomp is the monster's, which its troop type grants: Imrik stomps at his Star Dragon's S7.
         int strength = stomper.BodyProfile.S ?? stomper.PrimaryProfile.S ?? 3;
-        if (context.CombatRound == 1 && stomperRules.MightyBlow.HasValue)
-            strength += stomperRules.MightyBlow.Value;
+        // The body's own rules arm it, not a rider's: Azhag's Mighty Blow is not his Skullmuncha's.
+        var bodyRules = stomper.BodyRules;
+        if (context.CombatRound == 1 && bodyRules.MightyBlow.HasValue)
+            strength += bodyRules.MightyBlow.Value;
 
         var toWoundNeeded = _repo.GetToWoundRequirement(strength, target.BestT);
         int strengthMod = _repo.GetArmourSaveModifier(strength);
 
         if (!toWoundNeeded.CanSucceed) return 0;
 
-        bool flamingStomp = stomperRules.FlamingAttacks;
+        bool flamingStomp = bodyRules.FlamingAttacks;
         int wardVal = targetRules.WardSave ?? 7;
         int regenVal = targetRules.Regeneration ?? 7;
         int ward = flamingStomp ? wardVal : Math.Min(wardVal, regenVal);
 
         if (targetRules.Ethereal)
         {
-            int etherealWard = stomperRules.MagicalAttacks ? 7 : 2;
+            int etherealWard = bodyRules.MagicalAttacks ? 7 : 2;
             ward = Math.Min(ward, etherealWard);
         }
 

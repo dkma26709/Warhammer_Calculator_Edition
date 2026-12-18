@@ -176,6 +176,24 @@ public class MountRoleTests
         Assert.Equal(strength, config.BodyProfile.S);
     }
 
+    [Fact]
+    public async Task TheBodysRules_AreItsMountsOwn_ElseTheUnits()
+    {
+        // Azhag the Slaughterer's Mighty Blow (1) is his; his Skullmuncha has only its Poisoned Attacks.
+        var azhag = new UnitConfiguration(await Entry(FactionKey.OrcsAndGoblins, "Azhag the Slaughterer"));
+        Assert.Equal(1, azhag.EffectiveSpecialRules.MightyBlow);
+        Assert.Same(azhag.MountSpecialRules, azhag.BodyRules);
+        Assert.Null(azhag.BodyRules.MightyBlow);
+        Assert.True(azhag.BodyRules.PoisonedAttacks);
+
+        // A chariot's body and a model on foot are the priced model, armed by the unit's rules.
+        var chariot = new UnitConfiguration(await Entry(FactionKey.OrcsAndGoblins, "Boar Chariot"));
+        var grimgor = new UnitConfiguration(await Entry(FactionKey.OrcsAndGoblins, "Grimgor Ironhide"));
+        Assert.Equal(chariot.EffectiveSpecialRules, chariot.BodyRules);
+        Assert.Equal(grimgor.EffectiveSpecialRules, grimgor.BodyRules);
+        Assert.Equal(1, grimgor.BodyRules.MightyBlow);
+    }
+
     // ─── Impact-hit Strength ─────────────────────────────────────
 
     // Average wounds a charge's impact hits deal to a T6 target with no saves.
@@ -239,6 +257,26 @@ public class MountRoleTests
         Assert.Equal(MountRole.Mount, rider.MountRole);
 
         TestHelpers.AssertRate(ImpactWoundsAgainstT6(rider), 0.42, 0.58, "Cavalry impact wounds");
+    }
+
+    [Fact]
+    public void ImpactHits_AreArmedByTheBodysMightyBlow_NotTheRiders()
+    {
+        var beast = new ProfileEntry { Name = "Beast", M = 7, WS = 3, S = 6, T = 4, W = 3, I = 2, A = 2 };
+        UnitConfiguration Rider(string rules) => new(TestHelpers.MakeUnit(
+            troopType: "Monstrous Cavalry", s: 3, specialRules: rules, unitSize: "1",
+            mountProfile: beast, mount: "Beast"))
+            { ModelCount = 1, Frontage = 1 };
+
+        // The rider's Mighty Blow leaves its mount's impact hits at the mount's S6.
+        Assert.Equal(ImpactWoundsAgainstT6(Rider("Impact Hits (1)")),
+            ImpactWoundsAgainstT6(Rider("Impact Hits (1), Mighty Blow (1)")));
+
+        // A chariot's body is the priced model: its own Mighty Blow lifts its D6 (3.5) from S5 to S6, half wounding.
+        var chariot = new UnitConfiguration(TestHelpers.MakeUnit(
+            troopType: "Chariot (Armour Save 5+)", s: 5, t: 5, w: 4, specialRules: "Mighty Blow (1)", unitSize: "1"))
+            { ModelCount = 1, Frontage = 1 };
+        TestHelpers.AssertRate(ImpactWoundsAgainstT6(chariot), 1.6, 1.9, "Chariot impact wounds with its Mighty Blow");
     }
 
     // ─── Parry ───────────────────────────────────────────────────
