@@ -81,6 +81,22 @@ public class CollectionMatcherTests
     }
 
     [Fact]
+    public async Task Check_TooFewModelsAndSomeTakenByAnEarlierBlock_SaysHowManyWereTaken()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 16);
+        ArmyList list = await SpearmenList(
+            await SpearmenBlock(models: 10, choice: "Shields"),
+            await SpearmenBlock(models: 20, choice: "Shields"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
+
+        Assert.True(result.Units[0].IsCovered);
+        Assert.Equal(
+            "14 models short: only 16 owned that fit, and 10 of them are used by other units",
+            Assert.Single(result.Units[1].Shortfalls));
+    }
+
+    [Fact]
     public async Task Check_NoneOwned_SaysNoneInTheCollection()
     {
         ArmyList list = await SpearmenList(await SpearmenBlock(models: 10, choice: "Shields"));

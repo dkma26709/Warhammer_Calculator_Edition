@@ -169,15 +169,15 @@ else
                 Import a collection
                 <InputFile OnChange="OnCollectionFileSelected" accept=".json" class="visually-hidden" />
             </label>
-            @if (_coverage is not null && CheckedCollection is { } checkedCollection)
+            @if (_collectionCheck is not null && CheckedCollection is { } checkedCollection)
             {
-                @if (_coverage.IsBuildable)
+                @if (_collectionCheck.IsBuildable)
                 {
                     <span class="text-success">✓ Buildable from @checkedCollection.Name</span>
                 }
                 else
                 {
-                    var unitsShort = _coverage.Units.Count(unit => !unit.IsCovered);
+                    int unitsShort = _collectionCheck.Units.Count(unit => !unit.IsCovered);
                     <span class="text-warning fw-bold">
                         <StatusIcon Severity="ValidationSeverity.Warning" Size="14" />
                         @unitsShort unit@(unitsShort == 1 ? "" : "s") short in @checkedCollection.Name
@@ -269,13 +269,13 @@ else
                                     {
                                         @if (coverage.IsCovered)
                                         {
-                                            <small class="text-body-secondary"> · owned @coverage.ModelsSupplied / @coverage.ModelsNeeded</small>
+                                            <small class="text-body-secondary"> · covered @coverage.ModelsSupplied / @coverage.ModelsNeeded</small>
                                         }
                                         else
                                         {
                                             <small class="text-warning fw-bold d-block" title="@string.Join("; ", coverage.Shortfalls)">
                                                 <StatusIcon Severity="ValidationSeverity.Warning" Size="12" />
-                                                owned @coverage.ModelsSupplied / @coverage.ModelsNeeded: @string.Join("; ", coverage.Shortfalls)
+                                                covered @coverage.ModelsSupplied / @coverage.ModelsNeeded: @string.Join("; ", coverage.Shortfalls)
                                             </small>
                                         }
                                     }
@@ -493,7 +493,7 @@ else
     private Collection? _importedCollection;
 
     private string _checkSource = CheckNone;
-    private CollectionCheckResult? _coverage;
+    private CollectionCheckResult? _collectionCheck;
     private Dictionary<UnitConfiguration, UnitCoverage> _coverageByUnit = new();
 
     private Collection? CheckedCollection => _checkSource switch
@@ -868,18 +868,18 @@ else
     /// <summary>Shares the checked collection's models out over the list and adds a warning per unit short.</summary>
     private void CheckAgainstCollection()
     {
-        _coverage = null;
+        _collectionCheck = null;
         _coverageByUnit = new();
         // Before the composition rules load, _issues is not rebuilt, so last pass's warnings are still in it.
-        _issues.RemoveAll(issue => issue.Code == "collection-short");
+        _issues.RemoveAll(issue => issue.Code == CollectionCheckResult.ShortIssueCode);
         if (CheckedCollection is not { } collection)
         {
             return;
         }
 
-        _coverage = CollectionMatcher.Check(_armyList, collection);
-        _coverageByUnit = _coverage.Units.ToDictionary(unit => unit.ListUnit, unit => unit);
-        _issues.AddRange(_coverage.ToValidationIssues());
+        _collectionCheck = CollectionMatcher.Check(_armyList, collection);
+        _coverageByUnit = _collectionCheck.Units.ToDictionary(unit => unit.ListUnit, unit => unit);
+        _issues.AddRange(_collectionCheck.ToValidationIssues());
     }
 
     private void OnCheckSourceChanged(ChangeEventArgs e)

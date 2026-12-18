@@ -3,6 +3,9 @@ namespace Warhammer.Models.Domain;
 /// <summary>How far a collection covers an army list, one line per list unit in list order.</summary>
 public sealed record CollectionCheckResult
 {
+    /// <summary>The validation code of a collection shortfall, so a page can replace its own.</summary>
+    public const string ShortIssueCode = "COLLECTION_SHORT";
+
     public required IReadOnlyList<UnitCoverage> Units { get; init; }
 
     /// <summary>True when every unit in the list can be fielded from the collection.</summary>
@@ -19,7 +22,7 @@ public sealed record CollectionCheckResult
         return uncovered
             .Select(unit => new ValidationIssue(
                 ValidationSeverity.Warning,
-                "collection-short",
+                ShortIssueCode,
                 $"Not in the collection: {unit.ListUnit.DisplayName} — {string.Join("; ", unit.Shortfalls)}.",
                 unit.ListUnit))
             .ToList();
