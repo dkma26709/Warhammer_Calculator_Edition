@@ -68,10 +68,14 @@ Same pattern as army lists:
 
 - A `CollectionDto` with schema `wap-collection/v1`, system, name and entries. Each entry's setup is written as the existing `ArmyListUnitDto`, so the serializer's unit mapping is shared rather than copied; the entry adds `id`, `faction`, `pins` and `note` beside it.
 - A `CollectionSerializer` alongside `ArmyListSerializer`, reusing its unit-to-DTO and DTO-to-unit steps (extracted into a shared helper both call, not duplicated).
-- localStorage key `warhammer.collection.{system}`, added to `ArmyListStorage` so all keys stay defined in one place.
+- Storage goes through `ICollectionStore`, so a store behind a login replaces one registration. Today's `LocalStorageCollectionStore` uses the key `warhammer.collection.{system}`, defined in `ArmyListStorage` with the others. Every write reports whether it landed.
+- A **shelf** under `warhammer.collection.shelved.{system}` keeps up to five saved collections no edit may overwrite, newest first, each with why and when it was set aside (`CollectionShelf`). A collection goes on it when it would not open, when it opened with warnings (part of it would be lost in the next save), and before New, Import or opening a shelved copy replaces the collection on screen. A copy the shelf already holds is not added twice. Nothing is cleared or replaced until its copy is written; when storage is full the page says so and leaves things as they are. A sixth copy lets the oldest go, and the page says which. A shelved copy that opens with warnings stays on the shelf.
+- Army data that cannot be fetched is not the same as a file that cannot be read: the serializer raises `CollectionDataUnavailableException`, and the page leaves the saved collection alone. One entry that cannot be read is skipped with a warning; the rest still loads.
 - JSON export and import, which is also how a second person's collection reaches your browser until there is a backend.
 
 **Per system.** Option picks are stored as indices into the unit's options, so a collection is tied to the system it was entered in, exactly as a list is, and a file from another system is refused. In practice that system is WAR: it is the ruleset in use, and the WAP systems are no longer played.
+
+**Options fingerprint.** Indices also move when a WAR data refresh adds, removes or reorders a unit's options, and picks and pins would then point at different choices without a word. Each saved entry carries `OptionFingerprint.Of` its unit's options (types, roles, upgrades and choice names in order, prices left out). A load that finds a different fingerprint keeps the entry and warns the player to check its choices and pins, which also shelves the collection as saved. Saved army lists carry the same index hazard and have no fingerprint yet.
 
 ## The check
 
@@ -128,7 +132,7 @@ Autosave on every change, as the Builder does.
 ### Builder (changed)
 
 - The validation band gets a **"Check against collection"** picker: none (default), my collection, or an imported one.
-- With a collection picked, each unit row shows *owned / needed* ("16 / 20"), and a short unit shows the shortfall reasons on hover or in the row's detail.
+- With a collection picked, a covered unit row reads "covered 20 / 20", and a short one reads "not covered:" with its shortfall reasons. The count is left off a short row, because a unit with every model but no Leader would otherwise read "20 / 20" and short at once.
 - The shortfalls also appear as validation lines in the band, as warnings — a list you can't build yet is not an invalid list.
 
 The Roster page is not changed.

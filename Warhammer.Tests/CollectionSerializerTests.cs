@@ -130,6 +130,36 @@ public class CollectionSerializerTests
     }
 
     [Fact]
+    public async Task Deserialize_OptionsChangedSinceSaved_KeepsTheEntryWithAWarning()
+    {
+        Collection original = CollectionMatcherTests.CollectionOf(await CollectionMatcherTests.SpearmenEntry(models: 10, pinnedChoice: "pikes"));
+        CollectionSerializer serializer = CreateSerializer();
+        JsonObject json = JsonNode.Parse(serializer.Serialize(original))!.AsObject();
+        json["entries"]![0]!["optionsFingerprint"] = "0000000000000000";
+
+        CollectionImportResult result = await serializer.DeserializeAsync(json.ToJsonString());
+
+        Assert.Single(result.Collection!.Entries);
+        Assert.Single(result.Collection.Entries[0].Pins.OptionIndices);
+        Assert.Contains("options have changed", Assert.Single(result.Warnings));
+    }
+
+    [Fact]
+    public async Task Deserialize_NoFingerprint_IsReadWithoutAWarning()
+    {
+        Collection original = CollectionMatcherTests.CollectionOf(await CollectionMatcherTests.SpearmenEntry(models: 10));
+        CollectionSerializer serializer = CreateSerializer();
+        JsonObject json = JsonNode.Parse(serializer.Serialize(original))!.AsObject();
+        Assert.NotNull(json["entries"]![0]!["optionsFingerprint"]);
+        json["entries"]![0]!.AsObject().Remove("optionsFingerprint");
+
+        CollectionImportResult result = await serializer.DeserializeAsync(json.ToJsonString());
+
+        Assert.Single(result.Collection!.Entries);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
     public async Task Deserialize_ArmyDataCannotBeFetched_ThrowsRatherThanCallingTheFileUnreadable()
     {
         string json = CreateSerializer().Serialize(CollectionMatcherTests.CollectionOf(await CollectionMatcherTests.SpearmenEntry(models: 10)));

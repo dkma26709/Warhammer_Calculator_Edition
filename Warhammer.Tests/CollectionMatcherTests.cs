@@ -37,7 +37,7 @@ public class CollectionMatcherTests
         CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
 
         Assert.False(result.IsBuildable);
-        string reason = Assert.Single(result.Units[0].Shortfalls);
+        string reason = Assert.Single(result.Units[0].ShortfallTexts);
         Assert.Contains("needs Shields", reason);
         Assert.Contains("pinned to Pikes", reason);
     }
@@ -77,7 +77,7 @@ public class CollectionMatcherTests
 
         UnitCoverage coverage = result.Units[0];
         Assert.Equal(16, coverage.ModelsSupplied);
-        Assert.Equal("4 models short: only 16 owned that fit", Assert.Single(coverage.Shortfalls));
+        Assert.Equal("4 models short: only 16 owned that fit", Assert.Single(coverage.ShortfallTexts));
     }
 
     [Fact]
@@ -93,7 +93,35 @@ public class CollectionMatcherTests
         Assert.True(result.Units[0].IsCovered);
         Assert.Equal(
             "14 models short: only 16 owned that fit, and 10 of them are used by other units",
-            Assert.Single(result.Units[1].Shortfalls));
+            Assert.Single(result.Units[1].ShortfallTexts));
+    }
+
+    [Fact]
+    public async Task Check_TooFewModelsAndSomeTaken_ReportsTheCountsAsData()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 16);
+        ArmyList list = await SpearmenList(
+            await SpearmenBlock(models: 10, choice: "Shields"),
+            await SpearmenBlock(models: 20, choice: "Shields"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
+
+        ModelsShort modelsShort = Assert.IsType<ModelsShort>(Assert.Single(result.Units[1].Shortfalls));
+        Assert.Equal(14, modelsShort.Count);
+        Assert.Equal(new TooFewFit { ModelsThatFit = 16, UsedByOtherUnits = 10 }, Assert.Single(modelsShort.Reasons));
+    }
+
+    [Fact]
+    public async Task Check_StandardMissing_ReportsTheRoleAsData()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20);
+        owned.Pins.StandardBearer = true;
+        UnitConfiguration block = await SpearmenBlock(models: 20, choice: "Shields");
+        block.HasStandardBearer = true;
+
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
+
+        Assert.Equal(new MissingCommandModel(CommandRole.StandardBearer), Assert.Single(result.Units[0].Shortfalls));
     }
 
     [Fact]
@@ -103,7 +131,7 @@ public class CollectionMatcherTests
 
         CollectionCheckResult result = _matcher.Check(list, CollectionOf());
 
-        Assert.Contains("none in the collection", Assert.Single(result.Units[0].Shortfalls));
+        Assert.Contains("none in the collection", Assert.Single(result.Units[0].ShortfallTexts));
     }
 
     [Fact]
@@ -120,7 +148,7 @@ public class CollectionMatcherTests
         CollectionCheckResult result = _matcher.Check(await SpearmenList(first, second), CollectionOf(owned));
 
         Assert.True(result.Units[0].IsCovered);
-        Assert.Contains("needs a standard bearer", result.Units[1].Shortfalls);
+        Assert.Contains("needs a standard bearer", result.Units[1].ShortfallTexts);
     }
 
     [Fact]
@@ -133,7 +161,7 @@ public class CollectionMatcherTests
 
         CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
 
-        Assert.Contains("needs a standard bearer", result.Units[0].Shortfalls);
+        Assert.Contains("needs a standard bearer", result.Units[0].ShortfallTexts);
     }
 
     [Fact]
@@ -196,7 +224,7 @@ public class CollectionMatcherTests
 
         CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
 
-        Assert.Contains("needs Cold One, but 1 is pinned to none", Assert.Single(result.Units[0].Shortfalls));
+        Assert.Contains("needs Cold One, but 1 is pinned to none", Assert.Single(result.Units[0].ShortfallTexts));
     }
 
     [Fact]
@@ -230,7 +258,7 @@ public class CollectionMatcherTests
 
         CollectionCheckResult result = _matcher.Check(await LizardmenList(bsb), CollectionOf(owned));
 
-        Assert.Contains("carry the Battle Standard", Assert.Single(result.Units[0].Shortfalls));
+        Assert.Contains("carry the Battle Standard", Assert.Single(result.Units[0].ShortfallTexts));
     }
 
     [Theory]
@@ -256,7 +284,7 @@ public class CollectionMatcherTests
 
         CollectionCheckResult result = _matcher.Check(list, CollectionOf(lizardman));
 
-        Assert.Contains("none in the collection", Assert.Single(result.Units[0].Shortfalls));
+        Assert.Contains("none in the collection", Assert.Single(result.Units[0].ShortfallTexts));
     }
 
     [Fact]
@@ -270,7 +298,7 @@ public class CollectionMatcherTests
         CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
 
         Assert.True(result.Units[0].IsCovered);
-        Assert.Contains("used by other units", Assert.Single(result.Units[1].Shortfalls));
+        Assert.Contains("used by other units", Assert.Single(result.Units[1].ShortfallTexts));
     }
 
     [Fact]
@@ -408,7 +436,7 @@ public class CollectionMatcherTests
 
         CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
 
-        Assert.Equal(["needs a Leader"], result.Units[0].Shortfalls);
+        Assert.Equal(["needs a Leader"], result.Units[0].ShortfallTexts);
     }
 
     [Fact]

@@ -13,14 +13,15 @@ window.armyBuilder = {
     printPage: function () {
         window.print();
     },
+    // Resolves to whether the write landed; a full quota or private mode refuses it.
     saveLocal: function (key, value) {
-        try { localStorage.setItem(key, value); } catch (_) { }
+        try { localStorage.setItem(key, value); return true; } catch (_) { return false; }
     },
     loadLocal: function (key) {
         try { return localStorage.getItem(key); } catch (_) { return null; }
     },
     clearLocal: function (key) {
-        try { localStorage.removeItem(key); } catch (_) { }
+        try { localStorage.removeItem(key); return true; } catch (_) { return false; }
     },
     // Loads an image and resolves to [width, height], or null when it fails to load.
     imageSize: function (url) {

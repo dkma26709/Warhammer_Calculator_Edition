@@ -45,7 +45,8 @@ public class CollectionMatcher
 
     private static List<EntrySupply> CompatibleSupplies(UnitConfiguration listUnit, List<EntrySupply> supplies)
     {
-        IEnumerable<EntrySupply> compatible = supplies.Where(supply => FirstMismatch(supply.Entry, listUnit) is null);
+        IEnumerable<EntrySupply> compatible = supplies
+            .Where(supply => IsSameUnit(supply.Entry, listUnit) && FirstMismatch(supply.Entry, listUnit) is null);
         return compatible
             .OrderByDescending(supply => supply.Entry.Pins.Count)
             .ToList();
@@ -56,7 +57,7 @@ public class CollectionMatcher
         UnitConfiguration listUnit = demand.ListUnit;
         int modelsNeeded = listUnit.PhysicalModelCount();
         List<CoverageDraw> draws = new();
-        List<string> shortfalls = new();
+        List<CollectionShortfall> shortfalls = new();
         int modelsSupplied = 0;
 
         // Command models are physical models of the unit, so each one is drawn first, from an
@@ -74,7 +75,7 @@ public class CollectionMatcher
                 .FirstOrDefault(supply => supply.RemainingModels > 0 && supply.HasFree(role, listUnit));
             if (supplyWithRole is null)
             {
-                shortfalls.Add($"needs a {RoleName(role)}");
+                shortfalls.Add(new MissingCommandModel(role));
                 continue;
             }
 
@@ -148,23 +149,12 @@ public class CollectionMatcher
         }
     }
 
-    private static string RoleName(CommandRole role)
-    {
-        return role switch
-        {
-            CommandRole.Champion => "Leader",
-            CommandRole.StandardBearer => "standard bearer",
-            CommandRole.Musician => "musician",
-            _ => role.ToString(),
-        };
-    }
-
     /// <summary>
     /// The reason a list unit ends short: none owned at all, too few owned that fit (and how many
     /// of those other units took), what keeps the other owned ones out, or that enough fit but
     /// other units in the list took them.
     /// </summary>
-    private static string ShortOfModelsReason(
+    private static ModelsShort ShortOfModelsReason(
         DemandCandidates demand,
         int modelsNeeded,
         int modelsSupplied,
@@ -177,10 +167,9 @@ public class CollectionMatcher
             .Where(entry => IsSameUnit(entry, listUnit))
             .ToList();
 
-        string shortText = $"{modelsShort} model{(modelsShort == 1 ? "" : "s")} short";
         if (sameUnitEntries.Count == 0)
         {
-            return $"{shortText}: none in the collection";
+            return new ModelsShort(modelsShort, [new NoneInCollection()]);
         }
 
         // The candidates are exactly the entries that fit, and this unit drew only from them, so
@@ -188,27 +177,22 @@ public class CollectionMatcher
         int fittingModelsOwned = demand.Candidates.Sum(supply => supply.Entry.Configuration.PhysicalModelCount());
         int fittingModelsFree = demand.Candidates.Sum(supply => supply.RemainingModels);
         int usedByOtherUnits = fittingModelsOwned - modelsSupplied - fittingModelsFree;
-        List<string> reasons = sameUnitEntries
+        List<ShortReason> reasons = sameUnitEntries
             .Select(entry => FirstMismatch(entry, listUnit))
-            .OfType<string>()
+            .OfType<ShortReason>()
             .Distinct()
             .ToList();
 
         if (fittingModelsOwned >= modelsNeeded)
         {
-            reasons.Add("the rest are used by other units");
-        }
-        else if (usedByOtherUnits > 0)
-        {
-            string usedText = usedByOtherUnits == 1 ? "1 of them is" : $"{usedByOtherUnits} of them are";
-            reasons.Insert(0, $"only {fittingModelsOwned} owned that fit, and {usedText} used by other units");
+            reasons.Add(new TakenByOtherUnits());
         }
         else if (fittingModelsOwned > 0)
         {
-            reasons.Insert(0, $"only {fittingModelsOwned} owned that fit");
+            reasons.Insert(0, new TooFewFit { ModelsThatFit = fittingModelsOwned, UsedByOtherUnits = usedByOtherUnits });
         }
 
-        return $"{shortText}: {string.Join("; ", reasons)}";
+        return new ModelsShort(modelsShort, reasons);
     }
 
     private static bool IsSameUnit(CollectionEntry entry, UnitConfiguration listUnit)
@@ -216,17 +200,15 @@ public class CollectionMatcher
         return string.Equals(entry.Configuration.ResolvedUnit.Name, listUnit.ResolvedUnit.Name, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Null when the entry can supply the list unit; otherwise the first reason it cannot, in words.</summary>
-    private static string? FirstMismatch(CollectionEntry entry, UnitConfiguration listUnit)
+    /// <summary>
+    /// Null when the entry can supply the list unit; otherwise the first reason it cannot. Only
+    /// asked of entries of the same unit, which <see cref="CompatibleSupplies"/> checks first.
+    /// </summary>
+    private static ShortReason? FirstMismatch(CollectionEntry entry, UnitConfiguration listUnit)
     {
-        if (!IsSameUnit(entry, listUnit))
-        {
-            return "a different unit";
-        }
-
         if (listUnit.Loadout.IsBattleStandardBearer && !entry.CanBeBattleStandardBearer)
         {
-            return "needs a model that can carry the Battle Standard";
+            return new CannotCarryBattleStandard();
         }
 
         UnitConfiguration owned = entry.Configuration;
@@ -239,10 +221,13 @@ public class CollectionMatcher
                 continue;
             }
 
-            string needed = listUnit.DescribeChoicesIn(optionIndex);
-            string pinned = owned.DescribeChoicesIn(optionIndex);
-            string pinnedModels = owned.ModelCount == 1 ? "1 is" : $"{owned.ModelCount} are";
-            return $"needs {needed}, but {pinnedModels} pinned to {pinned}";
+            return new PinnedDifferently
+            {
+                OptionIndex = optionIndex,
+                Needed = listUnit.DescribeChoicesIn(optionIndex),
+                Pinned = owned.DescribeChoicesIn(optionIndex),
+                ModelsPinned = owned.PhysicalModelCount(),
+            };
         }
 
         return null;
