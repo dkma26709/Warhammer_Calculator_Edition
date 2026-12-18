@@ -1,0 +1,35 @@
+namespace Warhammer.Models.Domain;
+
+/// <summary>
+/// Wire format for collection export, import and autosave. Each entry's setup is written in the
+/// army list's own unit form, so the two files read units the same way.
+/// </summary>
+public sealed record CollectionDto
+{
+    public const string CurrentSchema = "wap-collection/v1";
+
+    public string Schema { get; init; } = CurrentSchema;
+    public string System { get; init; } = "";
+    public string Name { get; init; } = "My collection";
+    public List<CollectionEntryDto> Entries { get; init; } = new();
+}
+
+public sealed record CollectionEntryDto
+{
+    public Guid Id { get; init; }
+    public string Faction { get; init; } = "";
+    public ArmyListUnitDto Unit { get; init; } = new();
+    public CollectionPinsDto Pins { get; init; } = new();
+
+    // Omitted from the written JSON when empty.
+    public string? Note { get; init; }
+}
+
+public sealed record CollectionPinsDto
+{
+    public List<int> Options { get; init; } = new();
+    public bool Champion { get; init; }
+    public bool Musician { get; init; }
+    public bool StandardBearer { get; init; }
+    public bool CommandUpgrades { get; init; }
+}

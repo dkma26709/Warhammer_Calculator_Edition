@@ -1,0 +1,93 @@
+using System.Text.Json.Nodes;
+using Warhammer.Models.Domain;
+using Warhammer.Models.Enums;
+using Warhammer.Services;
+
+namespace Warhammer.Tests;
+
+public class CollectionSerializerTests
+{
+    [Fact]
+    public async Task RoundTrip_EntryWithPinsNoteAndBattleStandard_ComesBackTheSame()
+    {
+        CollectionEntry spearmen = await CollectionMatcherTests.SpearmenEntry(models: 20, pinnedChoice: "pikes");
+        spearmen.Configuration.HasStandardBearer = true;
+        spearmen.Pins.StandardBearer = true;
+        spearmen.Note = "magnetised arms";
+        CollectionEntry scarVeteran = await CollectionMatcherTests.ScarVeteranEntry(mount: "Cold One", pinMount: true);
+        scarVeteran.Configuration.Loadout.IsBattleStandardBearer = true;
+        Collection original = CollectionMatcherTests.CollectionOf(spearmen, scarVeteran);
+        original.Name = "Daniel's models";
+        CollectionSerializer serializer = CreateSerializer();
+
+        CollectionImportResult result = await serializer.DeserializeAsync(serializer.Serialize(original));
+
+        Assert.True(result.Success);
+        Assert.Empty(result.Warnings);
+        Collection loaded = result.Collection!;
+        Assert.Equal("Daniel's models", loaded.Name);
+        Assert.Equal(2, loaded.Entries.Count);
+
+        CollectionEntry loadedSpearmen = loaded.Entries[0];
+        Assert.Equal(spearmen.Id, loadedSpearmen.Id);
+        Assert.Equal(FactionKey.TheEmpire, loadedSpearmen.Faction);
+        Assert.Equal(20, loadedSpearmen.Configuration.ModelCount);
+        Assert.Equal(spearmen.Pins.OptionIndices, loadedSpearmen.Pins.OptionIndices);
+        Assert.Equal(spearmen.Configuration.SelectedUpgrades, loadedSpearmen.Configuration.SelectedUpgrades);
+        Assert.True(loadedSpearmen.Pins.StandardBearer);
+        Assert.True(loadedSpearmen.Configuration.HasStandardBearer);
+        Assert.Equal("magnetised arms", loadedSpearmen.Note);
+
+        CollectionEntry loadedScarVeteran = loaded.Entries[1];
+        Assert.True(loadedScarVeteran.CanBeBattleStandardBearer);
+        Assert.Equal(scarVeteran.Pins.OptionIndices, loadedScarVeteran.Pins.OptionIndices);
+    }
+
+    [Fact]
+    public async Task Deserialize_SavedForAnotherSystem_IsRefused()
+    {
+        Collection original = CollectionMatcherTests.CollectionOf(await CollectionMatcherTests.SpearmenEntry(models: 10));
+        CollectionSerializer serializer = CreateSerializer();
+        JsonObject json = JsonNode.Parse(serializer.Serialize(original))!.AsObject();
+        json["system"] = GameSystems.WapV2;
+
+        CollectionImportResult result = await serializer.DeserializeAsync(json.ToJsonString());
+
+        Assert.False(result.Success);
+        Assert.Contains("current system", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public async Task Deserialize_UnitTheFactionNoLongerHas_IsSkippedWithAWarning()
+    {
+        Collection original = CollectionMatcherTests.CollectionOf(await CollectionMatcherTests.SpearmenEntry(models: 10));
+        CollectionSerializer serializer = CreateSerializer();
+        JsonObject json = JsonNode.Parse(serializer.Serialize(original))!.AsObject();
+        json["entries"]![0]!["unit"]!["unitName"] = "Imaginary Pikemen";
+
+        CollectionImportResult result = await serializer.DeserializeAsync(json.ToJsonString());
+
+        Assert.True(result.Success);
+        Assert.Empty(result.Collection!.Entries);
+        Assert.Contains("Imaginary Pikemen", Assert.Single(result.Warnings));
+    }
+
+    [Fact]
+    public async Task Serialize_EmptyNote_IsLeftOut()
+    {
+        Collection original = CollectionMatcherTests.CollectionOf(await CollectionMatcherTests.SpearmenEntry(models: 10));
+
+        string json = CreateSerializer().Serialize(original);
+
+        Assert.DoesNotContain("\"note\"", json);
+        Assert.Contains(CollectionDto.CurrentSchema, json);
+    }
+
+    private static CollectionSerializer CreateSerializer()
+    {
+        GameSystemService system = new();
+        system.Initialize(GameSystems.War);
+        ArmyListSerializer listSerializer = new(TestHelpers.RepoFor(GameSystems.War), system);
+        return new CollectionSerializer(TestHelpers.RepoFor(GameSystems.War), system, listSerializer);
+    }
+}

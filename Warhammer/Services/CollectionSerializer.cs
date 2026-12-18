@@ -1,0 +1,181 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Warhammer.Models.Domain;
+using Warhammer.Models.Enums;
+
+namespace Warhammer.Services;
+
+public sealed record CollectionImportResult(
+    Collection? Collection,
+    List<string> Warnings,
+    List<string> Errors)
+{
+    public bool Success => Collection != null && Errors.Count == 0;
+}
+
+/// <summary>
+/// Collection ↔ JSON. Each entry's unit goes through <see cref="ArmyListSerializer"/>'s own unit
+/// mapping, so a unit reads back from a collection exactly as it does from a list.
+/// </summary>
+public class CollectionSerializer
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    private readonly IGameDataRepository _repo;
+    private readonly GameSystemService _system;
+    private readonly ArmyListSerializer _listSerializer;
+
+    public CollectionSerializer(
+        IGameDataRepository repo,
+        GameSystemService system,
+        ArmyListSerializer listSerializer)
+    {
+        _repo = repo;
+        _system = system;
+        _listSerializer = listSerializer;
+    }
+
+    /// <summary>Writes the collection as indented JSON.</summary>
+    /// <param name="collection">The collection to write.</param>
+    /// <returns>The JSON text.</returns>
+    public string Serialize(Collection collection)
+    {
+        CollectionDto collectionDto = ToDto(collection);
+        return JsonSerializer.Serialize(collectionDto, JsonOptions);
+    }
+
+    /// <summary>Maps the collection to its wire form.</summary>
+    /// <param name="collection">The collection to map.</param>
+    /// <returns>The DTO, entries in collection order.</returns>
+    public CollectionDto ToDto(Collection collection)
+    {
+        return new CollectionDto
+        {
+            Schema = CollectionDto.CurrentSchema,
+            System = collection.System,
+            Name = collection.Name,
+            Entries = collection.Entries.Select(EntryToDto).ToList(),
+        };
+    }
+
+    /// <summary>
+    /// Reads a collection back against the current system's data. An entry whose faction or unit
+    /// the system no longer has is skipped with a warning rather than failing the whole file.
+    /// </summary>
+    /// <param name="json">The saved JSON.</param>
+    /// <returns>The collection with any warnings, or errors when the file cannot be read at all.</returns>
+    public async Task<CollectionImportResult> DeserializeAsync(string json)
+    {
+        List<string> warnings = new();
+
+        CollectionDto? collectionDto;
+        try
+        {
+            collectionDto = JsonSerializer.Deserialize<CollectionDto>(json, JsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            return new CollectionImportResult(null, warnings, [$"Invalid JSON: {ex.Message}"]);
+        }
+
+        if (collectionDto is null)
+        {
+            return new CollectionImportResult(null, warnings, ["Empty or null payload."]);
+        }
+
+        if (collectionDto.Schema != CollectionDto.CurrentSchema)
+        {
+            warnings.Add($"Schema '{collectionDto.Schema}' does not match current '{CollectionDto.CurrentSchema}' — attempting anyway.");
+        }
+
+        // Option picks are indices into one system's data, so a collection from another system
+        // would load with the wrong choices rather than none. Refuse it outright.
+        if (!string.Equals(collectionDto.System, _system.CurrentSystem, StringComparison.OrdinalIgnoreCase))
+        {
+            return new CollectionImportResult(null, warnings,
+                [$"Collection was saved for system '{collectionDto.System}' but the current system is '{_system.CurrentSystem}'."]);
+        }
+
+        await _repo.EnsureLoadedAsync();
+
+        Collection collection = new()
+        {
+            Name = collectionDto.Name,
+            System = _system.CurrentSystem,
+        };
+        Dictionary<FactionKey, ArmyListSerializer.FactionImportContext> contextsByFaction = new();
+
+        foreach (CollectionEntryDto entryDto in collectionDto.Entries)
+        {
+            if (!FactionKeyExtensions.TryFromJsonKey(entryDto.Faction, out FactionKey faction)
+                || !_repo.AllFactions.Contains(faction))
+            {
+                warnings.Add($"Faction '{entryDto.Faction}' is not in the current system — '{entryDto.Unit.UnitName}' skipped.");
+                continue;
+            }
+
+            if (!contextsByFaction.TryGetValue(faction, out ArmyListSerializer.FactionImportContext? context))
+            {
+                context = await _listSerializer.LoadFactionContextAsync(faction);
+                contextsByFaction[faction] = context;
+            }
+
+            UnitConfiguration? configuration = ArmyListSerializer.UnitFromDto(context, entryDto.Unit, warnings);
+            if (configuration is null)
+            {
+                continue;
+            }
+
+            collection.Entries.Add(EntryFromDto(entryDto, faction, configuration));
+        }
+
+        return new CollectionImportResult(collection, warnings, []);
+    }
+
+    private static CollectionEntryDto EntryToDto(CollectionEntry entry)
+    {
+        return new CollectionEntryDto
+        {
+            Id = entry.Id,
+            Faction = entry.Faction.ToJsonKey(),
+            Unit = ArmyListSerializer.UnitToDto(entry.Configuration),
+            Pins = new CollectionPinsDto
+            {
+                Options = entry.Pins.OptionIndices.Order().ToList(),
+                Champion = entry.Pins.Champion,
+                Musician = entry.Pins.Musician,
+                StandardBearer = entry.Pins.StandardBearer,
+                CommandUpgrades = entry.Pins.CommandUpgrades,
+            },
+            Note = string.IsNullOrWhiteSpace(entry.Note) ? null : entry.Note,
+        };
+    }
+
+    private static CollectionEntry EntryFromDto(
+        CollectionEntryDto entryDto,
+        FactionKey faction,
+        UnitConfiguration configuration)
+    {
+        CollectionEntry entry = new()
+        {
+            // A file written by hand may carry no id; every entry needs one to be told apart.
+            Id = entryDto.Id == Guid.Empty ? Guid.NewGuid() : entryDto.Id,
+            Faction = faction,
+            Configuration = configuration,
+            Note = entryDto.Note ?? "",
+        };
+
+        CollectionPinsDto pinsDto = entryDto.Pins ?? new CollectionPinsDto();
+        entry.Pins.OptionIndices.UnionWith(pinsDto.Options ?? []);
+        entry.Pins.Champion = pinsDto.Champion;
+        entry.Pins.Musician = pinsDto.Musician;
+        entry.Pins.StandardBearer = pinsDto.StandardBearer;
+        entry.Pins.CommandUpgrades = pinsDto.CommandUpgrades;
+        return entry;
+    }
+}

@@ -19,6 +19,8 @@ builder.Services.AddScoped<IGameDataRepository, GameDataRepository>();
 builder.Services.AddTransient<CombatEngine>();
 builder.Services.AddSingleton<ArmyListValidator>();
 builder.Services.AddScoped<ArmyListSerializer>();
+builder.Services.AddScoped<CollectionSerializer>();
+builder.Services.AddSingleton<CollectionMatcher>();
 builder.Services.AddScoped<ArmyRosterBuilder>();
 builder.Services.AddScoped<PortraitService>();
 builder.Services.AddScoped<ItemPinService>();
