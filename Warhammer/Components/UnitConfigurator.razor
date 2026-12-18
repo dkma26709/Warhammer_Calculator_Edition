@@ -19,14 +19,17 @@
         <StatTable Profile="Configuration.PrimaryProfile" MountProfile="Configuration.MountProfile" />
     }
 
-    <div class="mb-2 d-flex justify-content-between align-items-center">
-        <small class="text-body-secondary">
-            @Configuration.BaseModelCost pts/model
-        </small>
-        <span class="fw-bold">
-            @Configuration.TotalPointsCost.ToString("F0") pts
-        </span>
-    </div>
+    @if (!ForCollection)
+    {
+        <div class="mb-2 d-flex justify-content-between align-items-center">
+            <small class="text-body-secondary">
+                @Configuration.BaseModelCost pts/model
+            </small>
+            <span class="fw-bold">
+                @Configuration.TotalPointsCost.ToString("F0") pts
+            </span>
+        </div>
+    }
 
     @if (!Configuration.TroopType.IsCharacter)
     {
@@ -60,7 +63,9 @@
                        Configuration="Configuration"
                        ConfigurationChanged="ConfigurationChanged"
                        FactionExtras="FactionExtras"
-                       ForArmyList="ForArmyList" />
+                       ForArmyList="ForArmyList"
+                       Pins="Pins"
+                       PinsChanged="PinsChanged" />
 
     @if (!ForArmyList)
     {
@@ -71,11 +76,50 @@
     <CommandGroupPanel Configuration="Configuration"
                        ConfigurationChanged="ConfigurationChanged" />
 
-    <WizardConfigPanel Configuration="Configuration"
-                       ConfigurationChanged="ConfigurationChanged"
-                       FactionExtras="FactionExtras" />
+    @if (Pins is not null && (Configuration.CanHaveChampion || Configuration.CanHaveMusician || Configuration.CanHaveStandardBearer))
+    {
+        <div class="mb-2 d-flex flex-wrap align-items-center gap-1">
+            <span class="small text-body-secondary me-1">Pin command:</span>
+            @if (Configuration.CanHaveChampion)
+            {
+                <button type="button" class="btn btn-sm btn-outline-light wr-pin"
+                        aria-pressed="@(Pins.Champion ? "true" : "false")"
+                        title="@CommandPinTitle(Pins.Champion)"
+                        @onclick="() => ToggleCommandPin(pins => pins.Champion = !pins.Champion)">Leader</button>
+            }
+            @if (Configuration.CanHaveMusician)
+            {
+                <button type="button" class="btn btn-sm btn-outline-light wr-pin"
+                        aria-pressed="@(Pins.Musician ? "true" : "false")"
+                        title="@CommandPinTitle(Pins.Musician)"
+                        @onclick="() => ToggleCommandPin(pins => pins.Musician = !pins.Musician)">Musician</button>
+            }
+            @if (Configuration.CanHaveStandardBearer)
+            {
+                <button type="button" class="btn btn-sm btn-outline-light wr-pin"
+                        aria-pressed="@(Pins.StandardBearer ? "true" : "false")"
+                        title="@CommandPinTitle(Pins.StandardBearer)"
+                        @onclick="() => ToggleCommandPin(pins => pins.StandardBearer = !pins.StandardBearer)">Standard</button>
+            }
+            <button type="button" class="btn btn-sm btn-outline-light wr-pin"
+                    aria-pressed="@(Pins.CommandUpgrades ? "true" : "false")"
+                    title="@CommandPinTitle(Pins.CommandUpgrades)"
+                    @onclick="() => ToggleCommandPin(pins => pins.CommandUpgrades = !pins.CommandUpgrades)">Command gear</button>
+        </div>
+    }
 
-    @if (UsesArmoury)
+    @if (!ForCollection)
+    {
+        <WizardConfigPanel Configuration="Configuration"
+                           ConfigurationChanged="ConfigurationChanged"
+                           FactionExtras="FactionExtras" />
+    }
+
+    @if (ForCollection)
+    {
+        @* Magic items are not models: a collection records what is on the shelf, not what it carries. *@
+    }
+    else if (UsesArmoury)
     {
         var carried = Armoury.Slots(Configuration)
             .SelectMany(s => (s.Item is null ? s.Extras : s.Extras.Prepend(s.Item))
@@ -143,7 +187,7 @@
         </div>
     }
 
-    @if (ShowRuleBadges)
+    @if (ShowRuleBadges && !ForCollection)
     {
         <SpecialRuleBadges Rules="Configuration.EffectiveSpecialRules" />
     }
@@ -168,6 +212,32 @@
     /// faction abilities and custom modifiers are left out.
     /// </summary>
     [Parameter] public bool ForArmyList { get; set; }
+
+    /// <summary>
+    /// Set on the collection page: the option groups get pin toggles, and points, wizardry, magic
+    /// items and rule chips are left out, since a collection records models, not what they carry.
+    /// </summary>
+    [Parameter] public CollectionPins? Pins { get; set; }
+
+    [Parameter] public EventCallback PinsChanged { get; set; }
+
+    private bool ForCollection => Pins is not null;
+
+    private static string CommandPinTitle(bool pinned)
+    {
+        return pinned ? "Pinned: counts only as ticked above" : "Not pinned: counts as present";
+    }
+
+    private async Task ToggleCommandPin(Action<CollectionPins> toggle)
+    {
+        if (Pins is null)
+        {
+            return;
+        }
+
+        toggle(Pins);
+        await PinsChanged.InvokeAsync();
+    }
 
     /// <summary>False where the page shows the stat line elsewhere (the Matchup hero).</summary>
     [Parameter] public bool ShowStats { get; set; } = true;

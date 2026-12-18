@@ -1,6 +1,6 @@
 # Collections — Design & Plan
 
-Status: PLAN, 2026-12-16. Step 1 (model, serializer, matcher) built on `feature/collections-model`; steps 2 and 3 not started. Login and storage beyond the browser wait on the deployment question (see Later).
+Status: PLAN, 2026-12-16. Step 1 (model, serializer, matcher) built on `feature/collections-model`; step 2 (the `/collection` page) on `feature/collection-page`; step 3 not started. Login and storage beyond the browser wait on the deployment question (see Later).
 
 ## Goal
 

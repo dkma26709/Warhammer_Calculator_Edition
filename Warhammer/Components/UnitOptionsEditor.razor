@@ -34,7 +34,21 @@
         }
         @foreach (var placement in section)
         {
-            @RenderOptionControl(placement)
+            @if (Pins is not null)
+            {
+                bool pinned = Pins.OptionIndices.Contains(placement.Index);
+                <div class="wr-pinnable">
+                    <div class="wr-pinnable-control">@RenderOptionControl(placement)</div>
+                    <button type="button" class="btn btn-sm btn-outline-light wr-pin"
+                            aria-pressed="@(pinned ? "true" : "false")"
+                            title="@(pinned ? "Pinned: only this pick counts" : "Not pinned: counts as any pick")"
+                            @onclick="() => TogglePin(placement.Index)"><span class="visually-hidden">Pin @placement.Label: </span>@(pinned ? "Pinned" : "Any")</button>
+                </div>
+            }
+            else
+            {
+                @RenderOptionControl(placement)
+            }
         }
     }
 }
@@ -51,6 +65,14 @@
     /// </summary>
     [Parameter] public bool ForArmyList { get; set; }
 
+    /// <summary>
+    /// Set on the collection page: each option group gets a pin toggle, and only the groups that
+    /// describe the physical models are shown. Null everywhere else: no pin toggles, and no group hidden for want of one.
+    /// </summary>
+    [Parameter] public CollectionPins? Pins { get; set; }
+
+    [Parameter] public EventCallback PinsChanged { get; set; }
+
     private string _id = Guid.NewGuid().ToString("N")[..8];
 
     private List<OptionPlacement> _placements = [];
@@ -62,7 +84,23 @@
         _placements = OptionLayout.Arrange(Unit?.Options)
             .Where(p => ForArmyList || !OptionLayout.IsCloseCombatWeaponGroup(p.Option))
             .Where(p => !p.Option.IsType(OptionType.FactionUpgrade) || HasFactionUpgradeCategory(p.Option))
+            .Where(p => Pins is null || OptionLayout.IsPinnable(p.Option))
             .ToList();
+    }
+
+    private async Task TogglePin(int optionIndex)
+    {
+        if (Pins is null)
+        {
+            return;
+        }
+
+        if (!Pins.OptionIndices.Remove(optionIndex))
+        {
+            Pins.OptionIndices.Add(optionIndex);
+        }
+
+        await PinsChanged.InvokeAsync();
     }
 
     private static string SectionTitle(OptionSection section) => section switch

@@ -39,7 +39,7 @@ public class CollectionMatcherTests
         Assert.False(result.IsBuildable);
         string reason = Assert.Single(result.Units[0].Shortfalls);
         Assert.Contains("needs Shields", reason);
-        Assert.Contains("pinned to pikes", reason);
+        Assert.Contains("pinned to Pikes", reason);
     }
 
     [Fact]
@@ -255,6 +255,47 @@ public class CollectionMatcherTests
 
         Assert.True(result.Units[0].IsCovered);
         Assert.Contains("used by other units", Assert.Single(result.Units[1].Shortfalls));
+    }
+
+    [Fact]
+    public async Task DescribePins_NothingPinned_IsEmpty()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20);
+
+        Assert.Empty(owned.DescribePins());
+    }
+
+    [Fact]
+    public async Task DescribePins_GearAndCommandPinned_NamesEachInEditorSpelling()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20, pinnedChoice: "pikes");
+        owned.Configuration.HasStandardBearer = true;
+        owned.Pins.StandardBearer = true;
+        owned.Pins.Musician = true;
+
+        IReadOnlyList<string> phrases = owned.DescribePins();
+
+        Assert.Equal(3, phrases.Count);
+        Assert.EndsWith(": Pikes", phrases[0]);
+        Assert.Equal("no Musician", phrases[1]);
+        Assert.Equal("Standard", phrases[2]);
+    }
+
+    [Fact]
+    public async Task DescribePins_MountPinnedOnFoot_SaysNone()
+    {
+        CollectionEntry owned = await ScarVeteranEntry(mount: null, pinMount: true);
+
+        Assert.Equal("Mount: none", Assert.Single(owned.DescribePins()));
+    }
+
+    [Fact]
+    public async Task DescribeChoicesIn_MountPicked_UsesTheChoiceName()
+    {
+        UnitConfiguration mounted = await ScarVeteranUnit(mount: "Horned One");
+        (int mountOptionIndex, _) = FindChoice(mounted.ResolvedUnit, "mount", "Cold One");
+
+        Assert.Equal("Horned One", mounted.DescribeChoicesIn(mountOptionIndex));
     }
 
     [Fact]

@@ -1,8 +1,9 @@
 namespace Warhammer.Services;
 
 /// <summary>
-/// The localStorage keys army lists are held under. Both keys are namespaced per game system,
-/// because a list only means anything against the data it was built from.
+/// The localStorage keys the Builder and the collection page save under, all in one place. Every
+/// key but the legacy autosave is namespaced per game system, because a list or a collection only means anything against
+/// the data it was built from.
 /// </summary>
 public static class ArmyListStorage
 {
@@ -25,4 +26,17 @@ public static class ArmyListStorage
     /// again once it opens. One per system: a later list that will not open takes its place.
     /// </summary>
     public static string ShelvedKey(string system) => $"warhammer.armylist.shelved.{system}";
+
+    /// <summary>
+    /// The collection page's autosave: the models this browser's player owns. Per system, because
+    /// its option picks are indices into that system's data.
+    /// </summary>
+    public static string CollectionKey(string system) => $"warhammer.collection.{system}";
+
+    /// <summary>
+    /// A saved collection set aside so an edit cannot overwrite it: one that would not open, one
+    /// that opened with entries skipped, or the one New replaced. The collection page offers it
+    /// for download until it is discarded. One per system: a later one takes its place.
+    /// </summary>
+    public static string CollectionSetAsideKey(string system) => $"warhammer.collection.set-aside.{system}";
 }

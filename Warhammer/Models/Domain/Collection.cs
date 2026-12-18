@@ -38,6 +38,42 @@ public sealed class CollectionEntry
     /// toggle, so the editor needs no extra control. Unlike a pin, unset means it cannot.
     /// </summary>
     public bool CanBeBattleStandardBearer => Configuration.Loadout.IsBattleStandardBearer;
+
+    /// <summary>
+    /// The pinned choices in words, for the entry's row: "Mount: Cold One", "Standard",
+    /// "no Musician". Empty when nothing is pinned, which means the entry counts as any setup.
+    /// </summary>
+    /// <returns>One phrase per pin, option groups first in book order, then the command models.</returns>
+    public IReadOnlyList<string> DescribePins()
+    {
+        List<string> phrases = new();
+        IReadOnlyList<Json.UnitOption> options = Configuration.ResolvedUnit.Options;
+        foreach (int optionIndex in Pins.OptionIndices.Order())
+        {
+            string label = optionIndex < options.Count ? OptionLayout.LabelFor(options[optionIndex]) : "Option";
+            phrases.Add($"{label}: {Configuration.DescribeChoicesIn(optionIndex)}");
+        }
+
+        AddCommandPhrase(phrases, Pins.Champion, Configuration.HasChampion, "Leader");
+        AddCommandPhrase(phrases, Pins.Musician, Configuration.HasMusician, "Musician");
+        AddCommandPhrase(phrases, Pins.StandardBearer, Configuration.HasStandardBearer, "Standard");
+        if (Pins.CommandUpgrades)
+        {
+            phrases.Add("command gear as set");
+        }
+
+        return phrases;
+    }
+
+    private static void AddCommandPhrase(List<string> phrases, bool pinned, bool present, string role)
+    {
+        if (!pinned)
+        {
+            return;
+        }
+
+        phrases.Add(present ? role : $"no {role}");
+    }
 }
 
 /// <summary>
