@@ -11,6 +11,7 @@
 @inject CollectionSerializer Serializer
 @inject PortraitService Portraits
 @inject GameSystemService SystemService
+@inject ICollectionStore Store
 @inject IJSRuntime JS
 
 @* The models one player owns. Each entry is a unit set up with the Builder's own editor, plus
@@ -256,9 +257,6 @@ else
     private string? _setAsideJson;
     private bool _setAsideReadable;
 
-    private string StorageKey => ArmyListStorage.CollectionKey(SystemService.CurrentSystem);
-
-    private string SetAsideKey => ArmyListStorage.CollectionSetAsideKey(SystemService.CurrentSystem);
 
     /// <summary>Entries grouped by faction in display-name order, each group in add order.</summary>
     private IEnumerable<IGrouping<FactionKey, CollectionEntry>> EntriesByFaction =>
@@ -282,17 +280,8 @@ else
 
     private async Task LoadFromStorageAsync()
     {
-        string? saved;
-        try
-        {
-            saved = await JS.InvokeAsync<string?>("armyBuilder.loadLocal", StorageKey);
-        }
-        catch
-        {
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(saved))
+        string? saved = await Store.LoadAsync();
+        if (saved is null)
         {
             return;
         }
@@ -302,13 +291,7 @@ else
         {
             // Set aside, and the autosave cleared, so the next edit cannot overwrite the only copy.
             await SetAsideAsync(saved, readable: false);
-            try
-            {
-                await JS.InvokeVoidAsync("armyBuilder.clearLocal", StorageKey);
-            }
-            catch
-            {
-            }
+            await Store.ClearAsync();
 
             SetStatus($"Your saved collection could not be opened ({string.Join("; ", result.Errors)}).", isError: true);
             return;
@@ -326,31 +309,16 @@ else
 
     private async Task SetAsideAsync(string json, bool readable)
     {
+        // Kept on the page as well, so it is still offered for download if the store drops it.
         _setAsideJson = json;
         _setAsideReadable = readable;
-        try
-        {
-            await JS.InvokeVoidAsync("armyBuilder.saveLocal", SetAsideKey, json);
-        }
-        catch
-        {
-            // Storage unavailable: the copy is still offered for download until the page closes.
-        }
+        await Store.SetAsideAsync(json);
     }
 
     private async Task OfferSetAsideAsync()
     {
-        string? setAside;
-        try
-        {
-            setAside = await JS.InvokeAsync<string?>("armyBuilder.loadLocal", SetAsideKey);
-        }
-        catch
-        {
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(setAside))
+        string? setAside = await Store.LoadSetAsideAsync();
+        if (setAside is null)
         {
             return;
         }
@@ -394,13 +362,7 @@ else
     private async Task DiscardSetAside()
     {
         _setAsideJson = null;
-        try
-        {
-            await JS.InvokeVoidAsync("armyBuilder.clearLocal", SetAsideKey);
-        }
-        catch
-        {
-        }
+        await Store.ClearSetAsideAsync();
     }
 
     /// <summary>Puts a loaded collection on screen, with the faction data its editors need.</summary>
@@ -531,15 +493,8 @@ else
 
     private async Task SaveAsync()
     {
-        try
-        {
-            string json = Serializer.Serialize(_collection);
-            await JS.InvokeVoidAsync("armyBuilder.saveLocal", StorageKey, json);
-        }
-        catch
-        {
-            // Storage unavailable (private mode, quota): the collection stays on screen, unsaved.
-        }
+        string json = Serializer.Serialize(_collection);
+        await Store.SaveAsync(json);
     }
 
     private async Task ExportCollection()
@@ -590,13 +545,7 @@ else
 
         _collection = new Collection { System = SystemService.CurrentSystem };
         _expanded.Clear();
-        try
-        {
-            await JS.InvokeVoidAsync("armyBuilder.clearLocal", StorageKey);
-        }
-        catch
-        {
-        }
+        await Store.ClearAsync();
 
         SetStatus(hadEntries
             ? "New collection started. The previous one is set aside until you discard it."

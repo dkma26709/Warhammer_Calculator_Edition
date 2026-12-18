@@ -20,6 +20,7 @@ builder.Services.AddTransient<CombatEngine>();
 builder.Services.AddSingleton<ArmyListValidator>();
 builder.Services.AddScoped<ArmyListSerializer>();
 builder.Services.AddScoped<CollectionSerializer>();
+builder.Services.AddScoped<ICollectionStore, LocalStorageCollectionStore>();
 builder.Services.AddSingleton<CollectionMatcher>();
 builder.Services.AddScoped<ArmyRosterBuilder>();
 builder.Services.AddScoped<PortraitService>();

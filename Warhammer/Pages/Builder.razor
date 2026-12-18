@@ -12,6 +12,7 @@
 @inject ArmyListSerializer Serializer
 @inject CollectionSerializer CollectionSerializer
 @inject CollectionMatcher CollectionMatcher
+@inject ICollectionStore CollectionStore
 @inject PortraitService Portraits
 @inject GameSystemService SystemService
 @inject NavigationManager Navigation
@@ -842,18 +843,8 @@ else
     /// <summary>Loads the collection the /collection page saved; a missing or unreadable one is simply not offered.</summary>
     private async Task LoadMyCollectionAsync()
     {
-        string? saved;
-        try
-        {
-            saved = await JS.InvokeAsync<string?>("armyBuilder.loadLocal",
-                ArmyListStorage.CollectionKey(SystemService.CurrentSystem));
-        }
-        catch
-        {
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(saved))
+        string? saved = await CollectionStore.LoadAsync();
+        if (saved is null)
         {
             return;
         }
