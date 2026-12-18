@@ -8,9 +8,10 @@ this script, reads the books, converts them into this app's files and checks the
 check aborts with the data folder unchanged. core-rules.json is copied as upstream has it,
 byte for byte, once it holds exactly its seven sections. The files then replace every file of
 the data folder. The script records the commit and the fingerprint of the converter and of
-this script in tools/war-data/.exported, which the build checks, and does nothing when the
-data is already that commit's, converted by this converter. Local builds, test.yml and the
-Docker image all run it.
+this script in tools/war-data/.exported, which the build checks, removing that stamp before
+it touches the data folder and writing it once the folder is complete, so a copy cut short
+has no stamp; it does nothing when the data is already that commit's, converted by this
+converter. Local builds, test.yml and the Docker image all run it.
 
     python tools/war-data/fetch.py                  # the pin
     python tools/war-data/fetch.py --ref <ref>      # a branch, tag or full commit SHA
@@ -237,9 +238,10 @@ def download_source(commit: str) -> dict[str, bytes]:
         shutil.rmtree(work, ignore_errors=True)
 
 
-def convert(files: dict[str, bytes], target: Path, report: bool) -> None:
+def convert(files: dict[str, bytes], target: Path, report: bool, *, stamped: bool) -> None:
     """Convert the army books into target beside core-rules.json; a failed check leaves it
-    untouched."""
+    untouched, stamp and all. `stamped`: target is the data folder the stamp vouches for, so
+    the stamp is removed just before the folder is replaced; the caller writes the new one."""
     rules = files[CORE_RULES]
     check_core_rules(rules)
     try:
@@ -257,6 +259,9 @@ def convert(files: dict[str, bytes], target: Path, report: bool) -> None:
         for rel, value in converted.items():
             war_layout.write_json(work / rel, value)
         (work / CORE_RULES).write_bytes(rules)
+        if stamped:
+            # No stamp while the folder is replaced: a copy cut short is vouched for by none.
+            STAMP_FILE.unlink(missing_ok=True)
         replace_folder(target, work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -292,9 +297,10 @@ def main() -> None:
         return
 
     files = cached_source(commit) or download_source(commit)
-    convert(files, args.out or DATA_DIR, args.report)
+    convert(files, args.out or DATA_DIR, args.report, stamped=args.out is None)
     if args.out is None:
-        # Last, so a failed conversion never leaves a stamp claiming it succeeded.
+        # Last, once the data folder is complete: convert removed the old stamp just before
+        # replacing the folder, so a copy cut short is vouched for by none.
         write_stamp(commit, source, fingerprint)
 
 
