@@ -153,8 +153,8 @@ public class CollectionMatcher
     }
 
     /// <summary>
-    /// The reason a list unit ends short: none owned at all, or what keeps the owned ones out.
-    /// Entries that are compatible but already used elsewhere are counted rather than explained.
+    /// The reason a list unit ends short: none owned at all, too few owned that fit, what keeps
+    /// the other owned ones out, or that enough fit but other units in the list took them.
     /// </summary>
     private static string ShortOfModelsReason(UnitConfiguration listUnit, int modelsShort, List<EntrySupply> supplies)
     {
@@ -169,17 +169,25 @@ public class CollectionMatcher
             return $"{shortText}: none in the collection";
         }
 
-        List<string> mismatches = sameUnitEntries
+        int fittingModelsOwned = sameUnitEntries
+            .Where(entry => FirstMismatch(entry, listUnit) is null)
+            .Sum(entry => entry.Configuration.ModelCount);
+        List<string> reasons = sameUnitEntries
             .Select(entry => FirstMismatch(entry, listUnit))
             .OfType<string>()
             .Distinct()
             .ToList();
-        if (mismatches.Count == 0)
+
+        if (fittingModelsOwned >= listUnit.ModelCount)
         {
-            return $"{shortText}: the rest are used by other units";
+            reasons.Add("the rest are used by other units");
+        }
+        else if (fittingModelsOwned > 0)
+        {
+            reasons.Insert(0, $"only {fittingModelsOwned} owned that fit");
         }
 
-        return $"{shortText}: {string.Join("; ", mismatches)}";
+        return $"{shortText}: {string.Join("; ", reasons)}";
     }
 
     private static bool IsSameUnit(CollectionEntry entry, UnitConfiguration listUnit)
@@ -212,7 +220,8 @@ public class CollectionMatcher
 
             string needed = listUnit.DescribeChoicesIn(optionIndex);
             string pinned = owned.DescribeChoicesIn(optionIndex);
-            return $"needs {needed}, but {owned.ModelCount} are pinned to {pinned}";
+            string pinnedModels = owned.ModelCount == 1 ? "1 is" : $"{owned.ModelCount} are";
+            return $"needs {needed}, but {pinnedModels} pinned to {pinned}";
         }
 
         if (entry.Pins.CommandUpgrades

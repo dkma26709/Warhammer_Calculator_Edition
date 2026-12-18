@@ -7,6 +7,23 @@ public sealed record CollectionCheckResult
 
     /// <summary>True when every unit in the list can be fielded from the collection.</summary>
     public bool IsBuildable => Units.All(unit => unit.IsCovered);
+
+    /// <summary>
+    /// One warning per unit the collection cannot field, for the Builder's validation band.
+    /// Warnings, not errors: a list you cannot build yet is still a legal list.
+    /// </summary>
+    /// <returns>The warnings, in list order; empty when the list is buildable.</returns>
+    public List<ValidationIssue> ToValidationIssues()
+    {
+        IEnumerable<UnitCoverage> uncovered = Units.Where(unit => !unit.IsCovered);
+        return uncovered
+            .Select(unit => new ValidationIssue(
+                ValidationSeverity.Warning,
+                "collection-short",
+                $"Not in the collection: {unit.ListUnit.DisplayName} — {string.Join("; ", unit.Shortfalls)}.",
+                unit.ListUnit))
+            .ToList();
+    }
 }
 
 /// <summary>What one list unit received from the collection, and why it falls short if it does.</summary>
