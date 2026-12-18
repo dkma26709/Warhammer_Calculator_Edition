@@ -18,6 +18,12 @@ public class UnitConfiguration
     public ProfileEntry PrimaryProfile { get; }
     public ProfileEntry? MountProfile { get; }
 
+    /// <summary>
+    /// The entry's second profile as the book prints it, whether or not it fights (see
+    /// <see cref="Domain.Unit.SecondProfile"/>); <see cref="MountProfile"/> is set only where it does.
+    /// </summary>
+    public ProfileEntry? SecondProfile { get; }
+
     // ─── User configuration ─────────────────────────────────────
 
     public int ModelCount { get; set; }
@@ -578,9 +584,19 @@ public class UnitConfiguration
     /// <summary>Aggregate of all modifiers — stat bonuses summed, booleans ORed, saves take best.</summary>
     public UnitModifier AggregateModifier => UnitModifier.Aggregate(AllModifiers);
 
+    private ParsedSpecialRules? _unitRules;
+
     /// <summary>
-    /// Base special rules merged with all modifier rule overrides.
-    /// Use this instead of <see cref="SpecialRules"/> in combat calculations.
+    /// The unit's own rules with those its troop type grants every model, unit-wide, before any
+    /// modifier — the rules line the roster prints. A rule the entry states itself replaces the
+    /// one its type grants: a Rhinox Chariot lists its Impact Hits (D3), not the Chariot's D6
+    /// (see <see cref="ParsedSpecialRules.WithGranted"/>).
+    /// </summary>
+    public ParsedSpecialRules UnitRules => _unitRules ??= SpecialRules.WithGranted(TroopType.GrantedRules);
+
+    /// <summary>
+    /// Base special rules, with the troop type's granted rules, merged with all modifier rule
+    /// overrides. Use this instead of <see cref="SpecialRules"/> in combat calculations.
     /// </summary>
     public ParsedSpecialRules EffectiveSpecialRules
     {
@@ -588,8 +604,8 @@ public class UnitConfiguration
         {
             var aggregate = AggregateModifier;
             return aggregate.RuleOverrides != null
-                ? SpecialRules.Merge(aggregate.RuleOverrides)
-                : SpecialRules;
+                ? UnitRules.Merge(aggregate.RuleOverrides)
+                : UnitRules;
         }
     }
 
@@ -605,6 +621,7 @@ public class UnitConfiguration
         UnitEntry = unit.RawEntry;
         PrimaryProfile = unit.BaseModel.Stats;
         MountProfile = unit.Mount?.Stats;
+        SecondProfile = unit.SecondProfile;
         TroopType = unit.BaseModel.TroopType;
         BaseWidthMm = unit.BaseWidthMm;
         SpecialRules = unit.BaseModel.SpecialRules;
@@ -901,14 +918,14 @@ public class UnitConfiguration
     public int EffectiveStrength(Weapon? weapon, bool isCharging, int combatRound,
         int weaponMightyBlow = 0)
     {
-        int baseS = (PrimaryProfile.S ?? 3) + (AggregateModifier.StrengthBonus ?? 0);
+        int baseS = (FighterProfile.S ?? 3) + (AggregateModifier.StrengthBonus ?? 0);
         int s = weapon?.Strength.Resolve(baseS) ?? baseS;
         return ApplyMightyBlow(s, isCharging, combatRound, weaponMightyBlow);
     }
 
     private int ApplyMightyBlow(int strength, bool isCharging, int combatRound, int weaponMightyBlow)
     {
-        var rules = EffectiveSpecialRules;
+        var rules = FighterRules;
 
         // "This rule is cumulative with other sources of Mighty Blow" — 2.32 p63 and 3.11 p64 use
         // the same sentence, so this is not a v3 divergence. Six close-combat weapons grant Mighty
@@ -964,43 +981,142 @@ public class UnitConfiguration
     private int SplitProfileMax(Func<ProfileEntry, int?> stat, int fallback)
     {
         int primary = stat(PrimaryProfile) ?? fallback;
-        if (MountProfile != null && TroopType.HasSplitProfile)
-            return Math.Max(primary, stat(MountProfile) ?? fallback);
+        if (HasMount)
+            return Math.Max(primary, stat(MountProfile!) ?? fallback);
         return primary;
     }
 
     /// <summary>
-    /// Whether this model fights as rider plus mount. The books call it a split profile, and
-    /// distinguish it from a model of a mounted troop type that has no separate mount line.
+    /// Whether the model's second profile fights, as its mount or its crew (beside the priced
+    /// profile, or in its place: <see cref="CrewFightsAsRider"/>). The books call it a split
+    /// profile, and distinguish it from a model of a mounted troop type that has no separate mount
+    /// line. The repository fields a second profile only where <see cref="ResolveMountRole"/> says it fights.
     /// </summary>
-    public bool HasMount => MountProfile != null && TroopType.HasSplitProfile;
+    public bool HasMount => MountProfile != null;
+
+    /// <summary>What <see cref="MountProfile"/> is to the priced model: its mount, or its crew.</summary>
+    public MountRole MountRole => ResolvedUnit.MountRole;
+
+    /// <summary>
+    /// Whether the crew fights in the priced body's place: the entry names a crew, the second
+    /// profile fights as that crew, and the body's WS and A are "–" (a Tiranoc Chariot, a Bolt Thrower).
+    /// The crew then makes the unit's attacks with its weapon and rules, and no second attack.
+    /// </summary>
+    public bool CrewFightsAsRider =>
+        MountRole == MountRole.Crew && MountProfile != null && MakesNoAttacks(PrimaryProfile)
+        && !string.IsNullOrWhiteSpace(UnitEntry.Crew);
+
+    /// <summary>
+    /// The profile whose WS, S, I and A the unit's own attacks use: the crew where
+    /// <see cref="CrewFightsAsRider"/>, else the priced profile. T, W and the body's blows stay on
+    /// <see cref="PrimaryProfile"/>.
+    /// </summary>
+    public ProfileEntry FighterProfile => CrewFightsAsRider ? MountProfile! : PrimaryProfile;
+
+    /// <summary>
+    /// The rules arming the unit's own attacks: <see cref="EffectiveSpecialRules"/>, plus the
+    /// rules the book scopes to the crew where it fights in the body's place ("Killing Blow
+    /// (Bloodletter only)"); the unit's own and modifier rules win, and flags OR.
+    /// </summary>
+    public ParsedSpecialRules FighterRules => CrewFightsAsRider
+        ? EffectiveSpecialRules.Merge(MountSpecialRules)
+        : EffectiveSpecialRules;
+
+    /// <summary>The Leadership the unit tests with: its fighter's, else the priced profile's, else 7.</summary>
+    public int Leadership => FighterProfile.Ld ?? PrimaryProfile.Ld ?? 7;
+
+    /// <summary>
+    /// The model's body, whose Strength its impact hits and Stomp are struck at: the mount where
+    /// the priced model rides one with T or W (a horse, a dragon, a Drake, Esske, Ghurk, Settra's
+    /// Chariot of the Gods), else the priced model itself (a chariot's or crewed monster's body,
+    /// Ku'gath, whose Palanquin has neither T nor W, a model on foot).
+    /// </summary>
+    public ProfileEntry BodyProfile => BodyIsTheMount ? MountProfile! : PrimaryProfile;
+
+    /// <summary>
+    /// The rules arming the body's blows, its impact hits and Stomp: <see cref="MountSpecialRules"/>
+    /// where <see cref="BodyProfile"/> is the mount, since a unit's rules belong to its riders,
+    /// else <see cref="EffectiveSpecialRules"/>. Azhag the Slaughterer's Mighty Blow (1) is his, not
+    /// his Skullmuncha's, which stomps at its own S6.
+    /// </summary>
+    public ParsedSpecialRules BodyRules => BodyIsTheMount ? MountSpecialRules : EffectiveSpecialRules;
+
+    // Whether the priced model rides its body: a mount with T or W, not one that is part of the model.
+    private bool BodyIsTheMount =>
+        MountRole == MountRole.Mount && MountProfile is { } mount && !IsPartOfAModel(mount);
 
     /// <summary>Number of complete ranks (models / frontage, rounded down).</summary>
     public int Ranks => Frontage > 0 ? ModelCount / Frontage : 1;
 
-    /// <summary>Rank bonus for combat resolution. Max +3, requires minimum rank width.</summary>
+    /// <summary>
+    /// The ranks <paramref name="models"/> count for Steadfast: models / frontage, rounded down,
+    /// and, as for the rank bonus, none for a unit narrower than its type's complete rank (a lone
+    /// character at frontage 1) or of a troop type that forms no ranks (Monsters, Monstrous
+    /// Creatures, Shrines, War Machines).
+    /// </summary>
+    public int SteadfastRanks(int models) =>
+        TroopType.FormsRanks && Frontage > 0 && Frontage >= TroopType.MinRankWidth
+            ? models / Frontage
+            : 0;
+
+    /// <summary>
+    /// Rank bonus for combat resolution. Max +3, requires minimum rank width, and none for a
+    /// troop type that forms no ranks.
+    /// </summary>
     public int RankBonus
     {
         get
         {
+            if (!TroopType.FormsRanks) return 0;
             if (Frontage < TroopType.MinRankWidth) return 0;
             return Math.Clamp(Ranks - 1, 0, 3);
         }
     }
 
+    /// <summary>
+    /// One model's Unit Strength under its troop type: a value, or a factor on the larger
+    /// starting Wounds of rider and mount (a missing W counts as 1), plus one for a ridden model
+    /// where the type adds its riders. Crew counts are not modelled, so a per-crew type counts
+    /// one crew; nor are purchased crew and mounts, which a plus-crew type would add.
+    /// </summary>
+    public int UnitStrengthPerModel
+    {
+        get
+        {
+            var rule = TroopType.UnitStrength;
+            // A value is the factor itself, and so is a per-crew rule at its one crew.
+            int perModel = rule.Kind == UnitStrengthKind.PerWound
+                ? rule.Factor * StartingWounds
+                : rule.Factor;
+            if (rule.PlusRiders && HasMount)
+                perModel += 1;
+            return perModel;
+        }
+    }
+
+    /// <summary>The unit's Line of Sight value: its troop type's, or the ridden one when it has a mount.</summary>
+    public int LineOfSight => HasMount ? TroopType.RiddenLineOfSight : TroopType.LineOfSight;
+
+    private int StartingWounds => HasMount
+        ? Math.Max(PrimaryProfile.W ?? 1, MountProfile!.W ?? 1)
+        : PrimaryProfile.W ?? 1;
+
     /// <summary>Number of models that can fight in the front rank.</summary>
     public int ModelsInFrontRank => Math.Min(Frontage, ModelCount);
 
     /// <summary>
-    /// Calculate total attacks from this unit against an opponent.
+    /// Calculate total attacks from this unit against an opponent, at <see cref="FighterProfile"/>'s A.
     /// Weapon rules can provide extra attacks and Fight in Extra Ranks.
     /// </summary>
     public int TotalAttacks(bool isCharging, int combatRound,
         int weaponExtraAttacks = 0, int weaponFiER = 0, int? attacksOverride = null)
     {
-        int attacks = (attacksOverride ?? PrimaryProfile.A ?? 1) + (AggregateModifier.AttacksBonus ?? 0);
+        // A body that cannot strike makes no attacks, whatever would add to them: a chariot's, a War
+        // Altar's. A "*" in A with a WS (a Giant's) still makes one.
+        if (attacksOverride is null && MakesNoAttacks(FighterProfile)) return 0;
+        int attacks = (attacksOverride ?? FighterProfile.A ?? 1) + (AggregateModifier.AttacksBonus ?? 0);
 
-        var rules = EffectiveSpecialRules;
+        var rules = FighterRules;
 
         // Frenzy: +1 Attack
         if (rules.Frenzy)
@@ -1044,19 +1160,22 @@ public class UnitConfiguration
     }
 
     /// <summary>
-    /// Calculate mount attacks including supporting ranks.
+    /// Calculate mount attacks including supporting ranks. None where the crew has already
+    /// fought as the rider (<see cref="CrewFightsAsRider"/>).
     /// </summary>
     public int MountAttacks()
     {
-        if (!HasMount) return 0;
-        int mountA = MountProfile!.A ?? 1;
+        if (!HasMount || CrewFightsAsRider) return 0;
+        // A "–" in A makes no attacks: the Palanquin under Glutos, the Anvil of Doom under Thorek,
+        // Settra's Chariot of the Gods.
+        int mountA = MountProfile!.A ?? 0;
 
         int frontAttacks = ModelsInFrontRank * mountA;
 
         int supportingRanks = Math.Max(0, Ranks - 1);
         int actualSupportRanks = Math.Min(supportingRanks, 1);
 
-        // Zero in wap-v3, which bars mounts from supporting attacks entirely.
+        // Zero in WAR, which bars mounts from supporting attacks entirely.
         int mountSupportPerModel = Math.Min(mountA, TroopType.MountSupportingAttacks);
         int supportModels = actualSupportRanks * Frontage;
         int supportAttacks = supportModels * mountSupportPerModel;
@@ -1064,7 +1183,12 @@ public class UnitConfiguration
         return frontAttacks + supportAttacks;
     }
 
-    public static (ProfileEntry Primary, ProfileEntry? Mount) ResolveProfiles(UnitEntry unit)
+    /// <summary>
+    /// The priced profile and the one second to it. Where the priced profile has neither T nor W it
+    /// rides a body listed further down, past riders like itself: The Glottkin's Otto and Ethrac on
+    /// Ghurk, Glutos and his three attendants on the Palanquin. A third profile is not modelled.
+    /// </summary>
+    public static (ProfileEntry Primary, ProfileEntry? Second) ResolveProfiles(UnitEntry unit)
     {
         var profiles = unit.Profiles;
         if (profiles.Count == 0)
@@ -1073,10 +1197,86 @@ public class UnitConfiguration
             return (profiles[0], null);
 
         var primary = profiles.FirstOrDefault(p => p.Points.HasValue) ?? profiles[0];
-        var mount = profiles.FirstOrDefault(p => p != primary);
+        var others = profiles.Where(p => p != primary).ToList();
+        var second = IsPartOfAModel(primary)
+            ? others.FirstOrDefault(p => !IsPartOfAModel(p)) ?? others.FirstOrDefault()
+            : others.FirstOrDefault();
 
-        return (primary, mount);
+        return (primary, second);
     }
+
+    /// <summary>
+    /// Whether the second profile <see cref="ResolveProfiles"/> picks fights, and as what. A
+    /// Monster's or Monstrous Creature's fights when the entry names a mount or crew, or when
+    /// either profile has neither T nor W: then the two are parts of one model, Ku'gath on his
+    /// Palanquin of Nurgle or Syll riding Esske. Otherwise it is a handler (a War Hydra's
+    /// Beastmaster Apprentice, T3 W1) or an alternative profile (the Frostheart Phoenix, T6 W5),
+    /// a model of its own that does not fight beside the first. An entry drawn by beasts with no
+    /// crew named rides a second profile with T or W (Settra's Chariot of the Gods); one without
+    /// either is the beasts that draw the priced body (a Beer Cart's Draft Pony).
+    /// </summary>
+    public static MountRole ResolveMountRole(UnitEntry entry, ProfileEntry primary, TroopTypeInfo type, ProfileEntry? secondProfile)
+    {
+        if (secondProfile is null || type.SplitProfile == SplitProfileKind.No)
+            return MountRole.None;
+
+        bool namesMount = !string.IsNullOrWhiteSpace(entry.Mount);
+        bool namesCrew = !string.IsNullOrWhiteSpace(entry.Crew);
+        if (type.SplitProfile == SplitProfileKind.Ridden && !namesMount && !namesCrew)
+            return IsPartOfAModel(primary) || IsPartOfAModel(secondProfile) ? MountRole.Mount : MountRole.None;
+
+        if (namesMount)
+            return MountRole.Mount;
+        if (namesCrew)
+            return MountRole.Crew;
+        if (!string.IsNullOrWhiteSpace(entry.DrawnBy))
+            return IsPartOfAModel(secondProfile) ? MountRole.Crew : MountRole.Mount;
+        // Cavalry with no mount field (Changebringers): its second profile is still the mount.
+        return MountRole.Mount;
+    }
+
+    /// <summary>
+    /// The entry's rules for the priced model and for its second profile. A rule the book scopes to
+    /// one model, "Mighty Blow (2) (War Boars only)", belongs to whichever profile that name picks
+    /// out; one naming a profile that does not fight (a handler, a chariot's beasts, a third crew
+    /// profile) is applied nowhere, since the engine fields no model for it to arm. The second
+    /// profile gets only what the book scopes to it, and nothing where it does not fight.
+    /// </summary>
+    public static (ParsedSpecialRules Base, ParsedSpecialRules Second) ScopeRules(
+        UnitEntry entry, ProfileEntry primary, ProfileEntry? secondProfile, MountRole role)
+    {
+        var parsed = ParsedSpecialRules.ParseScoped(entry.SpecialRules);
+
+        // Match against EVERY profile, not just the two that fight. A unit of Slaves lists
+        // "Murderous Prowess (Slave Master only)" and has profiles Slave and Slave Master; offered
+        // only the Slave, the scope half-matches it on the shared word and arms all twenty slaves
+        // with their champion's rule. Offered both, it picks the Slave Master — a profile the
+        // engine fields no fighter for, so the rule correctly goes nowhere.
+        var profileNames = entry.Profiles.Select(p => p.Name).ToList();
+        var baseRules = parsed.UnitWide;
+        var secondRules = new ParsedSpecialRules();
+        foreach (var scoped in parsed.Scoped)
+        {
+            if (ModelScope.BestMatch(scoped.Scope, profileNames) is not { } index)
+                continue;
+
+            var named = profileNames[index];
+            if (named == primary.Name)
+                baseRules = baseRules.Merge(scoped.Rules);
+            else if (role != MountRole.None && named == secondProfile!.Name)
+                secondRules = secondRules.Merge(scoped.Rules);
+        }
+
+        return (baseRules, secondRules);
+    }
+
+    // A profile with neither T nor W ("–" in the book) cannot be wounded apart from the model it
+    // belongs to, so it is not a model of its own.
+    private static bool IsPartOfAModel(ProfileEntry profile) => profile.T is null && profile.W is null;
+
+    // The parser reads "–" and "*" alike as null; a profile with neither WS nor A is a body that cannot
+    // strike. In WAR's data every "–" in A comes with a "–" in WS, and a "*" (a Giant's) with a WS.
+    private static bool MakesNoAttacks(ProfileEntry profile) => profile.A is null && profile.WS is null;
 
     // ─── Points Cost ─────────────────────────────────────────────
 

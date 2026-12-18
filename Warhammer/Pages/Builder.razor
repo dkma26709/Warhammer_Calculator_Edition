@@ -930,7 +930,7 @@ else
             yield return Limit("Rare max", _composition.RareMaxPercent, o.RareMax, limits.RareMax,
                 v => _armyList.Overrides = _armyList.Overrides with { RareMax = v });
 
-            var (bracketSpecial, bracketRare) = ArmyCompositionRules.DuplicateLimits(_armyList.PointsTarget);
+            var (bracketSpecial, bracketRare) = _composition.DuplicateLimits(_armyList.PointsTarget);
 
             yield return Count("Special dupes", bracketSpecial, o.SpecialDuplicateLimit,
                 v => _armyList.Overrides = _armyList.Overrides with { SpecialDuplicateLimit = v });

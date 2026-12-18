@@ -11,8 +11,6 @@ public class FactionDataService
     private readonly Dictionary<string, FactionData> _unitCache = new();
     private readonly Dictionary<string, FactionExtrasData> _extrasCache = new();
     private SystemManifest? _manifest;
-    private CompositionData? _composition;
-    private TroopTypesData? _troopTypes;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -24,9 +22,6 @@ public class FactionDataService
         _http = http;
         _system = system;
     }
-
-    /// <summary>Expose the HTTP client for loading additional data files.</summary>
-    public HttpClient GetHttpClient() => _http;
 
     /// <summary>Load the active system's manifest (faction list). Cached after first call.</summary>
     public async Task<SystemManifest> GetManifestAsync()
@@ -71,30 +66,6 @@ public class FactionDataService
                 unit.Category = "Character Mounts";
             }
         }
-    }
-
-    /// <summary>Load the active system's composition percentages. Cached after first call.</summary>
-    public async Task<CompositionData> GetCompositionAsync()
-    {
-        if (_composition != null)
-            return _composition;
-
-        _composition = await _http.GetFromJsonAsync<CompositionData>(
-            _system.DataPath("composition.json"), JsonOptions)
-            ?? throw new InvalidOperationException("Failed to load composition.json");
-        return _composition;
-    }
-
-    /// <summary>Load the active system's troop type figures. Cached after first call.</summary>
-    public async Task<TroopTypesData> GetTroopTypesAsync()
-    {
-        if (_troopTypes != null)
-            return _troopTypes;
-
-        _troopTypes = await _http.GetFromJsonAsync<TroopTypesData>(
-            _system.DataPath("troop-types.json"), JsonOptions)
-            ?? throw new InvalidOperationException("Failed to load troop-types.json");
-        return _troopTypes;
     }
 
     public async Task<FactionExtrasData> GetFactionExtrasAsync(string factionKey)

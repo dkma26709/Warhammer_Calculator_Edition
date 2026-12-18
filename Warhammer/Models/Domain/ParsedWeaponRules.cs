@@ -35,7 +35,7 @@ public record ParsedWeaponRules
     public WeaponCondition MightyBlowCondition { get; init; }
 
     /// <summary>
-    /// Spear/Pike: Mighty Blow does not apply vs Infantry, Large Infantry, Swarms, Shrines.
+    /// Spear/Pike: Mighty Blow does not apply vs Infantry, Swarms, Shrines.
     /// </summary>
     public bool MightyBlowExcludesLightTargets { get; init; }
 

@@ -23,8 +23,22 @@ public sealed record Unit
     /// <summary>The regular trooper or character model.</summary>
     public required Model BaseModel { get; init; }
 
-    /// <summary>Mount model for cavalry/monstrous cavalry (null if unmounted).</summary>
+    /// <summary>
+    /// The second profile's model when it fights (see <see cref="MountRole"/>): a mount, or a
+    /// chariot's or crewed monster's crew, which fights in the body's place where the body has no
+    /// attacks (<see cref="UnitConfiguration.CrewFightsAsRider"/>). Null exactly when <see cref="MountRole"/> is None.
+    /// </summary>
     public Model? Mount { get; init; }
+
+    /// <summary>What <see cref="Mount"/> is to the priced model; set by <see cref="UnitConfiguration.ResolveMountRole"/>.</summary>
+    public MountRole MountRole { get; init; }
+
+    /// <summary>
+    /// The second profile <see cref="UnitConfiguration.ResolveProfiles"/> picks, whether or not it
+    /// fights: a mount or crew, but also a handler or an alternative profile, which the roster
+    /// still prints. Null when the entry has one profile. Whether it fights is <see cref="Mount"/>.
+    /// </summary>
+    public ProfileEntry? SecondProfile { get; init; }
 
     /// <summary>Base width in mm (parsed from baseSize field).</summary>
     public required int BaseWidthMm { get; init; }
@@ -120,4 +134,20 @@ public sealed record CommandAvailability
     public double MusicianCost { get; init; }
     public bool CanHaveStandardBearer { get; init; }
     public double StandardBearerCost { get; init; }
+}
+
+/// <summary>What a unit's second profile is to its priced model, and so whether it fights.</summary>
+public enum MountRole
+{
+    /// <summary>It does not fight: no second profile, or an unridden monster's handler or alternative profile.</summary>
+    None,
+
+    /// <summary>The priced model rides it: a cavalry mount, a character's monster, Settra's Chariot of the Gods.</summary>
+    Mount,
+
+    /// <summary>
+    /// It rides, crews or draws the priced model: a chariot's crew, a crewed monster's, a Beer
+    /// Cart's pony. A named crew fights in place of a body with no attacks.
+    /// </summary>
+    Crew,
 }

@@ -54,15 +54,15 @@ public class CombatResolverTests
     // ─── Stomp ──────────────────────────────────────────────────────
 
     [Fact]
-    public void Stomp_MonstrousInfantryVsInfantry_DealsExtraWounds()
+    public void Stomp_ARuleAddsWoundsVsInfantry()
     {
         var repo = TestHelpers.CreateRepository();
         var resolver = new CombatResolver(repo);
 
-        var monstrousResult = TestHelpers.RunRoundTrials(Iterations, rng =>
+        var stompingResult = TestHelpers.RunRoundTrials(Iterations, rng =>
         {
             var monster = new UnitConfiguration(TestHelpers.MakeUnit(
-                troopType: "Monstrous Infantry", ws: 4, s: 4, a: 3, unitSize: "3+"))
+                troopType: "Monstrous Infantry", ws: 4, s: 4, a: 3, unitSize: "3+", specialRules: "Stomp (1)"))
                 { ModelCount = 3, Frontage = 3 };
             var infantry = new UnitConfiguration(TestHelpers.MakeUnit(ws: 3, t: 3))
                 { ModelCount = 20, Frontage = 5 };
@@ -82,10 +82,124 @@ public class CombatResolverTests
                 new CombatContext { CombatRound = 1 }, rng);
         });
 
-        // Monstrous Infantry gets Stomp (1 hit per model in base contact)
+        // Stomp (1): one automatic hit a round against a Line of Sight 1 unit
         TestHelpers.AssertGreaterByRatio(
-            monstrousResult.TotalAttackerWounds, infantryResult.TotalAttackerWounds, 1.05,
-            "Monstrous Infantry stomp should add wounds vs Infantry");
+            stompingResult.TotalAttackerWounds, infantryResult.TotalAttackerWounds, 1.05,
+            "a Stomp rule should add wounds vs Infantry");
+    }
+
+    /// <summary>
+    /// What a stomper with no attacks of its own inflicts on a big target unit in one round:
+    /// nothing but its Stomp, so zero means it could not stomp.
+    /// </summary>
+    private static long StompWounds(string stomperType, string targetType, string? stomperRules = null)
+    {
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+        return TestHelpers.RunRoundTrials(Iterations, rng =>
+        {
+            var stomper = new UnitConfiguration(TestHelpers.MakeUnit(
+                troopType: stomperType, s: 6, w: 10, a: 0, unitSize: "1", specialRules: stomperRules))
+                { ModelCount = 1, Frontage = 1 };
+            var target = new UnitConfiguration(TestHelpers.MakeUnit(
+                troopType: targetType, t: 3, w: 1, unitSize: "30+"))
+                { ModelCount = 30, Frontage = 5 };
+            return Resolve(resolver, stomper, target, new CombatContext { CombatRound = 1 }, rng);
+        }).TotalAttackerWounds;
+    }
+
+    // MONSTERS grant Stomp (D6) and may Stomp models with a Line of Sight of 3 or less.
+    [Theory]
+    [InlineData("Infantry", true)]            // Line of Sight 1
+    [InlineData("Monstrous Infantry", true)]  // 2
+    [InlineData("Monster", false)]            // 5
+    public void Stomp_AMonsterReachesLineOfSightThree(string targetType, bool stomps)
+    {
+        Assert.Equal(stomps, StompWounds("Monster", targetType) > 0);
+    }
+
+    // MONSTROUS CREATURES grant Stomp (D3); not being Monsters, they reach Line of Sight 1 only.
+    [Theory]
+    [InlineData("Infantry", true)]
+    [InlineData("Swarms", true)]              // 0
+    [InlineData("Monstrous Infantry", false)] // 2
+    public void Stomp_AMonstrousCreatureReachesLineOfSightOne(string targetType, bool stomps)
+    {
+        Assert.Equal(stomps, StompWounds("Monstrous Creature (Chimeric)", targetType) > 0);
+    }
+
+    [Fact]
+    public void Stomp_NeedsTheRule_NotTheTroopType()
+    {
+        // No WAR Monstrous Infantry entry lists Stomp, so the type alone does not stomp.
+        Assert.Equal(0, StompWounds("Monstrous Infantry", "Infantry"));
+        Assert.True(StompWounds("Monstrous Infantry", "Infantry", "Stomp (2)") > 0);
+    }
+
+    [Fact]
+    public void Stomp_ARiddenTargetUsesItsRiddenLineOfSight()
+    {
+        // A Monstrous Creature is Line of Sight 3, 4 ridden: within a Monster's reach only unridden.
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+
+        long Wounds(ProfileEntry? mount) => TestHelpers.RunRoundTrials(Iterations, rng =>
+        {
+            var monster = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monster", s: 6, w: 10, a: 0, unitSize: "1"))
+                { ModelCount = 1, Frontage = 1 };
+            var creature = new UnitConfiguration(TestHelpers.MakeUnit(
+                troopType: "Monstrous Creature", t: 3, w: 20, a: 0, unitSize: "1", mountProfile: mount, mount: mount?.Name))
+                { ModelCount = 1, Frontage = 1 };
+            return Resolve(resolver, monster, creature, new CombatContext { CombatRound = 1 }, rng);
+        }).TotalAttackerWounds;
+
+        var beast = new ProfileEntry { Name = "Manticore", M = 6, WS = 5, S = 5, T = 3, W = 20, I = 5, A = 0 };
+        Assert.True(Wounds(null) > 0);
+        Assert.Equal(0, Wounds(beast));
+        Assert.Equal(4, new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monstrous Creature", mountProfile: beast, mount: "Manticore"))
+            .LineOfSight);
+    }
+
+    [Fact]
+    public void Stomp_ARiddenMonsterStompsAtItsMountsStrength_NotItsRiders()
+    {
+        // STOMP is "resolved at the model's Strength", the monster's. D6 hits (3.5) vs T7: at the
+        // dragon's S7 half wound, 1.75 a round; at the rider's S3 (6, then 3+) about 0.4.
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+        var dragon = new ProfileEntry { Name = "Dragon", M = 6, WS = 6, S = 7, T = 6, W = 6, I = 3, A = 0 };
+
+        var result = TestHelpers.RunRoundTrials(Iterations, rng =>
+        {
+            var rider = new UnitConfiguration(TestHelpers.MakeUnit(
+                troopType: "Monster", s: 3, a: 0, unitSize: "1", mountProfile: dragon, mount: "Dragon"))
+                { ModelCount = 1, Frontage = 1 };
+            var target = new UnitConfiguration(TestHelpers.MakeUnit(t: 7, a: 0, unitSize: "30+"))
+                { ModelCount = 30, Frontage = 5 };
+            return Resolve(resolver, rider, target, new CombatContext { CombatRound = 1 }, rng);
+        });
+
+        TestHelpers.AssertRate(result.AvgAttackerWounds, 1.5, 2.0, "Ridden monster stomp wounds");
+    }
+
+    [Fact]
+    public void Stomp_IsArmedByItsBodysMightyBlow_NotItsRiders()
+    {
+        // As Azhag's Mighty Blow (1) is his, not Skullmuncha's: S7 vs T7 wounds on 4+, S8 on 3+.
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+        var dragon = new ProfileEntry { Name = "Dragon", M = 6, WS = 6, S = 7, T = 6, W = 6, I = 3, A = 0 };
+
+        long Wounds(ProfileEntry? mount, string? rules) => TestHelpers.RunRoundTrials(Iterations, rng =>
+        {
+            var stomper = new UnitConfiguration(TestHelpers.MakeUnit(
+                troopType: "Monster", s: mount == null ? 7 : 3, w: 6, a: 0, unitSize: "1", specialRules: rules,
+                mountProfile: mount, mount: mount?.Name))
+                { ModelCount = 1, Frontage = 1 };
+            var target = new UnitConfiguration(TestHelpers.MakeUnit(t: 7, a: 0, unitSize: "30+"))
+                { ModelCount = 30, Frontage = 5 };
+            return Resolve(resolver, stomper, target, new CombatContext { CombatRound = 1 }, rng);
+        }).TotalAttackerWounds;
+
+        Assert.Equal(Wounds(dragon, null), Wounds(dragon, "Mighty Blow (1)"));
+        TestHelpers.AssertGreaterByRatio(Wounds(null, "Mighty Blow (1)"), Wounds(null, null), 1.2,
+            "A monster on foot stomps with its own Mighty Blow");
     }
 
     [Fact]

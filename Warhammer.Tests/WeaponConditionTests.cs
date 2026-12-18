@@ -102,8 +102,7 @@ public class WeaponConditionTests
     // ─── The shipped weapon tables ─────────────────────────────────
 
     [Theory]
-    [InlineData(GameSystems.WapV2)]
-    [InlineData(GameSystems.WapV3)]
+    [InlineData(GameSystems.War)]
     public void LancesOnlyBiteOnTheChargeInEverySystem(string systemKey)
     {
         var repo = TestHelpers.RepoFor(systemKey);
@@ -120,13 +119,11 @@ public class WeaponConditionTests
     }
 
     [Theory]
-    [InlineData(GameSystems.WapV2)]
-    [InlineData(GameSystems.WapV3)]
+    [InlineData(GameSystems.War)]
     public void GreatWeaponsAndPolearmsCarryTheirStrengthBonus(string systemKey)
     {
-        // The Strength column reads "As user +1" in v3 and a bare "+1" in v2. Reading only the
-        // "As user" leaves the bonus stranded in specialRules where nothing consumes it, and
-        // the weapon quietly loses a point of Strength.
+        // The Strength column reads "As user +1", written {"user": 1}. Reading only the "As
+        // user" would leave the weapon a point of Strength short.
         var repo = TestHelpers.RepoFor(systemKey);
 
         foreach (var key in new[] { CloseCombatWeaponKey.GreatWeapon, CloseCombatWeaponKey.Polearm })
@@ -138,8 +135,7 @@ public class WeaponConditionTests
     }
 
     [Theory]
-    [InlineData(GameSystems.WapV2)]
-    [InlineData(GameSystems.WapV3)]
+    [InlineData(GameSystems.War)]
     public void GreatWeaponsStrikeLast(string systemKey)
     {
         var greatWeapon = TestHelpers.RepoFor(systemKey).GetWeapon(CloseCombatWeaponKey.GreatWeapon);
@@ -150,8 +146,7 @@ public class WeaponConditionTests
     }
 
     [Theory]
-    [InlineData(GameSystems.WapV2)]
-    [InlineData(GameSystems.WapV3)]
+    [InlineData(GameSystems.War)]
     public void NoWeaponLeavesAStrayModifierInItsSpecialRules(string systemKey)
     {
         // A signed number at the head of specialRules means a column split went wrong: either

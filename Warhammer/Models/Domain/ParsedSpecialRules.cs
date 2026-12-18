@@ -97,7 +97,7 @@ public record ParsedSpecialRules
     /// <summary>
     /// Merge another set of special rules into this one.
     /// Booleans OR, save-type values take best (lowest), bonus-type values take best (highest),
-    /// strings prefer non-null (this wins ties), AllRuleNames concatenate.
+    /// strings prefer non-null (this wins ties), AllRuleNames concatenate with each name once.
     /// </summary>
     public ParsedSpecialRules Merge(ParsedSpecialRules other)
     {
@@ -190,9 +190,45 @@ public record ParsedSpecialRules
             StompRoll = StompRoll ?? other.StompRoll,
             RandomAttacksRoll = RandomAttacksRoll ?? other.RandomAttacksRoll,
 
-            // Lists: concatenate
-            AllRuleNames = [.. AllRuleNames, .. other.AllRuleNames],
+            // Lists: concatenate, each name once — a troop type's rule its entry also lists, say
+            AllRuleNames = DistinctNames(AllRuleNames, other.AllRuleNames),
         };
+    }
+
+    /// <summary>
+    /// A unit's own rules, this set, with those its troop type grants every model merged in. As
+    /// <see cref="Merge"/>, except that a granted rule this set already states under the same name
+    /// (ignoring the bracketed value and case) is left out of <see cref="AllRuleNames"/>: a Rhinox
+    /// Chariot's own Impact Hits (D3) replaces its Chariot type's Impact Hits (D6), and lists alone.
+    /// The values need no such care: Merge lets this set's roll win, and a fixed count beats a roll.
+    /// </summary>
+    /// <remarks>
+    /// Kept apart from Merge, whose name list must keep two rules that differ only in their
+    /// value — a magic item's Immunity (Poisoned Attacks) beside the unit's Immunity (Fear).
+    /// </remarks>
+    public ParsedSpecialRules WithGranted(ParsedSpecialRules granted)
+    {
+        var stated = AllRuleNames.Select(StatedRuleName).OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var notStated = granted.AllRuleNames.Where(n => !stated.Contains(ExtractNameAndParam(n).Name)).ToList();
+        return Merge(granted with { AllRuleNames = notStated });
+    }
+
+    /// <summary>
+    /// A listed rule's name without its value, or null for a rule the book scopes to one model:
+    /// "Terror (Rider only)" does not state the Terror its type grants every model.
+    /// </summary>
+    private static string? StatedRuleName(string displayName)
+    {
+        var (name, param) = ExtractNameAndParam(displayName);
+        return param != null && IsScopeQualifier(param) ? null : name;
+    }
+
+    /// <summary>Both lists in order, a name already met (ignoring case) left out.</summary>
+    private static List<string> DistinctNames(List<string> first, List<string> second)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return first.Concat(second).Where(seen.Add).ToList();
     }
 
     private static int? MinNullable(int? a, int? b) =>

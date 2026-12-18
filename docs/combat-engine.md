@@ -17,10 +17,11 @@ CombatEngine.Simulate()          # Runs 10,000 iterations
 
 Triggered when `ChargeState` is `AttackerCharged` or `DefenderCharged`.
 
-- **Cavalry / Monstrous Cavalry:** 1 impact hit per model in the front rank (from troop type)
-- **Special rules:** `ImpactHits(N)` or `ImpactHitsRoll(DX)` per front-rank model
-- Uses the higher of troop-type impact hits and special-rule impact hits (don't stack)
-- Wounds at model's Strength (mount S for cavalry) + Mighty Blow in round 1
+- **Troop type:** a Chariot's Impact Hits (D6), granted by `CHARIOTS` in core-rules.json's `troop-types` and merged into `UnitConfiguration.UnitRules`
+- **Special rules:** `ImpactHits(N)` per front-rank model, or `ImpactHitsRoll` (`[N]D<sides>[+|-M]`, read by `DiceExpression`) rolled separately for each front-rank model and summed, as WAR's IMPACT HITS rule requires (`ImpactHitFormula`)
+- An entry's own Impact Hits replace its troop type's (a Rhinox Chariot rolls D3, not the Chariot's D6); a fixed count wins over a roll
+- Where the unit's rules state none, the Impact Hits the book scopes to its mount: Lord Mazdamundi's "Impact Hits (D6+1) (Zlaaq only)", Ghark Ironskin's D3 (Iron Rhinox only)
+- Wounds at the Strength of the model's body (`UnitConfiguration.BodyProfile`) + the body's Mighty Blow in round 1: the mount where the priced model rides one with T or W (cavalry, a character's monster, Esske, Ghurk, Settra's Chariot of the Gods), otherwise the priced model's — a chariot's or crewed monster's body, not its crew, and Ku'gath, whose Palanquin has neither T nor W. The body's own rules arm the hits (`UnitConfiguration.BodyRules`: Mighty Blow, Flaming and Magical Attacks, Impale, Ogre Charge and Lance Formation): a ridden mount's are only those the book scopes to it, not its rider's, and a crew's scoped Mighty Blow is not added
 - Saves: armour + ward/regen (no parry)
 
 ### Phase 2-3: Melee Attacks (strike order)
@@ -39,10 +40,10 @@ Each group calls `AttackResolver.ResolveAttacks()`.
 
 ### Phase 4: Stomps (Always Strikes Last)
 
-- **Eligible stompers:** Monstrous Infantry, Monstrous Beasts, Monstrous Cavalry, Monsters
-- **Eligible targets:** Infantry, Large Infantry, War Beasts, Swarms
-- **Hits:** Monster = D6, others = 1 (overridden by Stomp special rule)
-- Wounds at model's Strength + Mighty Blow (round 1)
+- **Eligible stompers:** any model with the Stomp special rule. MONSTERS grant Stomp (D6) and MONSTROUS CREATURES Stomp (D3) (core-rules.json `troop-types`); any other type stomps only by its own rule
+- **Eligible targets:** by Line of Sight, as WAR's STOMP rule has it: a unit whose `UnitConfiguration.LineOfSight` (its type's, or the ridden value when it has a fighting mount) is 1 or less, or 3 or less when the stomper is a Monster
+- **Hits:** the rule's bracket, a fixed count or a roll
+- Wounds at the Strength of the model's body (`UnitConfiguration.BodyProfile`, as for impact hits: a ridden monster's, not its rider's) + the body's Mighty Blow (round 1). The body's rules (`UnitConfiguration.BodyRules`) also decide Flaming and Magical Attacks: Azhag the Slaughterer's Mighty Blow (1) is his, not his Skullmuncha's
 
 ### Phase 5: Combat Resolution
 
@@ -64,12 +65,13 @@ Winner = higher CR total. Ties are draws.
 
 ### 1. Attack Count
 
-- **Rider:** `UnitConfiguration.TotalAttacks()` — base A + Frenzy (+1) + Devastating Charge (+1 on charge) + weapon extra attacks. Front rank at full attacks, supporting ranks capped by troop type.
-- **Mount:** `UnitConfiguration.MountAttacks()` — split-profile cavalry/monstrous cavalry only. Support attacks: Cavalry 1/model, Monstrous Cavalry 2/model.
+- **Rider:** `UnitConfiguration.TotalAttacks()` — base A + Frenzy (+1) + Devastating Charge (+1 on charge) + weapon extra attacks. Front rank at full attacks, supporting ranks capped by troop type. A profile with "–" in WS and A makes no attacks; a "*" in A with a WS (a Giant's) makes one.
+- **Who the rider is:** `UnitConfiguration.FighterProfile` and `FighterRules`. Where the entry names a crew, the second profile fights as it and the priced body's WS and A are "–" (`CrewFightsAsRider`: a Tiranoc Chariot, a Bolt Thrower, most crewed chariots, war machines and shrines), the crew fights in the body's place: its WS, S, I, A and Ld, the unit's weapon, the unit's rules and those the book scopes to the crew. The body keeps T, W, saves, impact hits and Stomp. A body with attacks of its own (Blood Throne, Stegadon) fights as the rider, with its crew as the second attack; a body with no crew named (Beer Cart, War Altar of Sigmar) makes none, and its beasts fight as the second attack.
+- **Mount:** `UnitConfiguration.MountAttacks()` — only where the second profile fights (`UnitConfiguration.ResolveMountRole`): a mount, or a chariot's or crewed monster's crew, and none where that crew has already fought as the rider. A Monster's or Monstrous Creature's second profile fights when the entry names a `mount` or `crew`, or when either profile has neither T nor W, which makes the two one model (Ku'gath and his Palanquin, Syll riding Esske); otherwise it is a handler or an alternative profile. No supporting attacks: `MountSupportingAttacks` is 0 for every WAR type (core-rules.json `supporting-attacks.mount`), so only front-rank mounts attack.
 
 ### 2. Effective Strength
 
-- Base from profile or weapon (`"As user"`, `"+1"`, or fixed value)
+- Base from the fighter's profile or weapon (`"As user"`, `"+1"`, or fixed value)
 - Mighty Blow (round 1 only): highest of unit MB and weapon MB (don't stack)
 - Weapon MB can be conditional (only when charged to front, e.g. Spear)
 
@@ -92,8 +94,8 @@ Winner = higher CR total. Ties are draws.
 ### 5. Killing Blow / Heroic Killing Blow
 
 On natural 6 to wound:
-- **KB eligible targets:** Infantry, Large Infantry, Cavalry, War Beasts
-- **HKB eligible targets:** Everything
+- **KB eligible targets:** Infantry, Cavalry, War Beasts (WAR's KILLING BLOW; `AttackResolver.IsKBEligible`)
+- **HKB eligible targets:** every troop type but Swarms
 - KB kills one model outright (all remaining wounds on that model)
 - Against non-eligible targets: 1 wound ignoring armour and regen instead
 - Ward saves still apply to KB wounds (but not regen or parry)

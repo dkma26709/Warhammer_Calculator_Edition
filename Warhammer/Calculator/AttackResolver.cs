@@ -32,7 +32,8 @@ public class AttackResolver
         int cachedDefenderBaseArmour = -1,
         int cachedEffectiveDefenderI = -1)
     {
-        var attackerRules = attacker.EffectiveSpecialRules;
+        // The rider's attacks are its fighter's: the crew's, rules and all, where it fights in the body's place.
+        var attackerRules = isMountAttack ? attacker.EffectiveSpecialRules : attacker.FighterRules;
         var defenderRules = defender.EffectiveSpecialRules;
         bool isRider = !isMountAttack;
 
@@ -48,7 +49,7 @@ public class AttackResolver
         bool isFirstRound = context.CombatRound == 1;
 
         var weaponRules = isRider ? cachedWeaponRules : null;
-        var profile = isMountAttack ? attacker.MountProfile! : attacker.PrimaryProfile;
+        var profile = isMountAttack ? attacker.MountProfile! : attacker.FighterProfile;
 
         // ── Tree Whack (replaces normal attacks) ──────────────────
         if (attacker.UseTreeWhack && ownRules.TreeWhack)
@@ -238,10 +239,11 @@ public class AttackResolver
         int impactHits = GetImpactHitCount(charger, rng);
         if (impactHits <= 0) return 0;
 
-        var chargerRules = charger.EffectiveSpecialRules;
+        // The body strikes the impact hits with its own rules: a mount, not its rider; a chariot's body, not its crew.
+        var chargerRules = charger.BodyRules;
         var targetRules = target.EffectiveSpecialRules;
 
-        int strength = charger.MountProfile?.S ?? charger.PrimaryProfile.S ?? 3;
+        int strength = charger.BodyProfile.S ?? charger.PrimaryProfile.S ?? 3;
         if (context.CombatRound == 1 && chargerRules.MightyBlow.HasValue)
             strength += chargerRules.MightyBlow.Value;
 
@@ -296,7 +298,7 @@ public class AttackResolver
     {
         bool isCharging = context.IsCharging(isAttackerSide);
         bool isBeingCharged = context.IsHoldingAgainstCharge(isAttackerSide);
-        var profile = attacker.PrimaryProfile;
+        var profile = attacker.FighterProfile;
         int effectiveStrength = ComputeEffectiveStrength(
             attacker, defender, attackerWeapon, attackerWeaponRules, profile,
             false, isCharging, isBeingCharged, context.CombatRound);
@@ -367,8 +369,7 @@ public class AttackResolver
             if (applyWeaponMB && weaponRules.MightyBlowExcludesLightTargets)
             {
                 bool targetIsLight = defender.TroopType.BaseType is
-                    BaseTroopType.Infantry or BaseTroopType.LargeInfantry or
-                    BaseTroopType.Swarms or BaseTroopType.Shrine;
+                    BaseTroopType.Infantry or BaseTroopType.Swarms or BaseTroopType.Shrine;
                 if (targetIsLight)
                     applyWeaponMB = false;
             }
@@ -553,8 +554,8 @@ public class AttackResolver
             ?? _repo.GetWeapon(defender.SelectedWeapon);
         int parryValue = defender.BaseParry(defenderWeapon) ?? 7;
 
-        int defenderS = defender.PrimaryProfile.S ?? 3;
-        if (attackerStrength >= defenderS + 3 || defender.TroopType.HasSplitProfile)
+        int defenderS = defender.FighterProfile.S ?? 3;
+        if (attackerStrength >= defenderS + 3 || defender.HasMount)
             parryValue = 7;
 
         return parryValue;
@@ -609,31 +610,16 @@ public class AttackResolver
         return finalWounds;
     }
 
-    private static int GetImpactHitCount(UnitConfiguration unit, Random rng)
-    {
-        var rules = unit.EffectiveSpecialRules;
-        int fromRules = 0;
-        if (rules.ImpactHits.HasValue)
-            fromRules = rules.ImpactHits.Value * unit.ModelsInFrontRank;
-        else if (rules.ImpactHitsRoll != null)
-            fromRules = DiceRoller.Roll(rules.ImpactHitsRoll, rng) * unit.ModelsInFrontRank;
-
-        if (rules.OgreCharge)
-            fromRules = Math.Max(fromRules, unit.ModelsInFrontRank);
-
-        // wap-v2 gives Cavalry and Monstrous Cavalry Impact Hits (1) from the troop type;
-        // wap-v3 removed it, so a v3 cavalry unit only has impact hits if its own entry says so.
-        int fromType = unit.TroopType.InherentImpactHits * unit.ModelsInFrontRank;
-
-        return Math.Max(fromRules, fromType);
-    }
+    // A troop type's own Impact Hits — a Chariot's D6 — arrive among its granted rules.
+    private static int GetImpactHitCount(UnitConfiguration unit, Random rng) =>
+        ImpactHitFormula.For(unit).Roll(rng);
 
     private static AttackResult ResolveTreeWhacks(
         UnitConfiguration attacker, UnitConfiguration defender,
         ParsedSpecialRules defenderRules, Random rng)
     {
         int models = attacker.ModelsInFrontRank;
-        int defenderI = defender.PrimaryProfile.I ?? 1;
+        int defenderI = defender.FighterProfile.I ?? 1;
         int wardValue = defenderRules.WardSave ?? 7;
         int regenValue = defenderRules.Regeneration ?? 7;
         int effectiveWard = Math.Min(wardValue, regenValue);
@@ -674,7 +660,6 @@ public class AttackResolver
 
         return targetType.BaseType is
             BaseTroopType.Infantry or
-            BaseTroopType.LargeInfantry or
             BaseTroopType.Cavalry or
             BaseTroopType.WarBeasts;
     }

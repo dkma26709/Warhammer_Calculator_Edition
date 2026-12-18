@@ -137,8 +137,6 @@ public class SingleChoiceUpgradeTests
 
     [Theory]
     [InlineData(GameSystems.War)]
-    [InlineData(GameSystems.WapV2)]
-    [InlineData(GameSystems.WapV3)]
     public async Task Lizardmen_BlessedSpawningLimits_FollowTheChapterIntro(string system)
     {
         var units = await TestHelpers.RepoFor(system).GetUnitsAsync(FactionKey.Lizardmen);

@@ -38,7 +38,7 @@ public class UpgradePointsLimitTests
     private static List<ValidationIssue> LimitIssues(UnitConfiguration unit) =>
         new ArmyListValidator()
             .Validate(new ArmyList { Faction = FactionKey.Dwarfs, PointsTarget = 2000, Units = [unit] },
-                TestCompositionRules.WapV2)
+                TestCompositionRules.War)
             .Where(i => i.Code == "FACTION_UPGRADES_OVER_LIMIT" || i.Code.StartsWith("MAGIC_ITEMS_"))
             .ToList();
 

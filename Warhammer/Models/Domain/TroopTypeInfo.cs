@@ -1,16 +1,17 @@
 using System.Text.RegularExpressions;
+using Warhammer.Models.Json;
 
 namespace Warhammer.Models.Domain;
 
 public enum BaseTroopType
 {
     Infantry,
-    LargeInfantry,
     MonstrousInfantry,
     Cavalry,
     MonstrousCavalry,
     WarBeasts,
     MonstrousBeasts,
+    MonstrousCreature,
     Swarms,
     Monster,
     Chariot,
@@ -20,44 +21,92 @@ public enum BaseTroopType
 
 public static class BaseTroopTypeExtensions
 {
-    private static readonly Dictionary<BaseTroopType, string> ToJson = new()
+    /// <summary>Each type's name in core-rules.json's <c>troop-types</c>, as upstream writes it.</summary>
+    private static readonly Dictionary<BaseTroopType, string> TypeNames = new()
     {
-        [BaseTroopType.Infantry] = "infantry",
-        [BaseTroopType.LargeInfantry] = "large-infantry",
-        [BaseTroopType.MonstrousInfantry] = "monstrous-infantry",
-        [BaseTroopType.Cavalry] = "cavalry",
-        [BaseTroopType.MonstrousCavalry] = "monstrous-cavalry",
-        [BaseTroopType.WarBeasts] = "war-beasts",
-        [BaseTroopType.MonstrousBeasts] = "monstrous-beasts",
-        [BaseTroopType.Swarms] = "swarms",
-        [BaseTroopType.Monster] = "monster",
-        [BaseTroopType.Chariot] = "chariot",
-        [BaseTroopType.WarMachine] = "war-machine",
-        [BaseTroopType.Shrine] = "shrine",
+        [BaseTroopType.Infantry] = "INFANTRY",
+        [BaseTroopType.MonstrousInfantry] = "MONSTROUS INFANTRY",
+        [BaseTroopType.Cavalry] = "CAVALRY",
+        [BaseTroopType.MonstrousCavalry] = "MONSTROUS CAVALRY",
+        [BaseTroopType.WarBeasts] = "WAR BEASTS",
+        [BaseTroopType.MonstrousBeasts] = "MONSTROUS BEASTS",
+        [BaseTroopType.MonstrousCreature] = "MONSTROUS CREATURES",
+        [BaseTroopType.Swarms] = "SWARMS",
+        [BaseTroopType.Monster] = "MONSTERS",
+        [BaseTroopType.Chariot] = "CHARIOTS",
+        [BaseTroopType.WarMachine] = "WAR MACHINES",
+        [BaseTroopType.Shrine] = "SHRINES",
     };
 
-    public static string ToJsonKey(this BaseTroopType type) => ToJson[type];
+    private static readonly Dictionary<string, BaseTroopType> FromTypeNames = TypeNames
+        .ToDictionary(kv => kv.Value, kv => kv.Key, StringComparer.OrdinalIgnoreCase);
+
+    public static string ToTypeName(this BaseTroopType type) => TypeNames[type];
+
+    public static bool TryFromTypeName(string name, out BaseTroopType type) =>
+        FromTypeNames.TryGetValue(name.Trim(), out type);
+}
+
+/// <summary>How a troop type counts a model's Unit Strength.</summary>
+public enum UnitStrengthKind
+{
+    /// <summary>A fixed value.</summary>
+    Value,
+
+    /// <summary>A factor on the model's starting Wounds.</summary>
+    PerWound,
+
+    /// <summary>A factor on the model's current crew.</summary>
+    PerCrew,
+}
+
+/// <summary>
+/// A troop type's Unit Strength rule. <see cref="PlusRiders"/>: a ridden model adds its riders;
+/// <see cref="PlusCrew"/>: purchased crew and mounts are added.
+/// </summary>
+public sealed record UnitStrengthRule(UnitStrengthKind Kind, int Factor, bool PlusRiders = false, bool PlusCrew = false)
+{
+    public static UnitStrengthRule None { get; } = new(UnitStrengthKind.Value, 0);
 }
 
 /// <summary>
 /// The figures the Troop Types chapter states for one troop type, resolved from the active
-/// system's <c>troop-types.json</c>.
+/// system's <c>core-rules.json</c>.
 /// </summary>
-public readonly record struct TroopTypeRules(
-    int MinRankWidth,
+/// <param name="Ranks">Models wide for a complete rank; null where the type forms no ranks.</param>
+/// <param name="SupportingAttacks">For the rider, or for the whole model if it has no mount.</param>
+/// <param name="MountSupportingAttacks">For the mount of a split profile.</param>
+/// <param name="NonSplitSupportingAttacks">For a model of the type without a split profile.</param>
+/// <param name="SplitProfile">Upstream's <c>split-profile</c>: false, true or "ridden".</param>
+/// <param name="GrantedRules">The special rules every model of the type has.</param>
+/// <param name="LineOfSight">The type's Line of Sight value.</param>
+/// <param name="RiddenLineOfSight">A ridden model's; the same where the type states none.</param>
+public sealed record TroopTypeRules(
+    int? Ranks,
     int SupportingAttacks,
     int MountSupportingAttacks,
     int NonSplitSupportingAttacks,
-    int ImpactHits,
-    int UnitStrength,
-    bool SplitProfile,
-    bool Swiftstride);
+    SplitProfileKind SplitProfile,
+    ParsedSpecialRules GrantedRules,
+    UnitStrengthRule UnitStrength,
+    int LineOfSight,
+    int RiddenLineOfSight)
+{
+    /// <summary>No figures and no rules, for parsing where they are irrelevant.</summary>
+    public static TroopTypeRules None { get; } =
+        new(null, 0, 0, 0, SplitProfileKind.No, new ParsedSpecialRules(), UnitStrengthRule.None, 0, 0);
+}
 
 public record TroopTypeInfo
 {
     public BaseTroopType BaseType { get; init; }
     public bool IsCharacter { get; init; }
     public int? IntrinsicArmourSave { get; init; }
+
+    /// <summary>Whether the type forms complete ranks at all. Monsters, Shrines and War Machines do not.</summary>
+    public bool FormsRanks { get; init; }
+
+    /// <summary>Models wide for a complete rank, and the default frontage: 1 where the type forms no ranks.</summary>
     public int MinRankWidth { get; init; }
 
     /// <summary>
@@ -66,35 +115,36 @@ public record TroopTypeInfo
     /// </summary>
     public int MaxSupportingAttacks { get; init; }
 
-    /// <summary>
-    /// Supporting attacks the mount may make. Split-profile types only, and zero throughout
-    /// wap-v3, which bars mounts from supporting attacks.
-    /// </summary>
+    /// <summary>Supporting attacks the mount may make. Split-profile types only; zero in WAR.</summary>
     public int MountSupportingAttacks { get; init; }
 
     /// <summary>
-    /// The figure the books state for a model of this type without a split profile. It is not
-    /// derived from the rider and mount figures — wap-v3 Monstrous Cavalry is 1 + 0 for a
-    /// split profile but 3 without one.
+    /// The figure the book states for a model of this type without a split profile. It is not
+    /// derived from the rider and mount figures — WAR Monstrous Cavalry is 1 + 0 for a split
+    /// profile but 3 without one.
     /// </summary>
     public int NonSplitSupportingAttacks { get; init; }
 
-    /// <summary>
-    /// Impact Hits per front-rank model conferred by the troop type alone, before any unit
-    /// special rule. wap-v2 gives Cavalry and Monstrous Cavalry one each; wap-v3 gives none
-    /// to any type, leaving Chariots to carry theirs on the unit entry.
-    /// </summary>
-    public int InherentImpactHits { get; init; }
-
-    public int UnitStrength { get; init; }
-    public bool HasSplitProfile { get; init; }
+    public UnitStrengthRule UnitStrength { get; init; } = UnitStrengthRule.None;
 
     /// <summary>
-    /// Swiftstride from the troop type alone. wap-v2 grants it to Cavalry, Monstrous Cavalry,
-    /// Monstrous Infantry, Monstrous Beasts, War Beasts, Monsters and Chariots; no wap-v3
-    /// troop type grants it.
+    /// Upstream's <c>split-profile</c>: never, always, or only when ridden (Monsters, Monstrous
+    /// Creatures). Whether a unit's second profile actually fights is <see cref="UnitConfiguration.HasMount"/>.
     /// </summary>
-    public bool HasInherentSwiftstride { get; init; }
+    public SplitProfileKind SplitProfile { get; init; }
+
+    /// <summary>The type's Line of Sight value, which decides what a Stomp can reach.</summary>
+    public int LineOfSight { get; init; }
+
+    /// <summary>A ridden model's Line of Sight: Monstrous Creatures' 4 against their own 3.</summary>
+    public int RiddenLineOfSight { get; init; }
+
+    /// <summary>
+    /// The special rules the type grants every model — a Chariot's Impact Hits (D6), a
+    /// Monster's Terror and Stomp. <see cref="UnitConfiguration.EffectiveSpecialRules"/> merges
+    /// them into the unit's own.
+    /// </summary>
+    public ParsedSpecialRules GrantedRules { get; init; } = new();
 
     /// <summary>
     /// Parse a <c>troopType</c> string, taking the per-system figures from a resolver.
@@ -102,8 +152,8 @@ public record TroopTypeInfo
     /// <param name="troopTypeString">The raw field, e.g. "Chariot (Armour Save 4+)".</param>
     /// <param name="rules">
     /// Supplies the active system's figures for a base type. <see cref="GameDataRepository"/>
-    /// resolves these from <c>troop-types.json</c>; pass null only where the figures are
-    /// irrelevant, which leaves them all zero.
+    /// resolves these from <c>core-rules.json</c>; pass null only where the figures are
+    /// irrelevant, which gives <see cref="TroopTypeRules.None"/>.
     /// </param>
     public static TroopTypeInfo Parse(string? troopTypeString, Func<BaseTroopType, TroopTypeRules>? rules)
     {
@@ -126,7 +176,6 @@ public record TroopTypeInfo
         baseTypeStr = baseTypeStr switch
         {
             "Mosntrous Beast" => "Monstrous Beast",
-            "Monstrous Creature" => "Monstrous Beast",
             _ => baseTypeStr
         };
 
@@ -152,33 +201,35 @@ public record TroopTypeInfo
         BaseTroopType baseType, bool isCharacter, int? intrinsicArmour,
         Func<BaseTroopType, TroopTypeRules>? rules)
     {
-        var figures = rules?.Invoke(baseType) ?? default;
+        var figures = rules?.Invoke(baseType) ?? TroopTypeRules.None;
 
         return new TroopTypeInfo
         {
             BaseType = baseType,
             IsCharacter = isCharacter,
             IntrinsicArmourSave = intrinsicArmour,
-            MinRankWidth = figures.MinRankWidth,
+            FormsRanks = figures.Ranks.HasValue,
+            MinRankWidth = figures.Ranks ?? 1,
             MaxSupportingAttacks = figures.SupportingAttacks,
             MountSupportingAttacks = figures.MountSupportingAttacks,
             NonSplitSupportingAttacks = figures.NonSplitSupportingAttacks,
-            InherentImpactHits = figures.ImpactHits,
             UnitStrength = figures.UnitStrength,
-            HasSplitProfile = figures.SplitProfile,
-            HasInherentSwiftstride = figures.Swiftstride,
+            SplitProfile = figures.SplitProfile,
+            GrantedRules = figures.GrantedRules,
+            LineOfSight = figures.LineOfSight,
+            RiddenLineOfSight = figures.RiddenLineOfSight,
         };
     }
 
     private static BaseTroopType ParseBaseType(string s) => s.ToLowerInvariant() switch
     {
         "infantry" => BaseTroopType.Infantry,
-        "large infantry" => BaseTroopType.LargeInfantry,
         "monstrous infantry" => BaseTroopType.MonstrousInfantry,
         "cavalry" => BaseTroopType.Cavalry,
         "monstrous cavalry" => BaseTroopType.MonstrousCavalry,
         "war beast" or "war beasts" => BaseTroopType.WarBeasts,
         "monstrous beast" or "monstrous beasts" => BaseTroopType.MonstrousBeasts,
+        "monstrous creature" or "monstrous creatures" => BaseTroopType.MonstrousCreature,
         "swarm" or "swarms" => BaseTroopType.Swarms,
         "monster" => BaseTroopType.Monster,
         "chariot" => BaseTroopType.Chariot,

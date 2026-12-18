@@ -49,10 +49,9 @@ public class NamedCharacterCategoryTests
     }
 
     [Theory]
-    [InlineData(GameSystems.WapV2, FactionKey.Dwarfs, "Thorgrim Grudgebearer")]
-    [InlineData(GameSystems.WapV3, FactionKey.Dwarfs, "Thorgrim Grudgebearer")]
-    [InlineData(GameSystems.WapV3, FactionKey.HighElves, "Caradryan of the Flame")]
-    [InlineData(GameSystems.WapV3, FactionKey.Skaven, "Nurglitch")]
+    [InlineData(GameSystems.War, FactionKey.Dwarfs, "Thorgrim Grudgebearer")]
+    [InlineData(GameSystems.War, FactionKey.HighElves, "Caradryan of the Flame")]
+    [InlineData(GameSystems.War, FactionKey.Skaven, "Nurglitch")]
     public async Task NamedCharactersNowResolve(string system, FactionKey faction, string name)
     {
         var units = await TestHelpers.RepoFor(system).GetUnitsAsync(faction);
@@ -68,8 +67,6 @@ public class NamedCharacterCategoryTests
     /// faction at once, rather than waiting for someone to notice a missing unit.
     /// </summary>
     [Theory]
-    [InlineData(GameSystems.WapV2)]
-    [InlineData(GameSystems.WapV3)]
     [InlineData(GameSystems.War)]
     public async Task EveryFactionResolvesEveryUnitInItsData(string system)
     {
