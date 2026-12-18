@@ -127,6 +127,8 @@ Data flows **upward**: JSON → Services (load/cache) → Domain models → Calc
 | `CombatEngine` | Transient | Monte Carlo simulation |
 | `ArmyListValidator` | Singleton | WAP composition rules (percent caps, 0-X per army, duplicates, General/BSB) |
 | `ArmyListSerializer` | Scoped | ArmyList ↔ JSON DTO (export/import/autosave) |
+| `CollectionSerializer` | Scoped | Collection ↔ JSON DTO; reuses `ArmyListSerializer`'s unit mapping, so a unit reads back the same from either file |
+| `CollectionMatcher` | Singleton | Shares a collection's models out over an army list and says, per unit, what it is short |
 | `ArmyRosterBuilder` | Scoped | ArmyList → `RosterDocument`, the flattened battle sheet the `/roster` print view renders |
 | `PortraitService` | Scoped | Resolves portrait URLs against `portrait-manifest.json`; graceful fallback if missing |
 | `EffectiveStatsCalculator` | Scoped | Per-unit effective stats for a matchup (attacks, to-hit, to-wound, saves, strike priority) for the Matchup hero band, which also phrases its "This fight" line (`EffectiveStats.FightSummary`) |

@@ -257,7 +257,79 @@ public class CollectionMatcherTests
         Assert.Contains("used by other units", Assert.Single(result.Units[1].Shortfalls));
     }
 
+    [Fact]
+    public async Task Check_CharacterEntryCountingThree_SuppliesOneModel()
+    {
+        CollectionEntry owned = await ScarVeteranEntry(mount: null, pinMount: false);
+        owned.Configuration.ModelCount = 3;
+        ArmyList list = await LizardmenList(
+            await ScarVeteranUnit(mount: null),
+            await ScarVeteranUnit(mount: null));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
+
+        Assert.True(result.Units[0].IsCovered);
+        Assert.False(result.Units[1].IsCovered);
+    }
+
+    [Fact]
+    public async Task Check_CommandGearPinnedListBlockHasNoLeader_RankAndFileStillCover()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20);
+        owned.Configuration.HasChampion = true;
+        GiveLeaderPistol(owned.Configuration);
+        owned.Pins.Champion = true;
+        owned.Pins.CommandUpgrades = true;
+        UnitConfiguration block = await SpearmenBlock(models: 10, choice: "Shields");
+
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
+
+        Assert.True(result.Units[0].IsCovered);
+    }
+
+    [Fact]
+    public async Task Check_CommandGearPinnedListLeaderWithoutIt_IsShortOfALeaderOnly()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20);
+        owned.Configuration.HasChampion = true;
+        GiveLeaderPistol(owned.Configuration);
+        owned.Pins.Champion = true;
+        owned.Pins.CommandUpgrades = true;
+        UnitConfiguration block = await SpearmenBlock(models: 10, choice: "Shields");
+        block.HasChampion = true;
+
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
+
+        Assert.Equal(["needs a Leader"], result.Units[0].Shortfalls);
+    }
+
+    [Fact]
+    public async Task Check_CommandGearPinnedListLeaderWithIt_IsCovered()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20);
+        owned.Configuration.HasChampion = true;
+        GiveLeaderPistol(owned.Configuration);
+        owned.Pins.Champion = true;
+        owned.Pins.CommandUpgrades = true;
+        UnitConfiguration block = await SpearmenBlock(models: 10, choice: "Shields");
+        block.HasChampion = true;
+        GiveLeaderPistol(block);
+
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
+
+        Assert.True(result.Units[0].IsCovered);
+    }
+
     // ─── Builders over real WAR data ─────────────────────────
+
+    /// <summary>Gives the unit's Leader the first gear its command option offers (a pistol, for Spearmen).</summary>
+    private static void GiveLeaderPistol(UnitConfiguration configuration)
+    {
+        int leaderOptionIndex = configuration.ResolvedUnit.Options.ToList()
+            .FindIndex(option => option.Type == "command" && option.Role == "Leader");
+        configuration.SelectCommandUpgrade(leaderOptionIndex, subOptionIndex: 0, choiceIndex: 0);
+        Assert.Single(configuration.TakenCommandUpgrades);
+    }
 
     internal static async Task<Unit> UnitNamed(FactionKey faction, string name)
     {

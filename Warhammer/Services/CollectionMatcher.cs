@@ -11,8 +11,8 @@ namespace Warhammer.Services;
 /// <remarks>
 /// The sharing is greedy. The units with the fewest compatible entries go first, and each draws
 /// from its most-pinned entries first, so specific models go where only they fit and the "any"
-/// entries are kept for the gaps. An exact allocation (max-flow) is possible at these sizes; the
-/// greedy pass is kept until a real list shows it missing one.
+/// entries are kept for the gaps. Greedy can miss a split an exact (max-flow) allocation would
+/// find; with the handful of entries a real list draws on, the simple pass is preferred.
 /// </remarks>
 public class CollectionMatcher
 {
@@ -55,7 +55,7 @@ public class CollectionMatcher
     private static UnitCoverage Allocate(DemandCandidates demand, List<EntrySupply> supplies)
     {
         UnitConfiguration listUnit = demand.ListUnit;
-        int modelsNeeded = listUnit.ModelCount;
+        int modelsNeeded = ModelsIn(listUnit);
         List<CoverageDraw> draws = new();
         List<string> shortfalls = new();
         int modelsSupplied = 0;
@@ -65,7 +65,7 @@ public class CollectionMatcher
         foreach (CommandRole role in RolesNeeded(listUnit))
         {
             EntrySupply? supplyWithRole = demand.Candidates
-                .FirstOrDefault(supply => supply.RemainingModels > 0 && supply.HasFree(role));
+                .FirstOrDefault(supply => supply.RemainingModels > 0 && supply.HasFree(role, listUnit));
             if (supplyWithRole is null)
             {
                 shortfalls.Add($"needs a {RoleName(role)}");
@@ -124,6 +124,17 @@ public class CollectionMatcher
         draws[existingIndex] = draws[existingIndex] with { Models = draws[existingIndex].Models + models };
     }
 
+    /// <summary>
+    /// The models a unit stands for. A character is one model however it is mounted or what its
+    /// count says; anything else is its model count.
+    /// </summary>
+    private static int ModelsIn(UnitConfiguration configuration)
+    {
+        bool isCharacter = configuration.ResolvedUnit.Category.IsCharacterCategory()
+            || configuration.TroopType.IsCharacter;
+        return isCharacter ? 1 : configuration.ModelCount;
+    }
+
     private static IEnumerable<CommandRole> RolesNeeded(UnitConfiguration listUnit)
     {
         if (listUnit.HasChampion)
@@ -146,7 +157,7 @@ public class CollectionMatcher
     {
         return role switch
         {
-            CommandRole.Champion => "champion",
+            CommandRole.Champion => "Leader",
             CommandRole.StandardBearer => "standard bearer",
             CommandRole.Musician => "musician",
             _ => role.ToString(),
@@ -217,12 +228,6 @@ public class CollectionMatcher
             return $"needs {needed}, but {owned.ModelCount} are pinned to {pinned}";
         }
 
-        if (entry.Pins.CommandUpgrades
-            && !owned.SelectedCommandUpgrades.ToHashSet().SetEquals(listUnit.SelectedCommandUpgrades))
-        {
-            return "needs different command model gear than the pinned one";
-        }
-
         return null;
     }
 
@@ -251,7 +256,7 @@ public class CollectionMatcher
         public EntrySupply(CollectionEntry entry)
         {
             Entry = entry;
-            RemainingModels = entry.Configuration.ModelCount;
+            RemainingModels = ModelsIn(entry.Configuration);
         }
 
         public CollectionEntry Entry { get; }
@@ -259,10 +264,11 @@ public class CollectionMatcher
         public int RemainingModels { get; set; }
 
         /// <summary>
-        /// Whether the entry still has a free model for <paramref name="role"/>. An unpinned flag
-        /// counts as present: unpinned means any.
+        /// Whether the entry still has a free model for <paramref name="role"/> as
+        /// <paramref name="listUnit"/> wants it. An unpinned flag counts as present: unpinned means
+        /// any. Pinned command gear binds only the command models, never the rank and file.
         /// </summary>
-        public bool HasFree(CommandRole role)
+        public bool HasFree(CommandRole role, UnitConfiguration listUnit)
         {
             if (_rolesUsed.Contains(role))
             {
@@ -271,13 +277,27 @@ public class CollectionMatcher
 
             UnitConfiguration owned = Entry.Configuration;
             CollectionPins pins = Entry.Pins;
-            return role switch
+            bool present = role switch
             {
                 CommandRole.Champion => !pins.Champion || owned.HasChampion,
                 CommandRole.StandardBearer => !pins.StandardBearer || owned.HasStandardBearer,
                 CommandRole.Musician => !pins.Musician || owned.HasMusician,
                 _ => false,
             };
+            if (!present)
+            {
+                return false;
+            }
+
+            return !pins.CommandUpgrades || GearOf(owned, role).SetEquals(GearOf(listUnit, role));
+        }
+
+        private static HashSet<string> GearOf(UnitConfiguration configuration, CommandRole role)
+        {
+            IEnumerable<string> names = configuration.TakenCommandUpgrades
+                .Where(upgrade => upgrade.Role == role)
+                .Select(upgrade => upgrade.Name);
+            return names.ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
 
         public void Use(CommandRole role)
