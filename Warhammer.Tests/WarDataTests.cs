@@ -7,10 +7,10 @@ namespace Warhammer.Tests;
 /// <summary>
 /// The Warhammer Armies Revamped data folder, wwwroot/data/war/: written whole from the
 /// warhammer-armies-revamped repo, at the commit in tools/war-data/pin, by
-/// tools/war-data/fetch.py — the army files converted from export.py's bundle, core-rules.json
-/// copied verbatim. The files are generated, never hand-edited; these tests are the guard
-/// against a half-copied folder. The tests that run over every enabled system check what is in
-/// the files.
+/// tools/war-data/fetch.py — the army files converted from its army books, src/&lt;slug&gt;.json,
+/// core-rules.json copied verbatim. The files are generated, never hand-edited; these tests are
+/// the guard against a half-copied folder. The tests that run over every enabled system check
+/// what is in the files.
 /// </summary>
 public class WarDataTests
 {
@@ -34,7 +34,7 @@ public class WarDataTests
     }
 
     /// <summary>
-    /// fetch.py clears the folder before it copies the export in, but a file put here any other
+    /// fetch.py clears the folder before it copies the conversion in, but a file put here any other
     /// way — copied by hand, say an army since renamed, or the one-file war.json this folder used
     /// to hold — would sit here looking current while nothing reads it.
     /// </summary>

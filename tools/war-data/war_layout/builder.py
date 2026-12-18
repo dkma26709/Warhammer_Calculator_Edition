@@ -1,16 +1,17 @@
 # Moved from Anders1222/warhammer-armies-revamped exporter/builder.py at 09007a6; this copy is the one the app runs.
-"""The army builder's per-army layout, mapped from the formatVersion 2 data.
+"""The army builder's per-army layout, mapped from the army books.
 
 The builder (Warhammer_Calculator_Edition) reads a game system as a folder of
 files: `manifest.json`, `core-rules.json`, and per army `factions/{key}.json`
 (the units) and `factions/{key}-extras.json` (army rules, magic items, lores,
-faction upgrades). `layout` maps the bundle export.py builds onto that folder,
-file by file, and docs/war-faction-files.md describes the mapping.
+faction upgrades). `layout` maps the books, as source.py reads them from
+upstream's src/<slug>.json, onto that folder, file by file, and
+docs/war-faction-files.md describes the mapping.
 `core-rules.json` is not ours to write: fetch.py copies the rulebook's own
 src/core-rules.json, which holds the composition and the common magic items.
 
-Nothing here reads Typst or touches the disk: the bundle in, a dict of
-relative path -> JSON value out.
+Nothing here touches the disk: the books in, a dict of relative path -> JSON
+value out.
 """
 
 from __future__ import annotations
@@ -149,13 +150,12 @@ def units_of(unit: dict, text: str) -> list[dict]:
 
 # --- names ----------------------------------------------------------------------
 #
-# The source sets a unit's heading in capitals, and an item's, an upgrade's
-# and an army rule's name, and the bundle keeps them so (its gate holds string
-# fields to the source). The builder lists them in normal case, as it lists a
-# split unit by its profile's name: a name in capitals is given the book's own
-# spelling of it where the book has one, and a title-case rule's where it does
-# not. Only the case changes: the name still lower-cases to the same slug, so
-# no id moves.
+# The source writes a unit's heading in capitals, and an item's, an upgrade's
+# and an army rule's name, and source.py keeps them so. The builder lists them
+# in normal case, as it lists a split unit by its profile's name: a name in
+# capitals is given the book's own spelling of it where the book has one, and
+# a title-case rule's where it does not. Only the case changes: the name still
+# lower-cases to the same slug, so no id moves.
 
 # The words a name keeps in lower case unless it opens on one; von, van, da and de
 # as the books' own names have them ("Vlad von Carstein", "Leonardo da Miragliano",
@@ -321,7 +321,7 @@ def head_of(raw: str) -> str:
 
 
 def group_options(g: dict, names: dict[str, str]) -> list[dict]:
-    """One formatVersion 2 group as builder options, by kind."""
+    """One option group as builder options, by kind."""
     kind, raw, chs = g["kind"], g["raw"], g["choices"]
     own = lambda c: raw if len(chs) == 1 else c["raw"]
     pts = lambda v: v if numeric(v) else None
@@ -438,7 +438,7 @@ def extras(fac: dict, text: str) -> dict:
 # --- the system files -----------------------------------------------------------
 
 def layout(data: dict) -> dict[str, object]:
-    """The builder's files for the bundle, keyed by path relative to the system folder."""
+    """The builder's files for the books, keyed by path relative to the system folder."""
     factions = sorted(data["factions"].values(), key=lambda f: faction_key(f["id"]))
     files: dict[str, object] = {
         "manifest.json": {"system": SYSTEM,

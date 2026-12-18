@@ -1,9 +1,9 @@
 # Moved from Anders1222/warhammer-armies-revamped exporter/schema.py at 09007a6; this copy is the one the app runs.
-"""Validate the bundle against schema/war.schema.json.
+"""Validate the converted files against builder.schema.json.
 
 The `jsonschema` package is used when it is installed. When it is not - the
-repo asks for nothing beyond pymupdf - a validator of the subset the schema
-uses stands in: type, enum, const, properties, required,
+converter asks for nothing beyond the standard library - a validator of the
+subset the schema uses stands in: type, enum, const, properties, required,
 additionalProperties, patternProperties, items, minItems, minimum, anyOf,
 $ref into $defs. The schema is written to that subset on purpose, so that
 the gate needs no new dependency, and the subset is checked here: a keyword

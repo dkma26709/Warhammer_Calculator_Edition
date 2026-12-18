@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "https://anders1222.github.io/warhammer-armies-revamped/schema/builder.schema.json",
  "title": "Warhammer Armies Revamped, the army builder's per-army files",
- "description": "The files `python export.py` writes into the builder's system folder, one $defs entry per kind of file: manifest, faction, extras. docs/faction-files.md describes the mapping; `python export.py --check` validates every written file against its entry. The types are the builder's: a profile's points are a number or null, a magic item's or upgrade's points a string, a spell's level and casting value integers, a choice's perModel never null. Written to the keyword subset exporter/schema.py implements.",
+ "description": "The files tools/war-data/fetch.py converts into the builder's system folder, one $defs entry per kind of file: manifest, faction, extras. docs/war-faction-files.md describes the mapping; war_layout/checks.py validates every converted file against its entry. The types are the builder's: a profile's points are a number or null, a magic item's or upgrade's points a string, a spell's level and casting value integers, a choice's perModel never null. Written to the keyword subset war_layout/schema.py implements.",
  "$defs": {
   "text": {"type": ["string", "null"]},
   "points": {"type": ["number", "null"]},

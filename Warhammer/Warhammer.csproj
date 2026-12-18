@@ -28,7 +28,7 @@
         <!-- The converter's files written after the stamp, the scripts beside it that war_layout.SCRIPTS fingerprints included; none when the folder is absent, as in the Docker build stage. -->
         <ItemGroup Condition="'$(WarDataStampTicks)' != ''">
             <WarLayoutFile Include="$(MSBuildProjectDirectory)/../tools/war-data/war_layout/**" Exclude="$(MSBuildProjectDirectory)/../tools/war-data/war_layout/**/__pycache__/**" />
-            <WarLayoutFile Include="$(MSBuildProjectDirectory)/../tools/war-data/fetch.py;$(MSBuildProjectDirectory)/../tools/war-data/stub_lfs_images.py" />
+            <WarLayoutFile Include="$(MSBuildProjectDirectory)/../tools/war-data/fetch.py" />
         </ItemGroup>
         <!-- Its own group: batching over no files would still read one empty path. -->
         <ItemGroup Condition="'@(WarLayoutFile)' != ''">
@@ -41,7 +41,7 @@
         <Warning Condition="'$(WarDataRef)' != '' And '$(WarDataCommit)' != '$(WarDataPin)'"
                  Text="The WAR army data is from $(WarDataRef) ($(WarDataCommit)), not the pin $(WarDataPin); run python tools/war-data/fetch.py to go back to it" />
         <Error Condition="'@(WarLayoutChanged)' != ''"
-               Text="The WAR converter (tools/war-data/war_layout, fetch.py or stub_lfs_images.py) changed since the data was converted: run python tools/war-data/fetch.py" />
+               Text="The WAR converter (tools/war-data/war_layout or fetch.py) changed since the data was converted: run python tools/war-data/fetch.py" />
     </Target>
 
 </Project>

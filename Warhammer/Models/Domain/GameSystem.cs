@@ -14,9 +14,9 @@ public static class GameSystems
     public const string OldWorld = "old-world";
 
     /// <summary>
-    /// Warhammer Armies Revamped. Its whole data folder is exported from the
+    /// Warhammer Armies Revamped. Its whole data folder is converted from the
     /// warhammer-armies-revamped repo, at the commit in tools/war-data/pin, by
-    /// tools/war-data/fetch.py: the army files converted from export.py's bundle, and
+    /// tools/war-data/fetch.py: the army files from its army books, src/&lt;slug&gt;.json, and
     /// core-rules.json copied verbatim from upstream's src/core-rules.json.
     /// </summary>
     public const string War = "war";

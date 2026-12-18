@@ -30,7 +30,7 @@ def all_options(opts) -> list[dict]:
 
 
 def all_groups(groups: list[dict]) -> list[dict]:
-    """Every formatVersion 2 group of a unit, nested ones included."""
+    """Every option group of a unit, nested ones included."""
     return [x for g in groups
             for x in [g] + [n for c in g["choices"] for n in all_groups(c.get("options", []))]]
 
@@ -72,7 +72,8 @@ def respelt(records: list[dict], text: str, written: list[str], kind: str, where
 
 
 def check_layout(data: dict, files: dict[str, object], fail) -> dict:
-    """Verify the builder's files against the bundle they were mapped from.
+    """Verify the builder's files against the books they were mapped from, as
+    source.py reads them.
 
     Returns what the build report says of them.
     """
