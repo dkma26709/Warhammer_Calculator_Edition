@@ -185,7 +185,7 @@ public class CollectionMatcher
 
         // The candidates are exactly the entries that fit, and this unit drew only from them, so
         // whatever of theirs is neither drawn here nor still free went to other units.
-        int fittingModelsOwned = demand.Candidates.Sum(supply => ModelsIn(supply.Entry.Configuration));
+        int fittingModelsOwned = demand.Candidates.Sum(supply => supply.Entry.Configuration.PhysicalModelCount());
         int fittingModelsFree = demand.Candidates.Sum(supply => supply.RemainingModels);
         int usedByOtherUnits = fittingModelsOwned - modelsSupplied - fittingModelsFree;
         List<string> reasons = sameUnitEntries
