@@ -385,6 +385,30 @@ public class CollectionMatcherTests
     }
 
     [Fact]
+    public async Task Check_OneModelUnitWithFullCommand_DrawsOneModel()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 10);
+        UnitConfiguration block = await SpearmenBlock(models: 1, choice: "Shields");
+        block.HasChampion = true;
+        block.HasStandardBearer = true;
+        block.HasMusician = true;
+
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
+
+        Assert.Equal(1, result.Units[0].ModelsSupplied);
+        Assert.True(result.Units[0].IsCovered);
+    }
+
+    [Fact]
+    public async Task PhysicalModelCount_CharacterCountingThree_IsOne()
+    {
+        UnitConfiguration character = await ScarVeteranUnit(mount: "Cold One");
+        character.ModelCount = 3;
+
+        Assert.Equal(1, character.PhysicalModelCount());
+    }
+
+    [Fact]
     public async Task Check_CommandGearPinnedListBlockHasNoLeader_RankAndFileStillCover()
     {
         CollectionEntry owned = await SpearmenEntry(models: 20);
