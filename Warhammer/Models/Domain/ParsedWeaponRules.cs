@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Warhammer.Models.Domain;
@@ -5,8 +6,9 @@ namespace Warhammer.Models.Domain;
 public enum WeaponCondition { Always, WhenCharging, WhenBeingCharged, FirstRound }
 
 /// <summary>
-/// Parsed weapon special rules from the weapon's SpecialRules string field, plus the
-/// modifiers and conditions the books state only in the profile's footnote prose.
+/// A close combat weapon's rules as WAR's core-rules.json lists them: each entry of its
+/// special-rules list read whole ("Initiative (+1)", "Mighty Blow (1)"), and for a rule its
+/// marks give asterisks, the condition stated by the footnote with as many asterisks.
 /// </summary>
 public record ParsedWeaponRules
 {
@@ -18,18 +20,13 @@ public record ParsedWeaponRules
     public bool RequiresTwoHands { get; init; }
 
     /// <summary>
-    /// Additional Initiative bonus when charged to the front (wap-v2 Spear/Pike: +1 extra).
-    /// </summary>
-    public int ChargedToFrontInitiativeBonus { get; init; }
-
-    /// <summary>
-    /// When the Initiative modifier applies. Lances: WhenCharging. wap-v3 Spear/Pike/Polearm:
-    /// FirstRound. Great weapon and wap-v2 Spear/Pike base mod: Always.
+    /// When the Initiative modifier applies, from its footnote. Lances: WhenCharging.
+    /// Spear, pike and polearm: FirstRound. Great weapon (unmarked): Always.
     /// </summary>
     public WeaponCondition InitiativeModCondition { get; init; }
 
     /// <summary>
-    /// When the weapon's Mighty Blow applies.
+    /// When the weapon's Mighty Blow applies, from its footnote.
     /// Spear/Pike: WhenBeingCharged. Lance: WhenCharging. Flail/Great Weapon: Always.
     /// </summary>
     public WeaponCondition MightyBlowCondition { get; init; }
@@ -40,17 +37,14 @@ public record ParsedWeaponRules
     public bool MightyBlowExcludesLightTargets { get; init; }
 
     /// <summary>
-    /// Apply this weapon's Initiative modifier to a base Initiative value.
-    /// Handles conditional mods (lance: when charging, spear: when being charged or in the
-    /// first round) and the wap-v2 spear/pike charged-to-front bonus.
+    /// Apply this weapon's Initiative modifier to a base Initiative value, when its condition
+    /// holds (lance: when charging; spear, pike, polearm: in the first round).
     /// </summary>
     public int ApplyToInitiative(int baseI, bool isCharging, bool isBeingCharged, int combatRound)
     {
         int effective = baseI;
         if (Holds(InitiativeModCondition, isCharging, isBeingCharged, combatRound))
             effective += InitiativeMod;
-        if (isBeingCharged)
-            effective += ChargedToFrontInitiativeBonus;
         return Math.Max(1, effective);
     }
 
@@ -70,12 +64,28 @@ public record ParsedWeaponRules
     // mode is a conditional modifier quietly becoming unconditional.
     private static readonly Regex Whitespace = new(@"\s+", RegexOptions.Compiled);
 
-    // "gains +2 Initiative", "suffers -2 Initiative", "+1 to its Initiative".
-    private static readonly Regex NotesInitiative = new(
-        @"([+\-−]\d+)(?:\s+to\s+its)?\s+Initiative",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // The rules Parse reads, each matched against a whole, trimmed list entry.
+    private const RegexOptions Whole = RegexOptions.IgnoreCase | RegexOptions.Compiled;
+    private static readonly Regex AttacksRule = new(@"^Attacks\s*\(([+\-−]\d+)\)$", Whole);
+    private static readonly Regex InitiativeRule = new(@"^Initiative\s*\(([+\-−]\d+)\)$", Whole);
+    private static readonly Regex MightyBlowRule = new(@"^Mighty Blow\s*\((\d+)\)$", Whole);
+    private static readonly Regex FightInExtraRanksRule = new(@"^Fight in Extra Ranks\s*\((\d+)\)$", Whole);
+    private static readonly Regex ParryRule = new(@"^Parry\s*\((\d)\+\)$", Whole);
+    private static readonly Regex RequiresTwoHandsRule = new(@"^Requires Two Hands$", Whole);
 
-    public static ParsedWeaponRules Parse(string? specialRules, string? notes = null)
+    private static readonly Regex[] ReadRules =
+        [AttacksRule, InitiativeRule, MightyBlowRule, FightInExtraRanksRule, ParryRule, RequiresTwoHandsRule];
+
+    /// <summary>Is <paramref name="rule"/> one of the special-rules entries <see cref="Parse"/> reads?</summary>
+    public static bool Reads(string rule) => ReadRules.Any(r => r.IsMatch(rule.Trim()));
+
+    /// <summary>
+    /// Read a weapon's special-rules list. <paramref name="marks"/> gives a rule's asterisks,
+    /// which tie it to the footnote in <paramref name="notes"/> that states its condition.
+    /// Throws <see cref="FormatException"/> rather than let a marked modifier go unconditional.
+    /// </summary>
+    public static ParsedWeaponRules Parse(
+        IReadOnlyList<string> rules, IReadOnlyDictionary<string, int>? marks = null, string? notes = null)
     {
         string flat = notes == null ? "" : Whitespace.Replace(notes, " ");
 
@@ -85,96 +95,49 @@ public record ParsedWeaponRules
         int? fier = null;
         int? parry = null;
         bool requiresTwoHands = false;
-        bool initHasAsterisk = false;
-        bool mbHasAsterisk = false;
-        bool initFromRules = false;
-
-        // A plain comma split, unlike ParsedSpecialRules.SplitRules, which has to be
-        // parenthesis-aware for unit rule lists. Safe here: this reads core-rules.json only, and
-        // no weapon's specialRules value in either system puts a comma inside brackets.
-        foreach (var part in (specialRules ?? "").Split(',').Select(p => p.Trim()))
-        {
-            var cleaned = part.TrimEnd('*');
-            bool asterisk = part.TrimEnd().EndsWith('*');
-
-            // Initiative modifier: "+1 Initiative" or "-2 Initiative"
-            var initMatch = Regex.Match(cleaned, @"^([+-]\d+)\s+Initiative", RegexOptions.IgnoreCase);
-            if (initMatch.Success)
-            {
-                initMod = int.Parse(initMatch.Groups[1].Value);
-                initHasAsterisk = asterisk;
-                initFromRules = true;
-                continue;
-            }
-
-            // Extra attacks: "+1 Attack"
-            var attackMatch = Regex.Match(cleaned, @"^\+(\d+)\s+Attack", RegexOptions.IgnoreCase);
-            if (attackMatch.Success)
-            {
-                extraAttacks = int.Parse(attackMatch.Groups[1].Value);
-                continue;
-            }
-
-            // Mighty Blow (N)
-            var mbMatch = Regex.Match(cleaned, @"Mighty Blow\s*\((\d+)\)", RegexOptions.IgnoreCase);
-            if (mbMatch.Success)
-            {
-                mightyBlow = int.Parse(mbMatch.Groups[1].Value);
-                mbHasAsterisk = asterisk;
-                continue;
-            }
-
-            // Fight in Extra Ranks (N)
-            var fierMatch = Regex.Match(cleaned, @"Fight in Extra Ranks?\s*\((\d+)\)", RegexOptions.IgnoreCase);
-            if (fierMatch.Success)
-            {
-                fier = int.Parse(fierMatch.Groups[1].Value);
-                continue;
-            }
-
-            // Parry (N+)
-            var parryMatch = Regex.Match(cleaned, @"Parry\s*\((\d)\+\)", RegexOptions.IgnoreCase);
-            if (parryMatch.Success)
-            {
-                parry = int.Parse(parryMatch.Groups[1].Value);
-                continue;
-            }
-
-            if (cleaned.Contains("Requires Two Hands", StringComparison.OrdinalIgnoreCase))
-                requiresTwoHands = true;
-        }
-
-        // wap-v3 moved every weapon Initiative modifier out of the Special Rules column and
-        // into the footnote ("A model with a great weapon suffers -2 Initiative"). Read it
-        // from there when the rules column didn't carry one, and take its condition from the
-        // same sentence — v3's spear is FirstRound for Initiative but WhenBeingCharged for
-        // Mighty Blow, so one condition for the whole weapon would get one of them wrong.
         var initCondition = WeaponCondition.Always;
-        if (initFromRules)
+        var mbCondition = WeaponCondition.Always;
+
+        // A key that is no entry would leave the rule it meant unmarked, so Always.
+        foreach (var key in marks?.Keys ?? [])
         {
-            initCondition = initHasAsterisk ? ConditionIn(flat) : WeaponCondition.Always;
+            if (!rules.Contains(key))
+                throw new FormatException($"Weapon mark '{key}' names no entry of the special-rules list");
         }
-        else
+
+        foreach (var entry in rules)
         {
-            var fromNotes = NotesInitiative.Match(flat);
-            if (fromNotes.Success)
+            var rule = entry.Trim();
+            int asterisks = marks?.GetValueOrDefault(entry) ?? 0;
+            Match m;
+
+            if ((m = AttacksRule.Match(rule)).Success)
             {
-                initMod = int.Parse(fromNotes.Groups[1].Value.Replace('−', '-'));
-                initCondition = ConditionIn(SentenceAround(flat, fromNotes.Index));
+                RefuseMark(rule, asterisks);
+                extraAttacks = Signed(m);
             }
-        }
-
-        int chargedBonus = 0;
-        bool mbExcludesLight = false;
-        if (flat.Length > 0)
-        {
-            // wap-v2 spear/pike: a second, separate +1 on top of the base mod when charged.
-            if (flat.Contains("additional +1", StringComparison.OrdinalIgnoreCase)
-                && flat.Contains("charged to its front", StringComparison.OrdinalIgnoreCase))
-                chargedBonus = 1;
-
-            mbExcludesLight = flat.Contains("Mighty Blow does not apply towards",
-                StringComparison.OrdinalIgnoreCase);
+            else if ((m = InitiativeRule.Match(rule)).Success)
+            {
+                initMod = Signed(m);
+                initCondition = ConditionOf(rule, asterisks, flat);
+            }
+            else if ((m = MightyBlowRule.Match(rule)).Success)
+            {
+                mightyBlow = Number(m);
+                mbCondition = ConditionOf(rule, asterisks, flat);
+            }
+            else if ((m = FightInExtraRanksRule.Match(rule)).Success)
+            {
+                RefuseMark(rule, asterisks);
+                fier = Number(m);
+            }
+            else if ((m = ParryRule.Match(rule)).Success)
+            {
+                RefuseMark(rule, asterisks);
+                parry = Number(m);
+            }
+            else if (RequiresTwoHandsRule.IsMatch(rule))
+                requiresTwoHands = true;
         }
 
         return new ParsedWeaponRules
@@ -185,44 +148,61 @@ public record ParsedWeaponRules
             FightInExtraRanks = fier,
             Parry = parry,
             RequiresTwoHands = requiresTwoHands,
-            ChargedToFrontInitiativeBonus = chargedBonus,
             InitiativeModCondition = initCondition,
-            MightyBlowCondition = mbHasAsterisk ? MightyBlowConditionIn(flat) : WeaponCondition.Always,
-            MightyBlowExcludesLightTargets = mbExcludesLight,
+            MightyBlowCondition = mbCondition,
+            MightyBlowExcludesLightTargets = flat.Contains("Mighty Blow does not apply towards",
+                StringComparison.OrdinalIgnoreCase),
         };
     }
 
+    private static int Number(Match m) => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+
+    private static int Signed(Match m) =>
+        int.Parse(m.Groups[1].Value.Replace('−', '-'), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+
+    /// <summary>A rule with no condition of its own cannot hold the one a footnote states.</summary>
+    private static void RefuseMark(string rule, int asterisks)
+    {
+        if (asterisks > 0)
+            throw new FormatException($"Weapon rule '{rule}' is marked, but it cannot take a condition");
+    }
+
     /// <summary>
-    /// The condition governing an asterisked Mighty Blow. The asterisk marks a footnote, so
-    /// read that footnote's own sentences rather than the whole blob — a spear states its
-    /// Initiative timing in one sentence and its Mighty Blow condition in another, and
-    /// scanning everything would let either one answer for the other.
+    /// The condition of a rule marked <paramref name="asterisks"/> times: Always when unmarked,
+    /// else the one its own footnote states. Throws when there is no such footnote or it states
+    /// none, or more than one, of the conditions this parser knows.
     /// </summary>
-    private static WeaponCondition MightyBlowConditionIn(string flat)
+    private static WeaponCondition ConditionOf(string rule, int asterisks, string flat)
     {
-        int footnote = flat.IndexOf('*');
-        return ConditionIn(footnote >= 0 ? flat[footnote..] : flat);
+        if (asterisks == 0) return WeaponCondition.Always;
+
+        // From exactly that many asterisks to the next run, so "*" and "**" never share a footnote.
+        var footnote = Regex.Match(flat, $@"(?<!\*)\*{{{asterisks}}}(?!\*)([^*]*)");
+        if (!footnote.Success)
+            throw new FormatException(
+                $"Weapon rule '{rule}' is marked with {asterisks} asterisk(s), but no footnote has that many");
+
+        var text = footnote.Groups[1].Value.Trim();
+        var stated = ConditionsIn(text);
+        if (stated.Count == 0)
+            throw new FormatException(
+                $"Weapon rule '{rule}' is marked, but its footnote states no known condition: \"{text}\"");
+        if (stated.Count > 1)
+            throw new FormatException(
+                $"Weapon rule '{rule}' is marked, but its footnote states {string.Join(" and ", stated)}: \"{text}\"");
+        return stated[0];
     }
 
-    /// <summary>Read a condition out of already-whitespace-normalised footnote prose.</summary>
-    private static WeaponCondition ConditionIn(string flat)
+    /// <summary>The conditions stated in already-whitespace-normalised footnote prose.</summary>
+    private static List<WeaponCondition> ConditionsIn(string flat)
     {
+        var stated = new List<WeaponCondition>();
         if (flat.Contains("model charges", StringComparison.OrdinalIgnoreCase))
-            return WeaponCondition.WhenCharging;
+            stated.Add(WeaponCondition.WhenCharging);
         if (flat.Contains("charged to its front", StringComparison.OrdinalIgnoreCase))
-            return WeaponCondition.WhenBeingCharged;
+            stated.Add(WeaponCondition.WhenBeingCharged);
         if (flat.Contains("first round of close combat", StringComparison.OrdinalIgnoreCase))
-            return WeaponCondition.FirstRound;
-        return WeaponCondition.Always;
-    }
-
-    /// <summary>The sentence containing <paramref name="index"/>, so a weapon whose footnote
-    /// states two differently-conditioned modifiers doesn't cross-contaminate them.</summary>
-    private static string SentenceAround(string flat, int index)
-    {
-        int start = flat.LastIndexOf('.', Math.Min(index, flat.Length - 1)) + 1;
-        int end = flat.IndexOf('.', index);
-        if (end < 0) end = flat.Length;
-        return flat[start..end];
+            stated.Add(WeaponCondition.FirstRound);
+        return stated;
     }
 }

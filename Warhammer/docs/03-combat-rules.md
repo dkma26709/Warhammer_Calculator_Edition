@@ -313,24 +313,24 @@ both editions, carried on the unit entry rather than the troop type.
 
 ## Weapon Profiles (Close Combat)
 
-From `core-rules-new.json weapons.closeCombat`:
+WAR's profiles, which the app reads, from `core-rules.json` `weapons.close-combat` at `tools/war-data/pin`. Asterisks are the rule's `marks`: each ties it to the footnote with as many asterisks.
 
 | Weapon | Strength | Special Rules |
 |--------|----------|---------------|
-| Hand Weapon | As user | (default, can't use if other CC weapon available) |
-| Two/Additional Hand Weapons | As user | +1 Attack, Parry (6+), Requires Two Hands |
-| Polearm | +1 | +1 Initiative, Requires Two Hands |
-| Great Weapon | +1 | -2 Initiative, Mighty Blow (1), Requires Two Hands |
+| Hand Weapon | As user | — (used only when the model has no other close combat weapon) |
+| Two/Additional Hand Weapons | As user | Attacks (+1), Parry (6+), Requires Two Hands |
+| Polearm | As user +1 | Initiative (+1)*, Requires Two Hands |
+| Great Weapon | As user +1 | Initiative (-2), Mighty Blow (1), Requires Two Hands |
 | Flail | As user | Mighty Blow (2), Requires Two Hands |
-| Spear | As user | +1 Initiative, Fight in Extra Ranks (1), Mighty Blow (1)* |
-| Pike | As user | +2 Initiative, Fight in Extra Ranks (3), Mighty Blow (1)*, Requires Two Hands |
-| Light Lance | As user | +1 Initiative*, Mighty Blow (1)* (mounted, charge only) |
-| Heavy Lance | As user | +2 Initiative*, Mighty Blow (2)* (mounted, charge only) |
+| Spear | As user | Fight in Extra Ranks (1), Initiative (+1)**, Mighty Blow (1)*, Requires Two Hands* |
+| Pike | As user | Fight in Extra Ranks (3), Initiative (+2)**, Mighty Blow (1)*, Requires Two Hands |
+| Light Lance | As user | Initiative (+1)*, Mighty Blow (1)* |
+| Heavy Lance | As user | Initiative (+2)*, Mighty Blow (2)* |
 
-*Notes from extraction:*
-- Spear/Pike: On charge to front, additional +1 Initiative. Mighty Blow only on charge to front. Mighty Blow doesn't apply vs Infantry, Large Infantry, Swarms, Shrines.
-- Light/Heavy Lance: Mounted only. Only on charge turn, only vs charged unit.
-- Spear: Model on foot only.
+*Footnotes:*
+- Polearm: \*only in the first round of close combat.
+- Spear/Pike: model on foot only. \*Only in turns the model is charged to its front and chose Hold or Stand & Shoot as its charge reaction (the spear also only when it chooses to use Requires Two Hands); Mighty Blow does not apply towards Infantry, Swarms and Shrines. \*\*Only in the first round of close combat.
+- Light/Heavy Lance: mounted model only. \*Only in turns the model charges, and only against the unit it charged.
 
 ## Armour Profiles
 

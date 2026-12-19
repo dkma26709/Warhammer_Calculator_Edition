@@ -54,8 +54,8 @@ public class GameDataRepository : IGameDataRepository
         await ResolveFactionsAsync();
     }
 
-    private InvalidOperationException CoreRulesError(string what) =>
-        new($"core-rules.json for '{_system.CurrentSystem}': {what}.");
+    private InvalidOperationException CoreRulesError(string what, Exception? inner = null) =>
+        new($"core-rules.json for '{_system.CurrentSystem}': {what}.", inner);
 
     /// <summary>
     /// Read the active system's Troop Types chapter. Must run before any unit is resolved —
@@ -150,22 +150,37 @@ public class GameDataRepository : IGameDataRepository
     private void ResolveWeapons()
     {
         if (_weapons != null) return;
-        _weapons = new Dictionary<CloseCombatWeaponKey, Weapon>();
+        var weapons = new Dictionary<CloseCombatWeaponKey, Weapon>();
 
         foreach (var entry in _coreRules.Data.Weapons?.CloseCombat.Items ?? [])
         {
             if (CloseCombatWeaponKeyExtensions.TryFromName(entry.Name, out var key))
             {
-                _weapons[key] = new Weapon
+                weapons[key] = new Weapon
                 {
                     Key = key,
                     Name = entry.Name,
                     Strength = ResolveStrength(entry),
-                    Rules = ParsedWeaponRules.Parse(
-                        MarkedRules(entry.SpecialRules, entry.Marks),
-                        CoreRulesService.FlattenText(entry.Notes)),
+                    Rules = ResolveWeaponRules(entry),
                 };
             }
+        }
+
+        // Only once all are read, so a retried load never passes over a half-filled table.
+        _weapons = weapons;
+    }
+
+    /// <summary>The weapon's rules; one it cannot read fails the load, naming the weapon.</summary>
+    private ParsedWeaponRules ResolveWeaponRules(WeaponItemData entry)
+    {
+        try
+        {
+            return ParsedWeaponRules.Parse(
+                entry.SpecialRules, entry.Marks, CoreRulesService.FlattenText(entry.Notes));
+        }
+        catch (FormatException e)
+        {
+            throw CoreRulesError($"weapon '{entry.Name}': {e.Message}", e);
         }
     }
 
@@ -179,27 +194,19 @@ public class GameDataRepository : IGameDataRepository
     };
 
     /// <summary>
-    /// The rules as the page prints them, each followed by its asterisks — "Mighty Blow (1)*" —
-    /// which tie it to the note that conditions it.
-    /// </summary>
-    private static string MarkedRules(List<string> rules, Dictionary<string, int>? marks) =>
-        string.Join(", ", rules.Select(rule =>
-            rule + new string('*', marks?.GetValueOrDefault(rule) ?? 0)));
-
-    /// <summary>
     /// The armour, by name. Its standalone save is the save chart's for its modifier, as the
     /// page prints "+1/6+". A name with no <see cref="ArmourKey"/> is skipped.
     /// </summary>
     private void ResolveArmour()
     {
         if (_armour != null) return;
-        _armour = new Dictionary<ArmourKey, Armour>();
+        var armour = new Dictionary<ArmourKey, Armour>();
 
         foreach (var entry in _coreRules.Data.Weapons?.Armour.Items ?? [])
         {
             if (ArmourKeyExtensions.TryFromName(entry.Name, out var key))
             {
-                _armour[key] = new Armour
+                armour[key] = new Armour
                 {
                     Key = key,
                     Name = entry.Name,
@@ -211,6 +218,9 @@ public class GameDataRepository : IGameDataRepository
                 };
             }
         }
+
+        // As for the weapons: only once all are read.
+        _armour = armour;
     }
 
     // ─── Factions ────────────────────────────────────────────────

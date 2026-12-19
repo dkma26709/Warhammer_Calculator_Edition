@@ -5,10 +5,11 @@ using Warhammer.Services;
 namespace Warhammer.Tests;
 
 /// <summary>
-/// Weapon modifiers that the books gate on a condition. The conditions live in footnote prose
-/// the PDFs wrap mid-phrase, which is what defeated the original parser. The first group feeds
-/// <see cref="ParsedWeaponRules.Parse"/> note strings copied verbatim from the books, so a
-/// wrapping quirk is reproduced exactly; the later theories assert against the shipped tables.
+/// Weapon modifiers that WAR gates on a condition. A rule's marks tie it to the footnote with as
+/// many asterisks, which states the condition, and footnote prose can arrive wrapped mid-phrase.
+/// The first group feeds <see cref="ParsedWeaponRules.Parse"/> WAR's footnotes wrapped as a page
+/// column wraps them; the later theories assert against the shipped table, every rule of which
+/// must be one the parser reads.
 /// </summary>
 public class WeaponConditionTests
 {
@@ -16,71 +17,30 @@ public class WeaponConditionTests
     // ─── Wrapped footnote prose ────────────────────────────────────
 
     [Fact]
-    public void ChargeConditionSurvivesALineBreakMidPhrase()
+    public void FirstRoundConditionSurvivesALineBreakMidPhrase()
     {
-        // Verbatim from wap-v2's heavy lance, wrap included: the phrase the parser looks for is
-        // split across the column break, so a literal substring search misses it and the
-        // modifier falls back to unconditional.
-        var rules = ParsedWeaponRules.Parse("+2 Initiative*, Mighty Blow (2)*",
-            "*Mounted model only. Only applies in turns that the\nmodel charges, and only against the unit they charged.");
+        // WAR's polearm, wrapped inside the phrase the parser looks for.
+        var rules = ParsedWeaponRules.Parse(["Initiative (+1)", "Requires Two Hands"],
+            new Dictionary<string, int> { ["Initiative (+1)"] = 1 },
+            "*Only applies in the first round of\nclose combat.");
 
-        Assert.Equal(WeaponCondition.WhenCharging, rules.MightyBlowCondition);
-        Assert.Equal(WeaponCondition.WhenCharging, rules.InitiativeModCondition);
+        Assert.Equal(WeaponCondition.FirstRound, rules.InitiativeModCondition);
     }
 
     [Fact]
-    public void ARewordedFootnoteStillYieldsTheSameCondition()
+    public void TwoWrappedFootnotesDoNotCrossContaminate()
     {
-        // wap-v3 says the same thing in different words, also wrapped.
-        var rules = ParsedWeaponRules.Parse("Mighty Blow (2)*",
-            "*Mounted model only. A model with a heavy lance\ngains +2 Initiative and Mighty Blow in turns that the\nmodel charges, and only against the unit they charged.");
+        // WAR's pike: Initiative (+2)** holds in the first round, Mighty Blow (1)* when charged to its front.
+        var rules = ParsedWeaponRules.Parse(
+            ["Fight in Extra Ranks (3)", "Initiative (+2)", "Mighty Blow (1)", "Requires Two Hands"],
+            new Dictionary<string, int> { ["Initiative (+2)"] = 2, ["Mighty Blow (1)"] = 1 },
+            "Model on foot only.\n*Only applies in turns the model is charged to its\nfront and chose either Hold or Stand & Shoot as a\n"
+            + "charge reaction. Mighty Blow does not apply\ntowards Infantry, Swarms and Shrines. **Only\napplies in the first round of close combat.");
 
-        Assert.Equal(WeaponCondition.WhenCharging, rules.MightyBlowCondition);
-        Assert.Equal(2, rules.MightyBlow);
-        // v3 states the Initiative bonus only in the prose, so it has to be read from there.
         Assert.Equal(2, rules.InitiativeMod);
-        Assert.Equal(WeaponCondition.WhenCharging, rules.InitiativeModCondition);
-    }
-
-    [Fact]
-    public void TwoDifferentlyConditionedModifiersInOneFootnoteDoNotCrossContaminate()
-    {
-        // wap-v3's spear: Initiative applies in the first round, Mighty Blow only when
-        // charged to the front. One condition for the whole weapon gets one of them wrong.
-        var rules = ParsedWeaponRules.Parse("Fight in Extra Ranks (1), Mighty Blow (1)*, Requires Two Hands*",
-            "Model on foot only. A model with a spear gains +1\nInitiative in the first round of close combat.\n"
-            + "*Only applies in turns the model is charged to its front,\nchose either Hold or Stand & Shoot as a charge\n"
-            + "reaction and the model chooses to use Requires Two\nHands. Mighty Blow does not apply towards Infantry,\nSwarms and Shrines.");
-
-        Assert.Equal(1, rules.InitiativeMod);
         Assert.Equal(WeaponCondition.FirstRound, rules.InitiativeModCondition);
         Assert.Equal(WeaponCondition.WhenBeingCharged, rules.MightyBlowCondition);
         Assert.True(rules.MightyBlowExcludesLightTargets);
-    }
-
-    [Fact]
-    public void AnInitiativePenaltyStatedInProseIsRead()
-    {
-        // wap-v3's great weapon states it in the footnote; wap-v2 had it in the rules column.
-        var rules = ParsedWeaponRules.Parse("Mighty Blow (1), Requires Two Hands",
-            "A model with a great weapon suffers -2 Initiative.");
-
-        Assert.Equal(-2, rules.InitiativeMod);
-        Assert.Equal(WeaponCondition.Always, rules.InitiativeModCondition);
-    }
-
-    [Fact]
-    public void AnUnconditionalRulesColumnModifierIgnoresTheProse()
-    {
-        // No asterisk means the Special Rules column value stands, whatever the notes say.
-        var rules = ParsedWeaponRules.Parse("+1 Initiative, Fight in Extra Ranks (1), Mighty Blow (1)*",
-            "Model on foot only. In turns in which the model is\ncharged to its front, it receives an additional +1 to its\nInitiative.\n"
-            + "*Only applies in turns the model is charged to its front.");
-
-        Assert.Equal(1, rules.InitiativeMod);
-        Assert.Equal(WeaponCondition.Always, rules.InitiativeModCondition);
-        Assert.Equal(1, rules.ChargedToFrontInitiativeBonus);
-        Assert.Equal(WeaponCondition.WhenBeingCharged, rules.MightyBlowCondition);
     }
 
     // ─── Holds() ───────────────────────────────────────────────────
@@ -145,30 +105,15 @@ public class WeaponConditionTests
         Assert.Equal(3, greatWeapon.Rules.ApplyToInitiative(5, isCharging: false, isBeingCharged: false, combatRound: 1));
     }
 
-    [Theory]
-    [InlineData(GameSystems.War)]
-    public void NoWeaponLeavesAStrayModifierInItsSpecialRules(string systemKey)
+    [Fact]
+    public void EveryCloseCombatWeaponRule_IsOneTheParserReads()
     {
-        // A signed number at the head of specialRules means a column split went wrong: either
-        // it belongs in Strength, or it is a stat modifier the parser should have consumed.
-        var repo = TestHelpers.RepoFor(systemKey);
+        // Parse skips a rule it does not know, so a new "Strength (+1)" would be dropped silently.
+        var unread = TestHelpers.CoreData.Weapons!.CloseCombat.Items
+            .SelectMany(w => w.SpecialRules
+                .Where(rule => !ParsedWeaponRules.Reads(rule))
+                .Select(rule => $"{w.Name}: {rule}"));
 
-        foreach (var key in Enum.GetValues<CloseCombatWeaponKey>())
-        {
-            var weapon = repo.GetWeapon(key);
-            if (weapon == null) continue;
-
-            // Everything the parser understands is reflected on the parsed rules; anything
-            // signed that it skipped would show up as a zero modifier it should have had.
-            var rules = weapon.Rules;
-            bool claimsStrengthBonus = weapon.Strength.Resolve(4) != 4;
-            bool claimsSomething = claimsStrengthBonus || rules.InitiativeMod != 0
-                || rules.MightyBlow.HasValue || rules.ExtraAttacks != 0
-                || rules.FightInExtraRanks.HasValue || rules.Parry.HasValue
-                || rules.RequiresTwoHands;
-
-            Assert.True(key == CloseCombatWeaponKey.HandWeapon || claimsSomething,
-                $"{systemKey}/{key} parsed to no modifiers at all — check the column split");
-        }
+        Assert.Empty(unread);
     }
 }

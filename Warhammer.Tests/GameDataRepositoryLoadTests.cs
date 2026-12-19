@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using Warhammer.Models.Domain;
+using Warhammer.Models.Enums;
 using Warhammer.Services;
 
 namespace Warhammer.Tests;
@@ -37,6 +38,25 @@ public class GameDataRepositoryLoadTests
 
         Assert.NotEmpty(repo.AllFactions);
         Assert.Equal(2, handler.Requests("manifest.json"));
+    }
+
+    [Fact]
+    public async Task AWeaponItCannotRead_FailsTheRetryToo()
+    {
+        // The spear's Initiative marked three times, which no footnote matches.
+        var repo = CoreRulesEdits.Repository(root =>
+            root["weapons"]!["close-combat"]!["items"]!.AsArray()
+                .Single(item => (string?)item!["name"] == "SPEAR")!["marks"]!["Initiative (+1)"] = 3);
+
+        var first = await Assert.ThrowsAsync<InvalidOperationException>(repo.EnsureLoadedAsync);
+        Assert.Contains("core-rules.json", first.Message);
+        Assert.Contains("SPEAR", first.Message);
+        Assert.Contains("Initiative (+1)", first.Message);
+        Assert.IsType<FormatException>(first.InnerException);
+
+        // The retry must not pass over the weapons read before the spear.
+        await Assert.ThrowsAsync<InvalidOperationException>(repo.EnsureLoadedAsync);
+        Assert.Null(repo.GetWeapon(CloseCombatWeaponKey.HandWeapon));
     }
 
     private static string Wwwroot() => Path.Combine(TestHelpers.FindProjectRoot(), "wwwroot");
