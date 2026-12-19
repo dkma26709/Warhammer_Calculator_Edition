@@ -51,7 +51,7 @@ public class UnitConfigurationTests
     }
 
     [Fact]
-    public void RankBonus_20Models_Frontage5_Equals2()
+    public void RankBonus_20Models_Frontage5_Equals3()
     {
         var unit = MakeUnit(unitSize: "20+");
         var config = new UnitConfiguration(unit) { ModelCount = 20, Frontage = 5 };
@@ -86,13 +86,69 @@ public class UnitConfigurationTests
         Assert.Equal(0, config.RankBonus);
     }
 
-    // ─── Steadfast ranks ─────────────────────────────────────────
+    // COMPLETE RANKS: a rear rank of five Infantry counts, so 26 seven wide (7·7·7·5) get +3, 25 (7·7·7·4) +2.
+    [Theory]
+    [InlineData(30, 3)]
+    [InlineData(27, 3)]
+    [InlineData(26, 3)]
+    [InlineData(25, 2)]
+    [InlineData(20, 2)]
+    [InlineData(19, 2)]
+    [InlineData(18, 1)]
+    [InlineData(12, 1)]
+    [InlineData(11, 0)]
+    public void RankBonus_Infantry_Frontage7_CountsARearRankOfFive(int models, int bonus)
+    {
+        var config = new UnitConfiguration(MakeUnit(unitSize: "10+")) { ModelCount = models, Frontage = 7 };
+        Assert.Equal(bonus, config.RankBonus);
+    }
 
     [Fact]
-    public void SteadfastRanks_Infantry_20Models_Frontage5_Counts4()
+    public void CompleteRanks_Infantry_Frontage7_CountsARearRankOfFive()
+    {
+        var config = new UnitConfiguration(MakeUnit(unitSize: "10+")) { ModelCount = 27, Frontage = 7 };
+        Assert.Equal(4, config.CompleteRanks(27));
+        Assert.Equal(3, config.CompleteRanks(19));
+    }
+
+    // Five wide no incomplete rear rank holds five models: 24 form four ranks, as before.
+    [Fact]
+    public void RankBonus_Infantry_24Models_Frontage5_Equals3()
+    {
+        var config = new UnitConfiguration(MakeUnit(unitSize: "20+")) { ModelCount = 24, Frontage = 5 };
+        Assert.Equal(3, config.RankBonus);
+        Assert.Equal(4, config.CompleteRanks(24));
+    }
+
+    // Monstrous Infantry need three for a complete rank: 8 Bulls three wide (3·3·2) form two.
+    [Theory]
+    [InlineData(9, 2)]
+    [InlineData(8, 1)]
+    [InlineData(6, 1)]
+    [InlineData(5, 0)]
+    public void RankBonus_MonstrousInfantry_Frontage3(int models, int bonus)
+    {
+        var config = new UnitConfiguration(MakeUnit(troopType: "Monstrous Infantry", unitSize: "3+", baseSize: "40x40"))
+            { ModelCount = models, Frontage = 3 };
+        Assert.Equal(bonus, config.RankBonus);
+    }
+
+    // EXTRA RANKS: a unit that charged this turn claims at most +2.
+    [Fact]
+    public void RankBonusFor_ACharge_CapsAt2()
     {
         var config = new UnitConfiguration(MakeUnit(unitSize: "20+")) { ModelCount = 20, Frontage = 5 };
-        Assert.Equal(4, config.SteadfastRanks(20));
+        Assert.Equal(2, config.RankBonusFor(charging: true));
+        Assert.Equal(3, config.RankBonusFor(charging: false));
+    }
+
+    // ─── Complete ranks (Steadfast) ──────────────────────────────
+
+    [Fact]
+    public void CompleteRanks_Infantry_20Models_Frontage5_Counts4()
+    {
+        var config = new UnitConfiguration(MakeUnit(unitSize: "20+")) { ModelCount = 20, Frontage = 5 };
+        Assert.Equal(4, config.CompleteRanks(20));
     }
 
     // A type with no ranks in core-rules.json counts none, at any model count: a 3-model unit of
@@ -102,22 +158,22 @@ public class UnitConfigurationTests
     [InlineData(FactionKey.OgreKingdoms, "Grimhorn Rhinox Riders", 3)]
     [InlineData(FactionKey.Skaven, "Plague Furnace", 1)]
     [InlineData(FactionKey.Dwarfs, "Bolt Thrower", 1)]
-    public async Task SteadfastRanks_ATypeThatFormsNoRanks_CountsNone(FactionKey faction, string name, int models)
+    public async Task CompleteRanks_ATypeThatFormsNoRanks_CountsNone(FactionKey faction, string name, int models)
     {
         var units = await TestHelpers.Repo.GetUnitsAsync(faction);
         var config = new UnitConfiguration(units.Single(u => u.Name == name)) { ModelCount = models };
 
         Assert.False(config.TroopType.FormsRanks);
         Assert.Equal(1, config.Frontage);
-        Assert.Equal(0, config.SteadfastRanks(models));
+        Assert.Equal(0, config.CompleteRanks(models));
     }
 
     // Narrower than a complete rank counts no ranks, as for the rank bonus: 20 Infantry four wide.
     [Fact]
-    public void SteadfastRanks_Infantry_20Models_Frontage4_CountsNone()
+    public void CompleteRanks_Infantry_20Models_Frontage4_CountsNone()
     {
         var config = new UnitConfiguration(MakeUnit(unitSize: "20+")) { ModelCount = 20, Frontage = 4 };
-        Assert.Equal(0, config.SteadfastRanks(20));
+        Assert.Equal(0, config.CompleteRanks(20));
     }
 
     // A lone character stands at frontage 1, no complete rank of its type: against a Monster's 0
@@ -125,25 +181,25 @@ public class UnitConfigurationTests
     [Theory]
     [InlineData(FactionKey.Dwarfs, "King")]
     [InlineData(FactionKey.TombKings, "Settra the Imperishable")]
-    public async Task SteadfastRanks_ALoneCharacter_CountsNone(FactionKey faction, string name)
+    public async Task CompleteRanks_ALoneCharacter_CountsNone(FactionKey faction, string name)
     {
         var units = await TestHelpers.Repo.GetUnitsAsync(faction);
         var character = new UnitConfiguration(units.Single(u => u.Name == name)) { ModelCount = 1 };
 
         Assert.True(character.TroopType.FormsRanks);
         Assert.Equal(1, character.Frontage);
-        Assert.Equal(0, character.SteadfastRanks(1));
+        Assert.Equal(0, character.CompleteRanks(1));
     }
 
     [Fact]
-    public async Task SteadfastRanks_ALoneChariot_CountsNone()
+    public async Task CompleteRanks_ALoneChariot_CountsNone()
     {
         // Chariots form ranks three wide: one chariot is no complete rank.
         var units = await TestHelpers.Repo.GetUnitsAsync(FactionKey.HighElves);
         var chariot = new UnitConfiguration(units.Single(u => u.Name == "Tiranoc Chariot")) { ModelCount = 1 };
 
         Assert.True(chariot.TroopType.FormsRanks);
-        Assert.Equal(0, chariot.SteadfastRanks(1));
+        Assert.Equal(0, chariot.CompleteRanks(1));
     }
 
     // ─── A "*" in A is not a "–" ─────────────────────────────────

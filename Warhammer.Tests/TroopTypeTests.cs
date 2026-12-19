@@ -416,6 +416,7 @@ public class TroopTypeTests
         };
 
         Assert.Equal(3, monsters.Ranks);
+        Assert.Equal(0, monsters.CompleteRanks(3));
         Assert.Equal(0, monsters.RankBonus);
     }
 

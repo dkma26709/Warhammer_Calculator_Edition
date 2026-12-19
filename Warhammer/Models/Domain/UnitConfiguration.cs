@@ -1045,33 +1045,25 @@ public class UnitConfiguration
     private bool BodyIsTheMount =>
         MountRole == MountRole.Mount && MountProfile is { } mount && !IsPartOfAModel(mount);
 
-    /// <summary>Number of complete ranks (models / frontage, rounded down).</summary>
+    /// <summary>Full rows, for supporting attacks; the rank bonus and Steadfast count <see cref="CompleteRanks"/>.</summary>
     public int Ranks => Frontage > 0 ? ModelCount / Frontage : 1;
 
-    /// <summary>
-    /// The ranks <paramref name="models"/> count for Steadfast: models / frontage, rounded down,
-    /// and, as for the rank bonus, none for a unit narrower than its type's complete rank (a lone
-    /// character at frontage 1) or of a troop type that forms no ranks (Monsters, Monstrous
-    /// Creatures, Shrines, War Machines).
-    /// </summary>
-    public int SteadfastRanks(int models) =>
+    /// <summary>COMPLETE RANKS: full rows plus a rear rank of the type's rank width; 0 if narrower or rankless.</summary>
+    public int CompleteRanks(int models) =>
         TroopType.FormsRanks && Frontage > 0 && Frontage >= TroopType.MinRankWidth
-            ? models / Frontage
+            ? models / Frontage + (models % Frontage >= TroopType.MinRankWidth ? 1 : 0)
             : 0;
 
-    /// <summary>
-    /// Rank bonus for combat resolution. Max +3, requires minimum rank width, and none for a
-    /// troop type that forms no ranks.
-    /// </summary>
-    public int RankBonus
-    {
-        get
-        {
-            if (!TroopType.FormsRanks) return 0;
-            if (Frontage < TroopType.MinRankWidth) return 0;
-            return Math.Clamp(Ranks - 1, 0, 3);
-        }
-    }
+    // EXTRA RANKS: +1 per complete rank behind the first, to +3, or +2 in a turn the unit charged.
+    private const int MaxRankBonus = 3;
+    private const int MaxChargingRankBonus = 2;
+
+    /// <summary>Rank bonus for combat resolution: +1 per complete rank behind the first, max +3.</summary>
+    public int RankBonus => Math.Clamp(CompleteRanks(ModelCount) - 1, 0, MaxRankBonus);
+
+    /// <summary>The rank bonus claimed this turn: <see cref="RankBonus"/>, at most +2 if the unit charged.</summary>
+    public int RankBonusFor(bool charging) =>
+        charging ? Math.Min(RankBonus, MaxChargingRankBonus) : RankBonus;
 
     /// <summary>
     /// One model's Unit Strength under its troop type: a value, or a factor on the larger

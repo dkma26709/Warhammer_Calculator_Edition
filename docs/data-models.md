@@ -115,10 +115,12 @@ name in an entry's `troopType`, Large Infantry among them, parses as Infantry.
 | Shrine | none (1) | 0 / 0 / 0 | 1 per Wound | Yes | 1 | — |
 | War Machine | none (1) | 0 / 0 / 0 | 1 per crew | Yes | 1 | Cumbersome, Move or Fire |
 
-- `ranks`: models wide for a complete rank (`MinRankWidth`, the default frontage). A unit
+- `ranks`: models wide for a complete rank (`MinRankWidth`, the default frontage), and the
+  models an incomplete rear rank needs to count as complete: 27 Infantry seven wide form four
+  ranks (`UnitConfiguration.CompleteRanks`, which the rank bonus and Steadfast count). A unit
   narrower than that, a lone character at frontage 1 among them, has no rank bonus and no ranks
   for Steadfast. Null ("none") means the type forms no ranks (`FormsRanks` false): no rank bonus,
-  no ranks for Steadfast (`UnitConfiguration.SteadfastRanks`), and a frontage of 1.
+  no ranks for Steadfast, and a frontage of 1.
 - Supporting attacks: a bare number in the file is the rider's and the no-split figure alike; an
   object gives `rider`, `mount` and `without-split-profile`; null (no section) is 0 throughout.
   `MaxSupportingAttacks` is the rider's, `MountSupportingAttacks` the mount's (0 in every WAR type),

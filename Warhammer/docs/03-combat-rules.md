@@ -70,7 +70,7 @@ A single round of close combat between two units proceeds as follows:
 
 ### 9. Combat Resolution
 - **Wounds caused** by each side
-- **Rank bonus**: +1 per complete rank behind the first (max +3). See Troop Type Rules for minimum rank width.
+- **Rank bonus**: +1 per complete rank behind the first (max +3; max +2 for a unit that charged this turn). An incomplete rear rank counts as complete when it holds at least the troop type's minimum rank width. See Troop Type Rules for minimum rank width.
 - **Standard bearer**: +1 if unit has a standard bearer
 - **Charge bonus**: +1 if the unit charged this turn
 - **Fear**: +1 combat resolution if unit contains Fear-causing models. +2 if Fear-causing models' Unit Strength is double or more the total Unit Strength of all enemy in base contact. (From `core-rules-new.json` fear rule.)
@@ -579,16 +579,16 @@ function ResolveAttackGroup(group, rng):
 ```pseudo
 function ComputeCombatRes(unit, woundsDealt, context, isAttacker):
     cr = woundsDealt
+    isCharging = (isAttacker and context.charge == AttackerCharged)
+                 or (not isAttacker and context.charge == DefenderCharged)
 
     // Rank bonus
-    cr += unit.RankBonus  // 0-3, based on complete ranks behind first
+    cr += unit.RankBonusFor(isCharging)  // 0-3 (0-2 when charging), complete ranks behind first
 
     // Standard bearer
     if unit.HasStandardBearer: cr += 1
 
     // Charge bonus
-    isCharging = (isAttacker and context.charge == AttackerCharged)
-                 or (not isAttacker and context.charge == DefenderCharged)
     if isCharging: cr += 1
 
     // Fear bonus (from core-rules-new.json Fear description)

@@ -254,6 +254,46 @@ public class CombatResolverTests
         Assert.Equal(0, result.DefenderBreakdown.StandardBearer);
     }
 
+    // EXTRA RANKS: "Units that have charged the same turn are limited to a maximum of +2."
+    [Theory]
+    [InlineData(ChargeState.Neither, 3, 1)]
+    [InlineData(ChargeState.AttackerCharged, 2, 1)]
+    [InlineData(ChargeState.DefenderCharged, 3, 1)]
+    [InlineData(ChargeState.BothCharged, 2, 1)]
+    public void CombatRes_RankBonus_ChargerCappedAt2(ChargeState charge, int attackerBonus, int defenderBonus)
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new CombatResolver(repo);
+
+        // A=0 as above: four ranks (+3) against two (+1), neither side losing a model.
+        var attacker = new UnitConfiguration(TestHelpers.MakeUnit(ws: 4, s: 3, a: 0, unitSize: "20+"))
+            { ModelCount = 20, Frontage = 5 };
+        var defender = new UnitConfiguration(TestHelpers.MakeUnit(ws: 4, t: 3, a: 0, unitSize: "10+"))
+            { ModelCount = 10, Frontage = 5 };
+
+        var result = Resolve(resolver, attacker, defender,
+            new CombatContext { Charge = charge, CombatRound = 1 }, new Random(42));
+
+        Assert.Equal(attackerBonus, result.AttackerBreakdown.RankBonus);
+        Assert.Equal(defenderBonus, result.DefenderBreakdown.RankBonus);
+    }
+
+    [Fact]
+    public void CombatRes_RankBonus_BothCharged_CapsBothSides()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new CombatResolver(repo);
+
+        UnitConfiguration FourRanks() => new(TestHelpers.MakeUnit(ws: 4, s: 3, t: 3, a: 0, unitSize: "20+"))
+            { ModelCount = 20, Frontage = 5 };
+
+        var result = Resolve(resolver, FourRanks(), FourRanks(),
+            new CombatContext { Charge = ChargeState.BothCharged, CombatRound = 1 }, new Random(42));
+
+        Assert.Equal(2, result.AttackerBreakdown.RankBonus);
+        Assert.Equal(2, result.DefenderBreakdown.RankBonus);
+    }
+
     [Fact]
     public void CombatRes_ChargeBonus_OnlyForCharger()
     {

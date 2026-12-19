@@ -21,7 +21,7 @@ Triggered when `ChargeState` is `AttackerCharged` or `DefenderCharged`.
 - **Special rules:** `ImpactHits(N)` per front-rank model, or `ImpactHitsRoll` (`[N]D<sides>[+|-M]`, read by `DiceExpression`) rolled separately for each front-rank model and summed, as WAR's IMPACT HITS rule requires (`ImpactHitFormula`)
 - An entry's own Impact Hits replace its troop type's (a Rhinox Chariot rolls D3, not the Chariot's D6); a fixed count wins over a roll
 - Where the unit's rules state none, the Impact Hits the book scopes to its mount: Lord Mazdamundi's "Impact Hits (D6+1) (Zlaaq only)", Ghark Ironskin's D3 (Iron Rhinox only)
-- Wounds at the Strength of the model's body (`UnitConfiguration.BodyProfile`) + the body's Mighty Blow in round 1: the mount where the priced model rides one with T or W (cavalry, a character's monster, Esske, Ghurk, Settra's Chariot of the Gods), otherwise the priced model's — a chariot's or crewed monster's body, not its crew, and Ku'gath, whose Palanquin has neither T nor W. The body's own rules arm the hits (`UnitConfiguration.BodyRules`: Mighty Blow, Flaming and Magical Attacks, Impale, Ogre Charge and Lance Formation): a ridden mount's are only those the book scopes to it, not its rider's, and a crew's scoped Mighty Blow is not added
+- Wounds at the Strength of the model's body (`UnitConfiguration.BodyProfile`) + the body's Mighty Blow in round 1: the mount where the priced model rides one with T or W (cavalry, a character's monster, Esske, Ghurk, Settra's Chariot of the Gods), otherwise the priced model's — a chariot's or crewed monster's body, not its crew, and Ku'gath, whose Palanquin has neither T nor W. The body's own rules arm the hits (`UnitConfiguration.BodyRules`: Mighty Blow, Flaming and Magical Attacks, Impale, Ogre Charge and Lance Formation, which add the unit's rank bonus to the hits' Strength, at most +2 as it charged): a ridden mount's are only those the book scopes to it, not its rider's, and a crew's scoped Mighty Blow is not added
 - Saves: armour + ward/regen (no parry)
 
 ### Phase 2-3: Melee Attacks (strike order)
@@ -52,7 +52,7 @@ Wounds are capped at the target unit's total wound pool (`ModelCount * W`) befor
 | Component | Source |
 |-----------|--------|
 | Wounds | Total unsaved wounds dealt |
-| Rank Bonus | min(ranks - 1, 3), requires minimum frontage |
+| Rank Bonus | min(complete ranks - 1, 3), or at most 2 for a unit that charged this round; requires minimum frontage. An incomplete rear rank of at least the troop type's rank width counts as complete (`UnitConfiguration.CompleteRanks`) |
 | Standard Bearer | +1 if present |
 | Charge Bonus | +1 if charging this round |
 | Fear Bonus | +1 if unit causes Fear/Terror and opponent doesn't; +2 if unit strength >= 2x opponent |
