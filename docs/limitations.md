@@ -11,7 +11,8 @@
   (`CombatEngine.SimulateMultiRound`, `MultiRoundResult`)
 - Full to-hit / to-wound / armour save / ward save pipeline
 - **70 typed special-rule properties** on `ParsedSpecialRules`, with defined interactions
-- **Break tests, Steadfast, Stubborn, Unbreakable and Unstable** (`BreakTestResolver`)
+- **Break tests, Steadfast, Stubborn, Unbreakable and Unstable** (`BreakTestResolver`); Steadfast
+  compares complete ranks after the first, with Ogre Charge's and Lance Formation's charge bonuses
 - **Fleeing and pursuit**, including Swift Stride catch rates (`FleeAndPursueResolver`)
 - Killing Blow and Heroic Killing Blow with eligibility checks
 - Multiple Wounds (fixed and dice-based) with model-by-model allocation

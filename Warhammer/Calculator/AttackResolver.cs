@@ -247,8 +247,9 @@ public class AttackResolver
         if (context.CombatRound == 1 && chargerRules.MightyBlow.HasValue)
             strength += chargerRules.MightyBlow.Value;
 
-        if (chargerRules.OgreCharge || chargerRules.LanceFormation)
-            strength += charger.RankBonus;
+        // OGRE CHARGE adds the current Rank Bonus, which a unit that charged this turn claims at most +2 of.
+        if (chargerRules.OgreCharge)
+            strength += charger.RankBonusFor(charging: true);
 
         if (chargerRules.Impale)
             strength += 1;

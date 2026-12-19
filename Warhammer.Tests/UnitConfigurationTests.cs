@@ -51,7 +51,7 @@ public class UnitConfigurationTests
     }
 
     [Fact]
-    public void RankBonus_20Models_Frontage5_Equals2()
+    public void RankBonus_20Models_Frontage5_Equals3()
     {
         var unit = MakeUnit(unitSize: "20+");
         var config = new UnitConfiguration(unit) { ModelCount = 20, Frontage = 5 };
@@ -86,13 +86,69 @@ public class UnitConfigurationTests
         Assert.Equal(0, config.RankBonus);
     }
 
-    // ─── Steadfast ranks ─────────────────────────────────────────
+    // COMPLETE RANKS: a rear rank of five Infantry counts, so 26 seven wide (7·7·7·5) get +3, 25 (7·7·7·4) +2.
+    [Theory]
+    [InlineData(30, 3)]
+    [InlineData(27, 3)]
+    [InlineData(26, 3)]
+    [InlineData(25, 2)]
+    [InlineData(20, 2)]
+    [InlineData(19, 2)]
+    [InlineData(18, 1)]
+    [InlineData(12, 1)]
+    [InlineData(11, 0)]
+    public void RankBonus_Infantry_Frontage7_CountsARearRankOfFive(int models, int bonus)
+    {
+        var config = new UnitConfiguration(MakeUnit(unitSize: "10+")) { ModelCount = models, Frontage = 7 };
+        Assert.Equal(bonus, config.RankBonus);
+    }
 
     [Fact]
-    public void SteadfastRanks_Infantry_20Models_Frontage5_Counts4()
+    public void CompleteRanks_Infantry_Frontage7_CountsARearRankOfFive()
+    {
+        var config = new UnitConfiguration(MakeUnit(unitSize: "10+")) { ModelCount = 27, Frontage = 7 };
+        Assert.Equal(4, config.CompleteRanks(27));
+        Assert.Equal(3, config.CompleteRanks(19));
+    }
+
+    // Five wide no incomplete rear rank holds five models: 24 form four ranks, as before.
+    [Fact]
+    public void RankBonus_Infantry_24Models_Frontage5_Equals3()
+    {
+        var config = new UnitConfiguration(MakeUnit(unitSize: "20+")) { ModelCount = 24, Frontage = 5 };
+        Assert.Equal(3, config.RankBonus);
+        Assert.Equal(4, config.CompleteRanks(24));
+    }
+
+    // Monstrous Infantry need three for a complete rank: 8 Bulls three wide (3·3·2) form two.
+    [Theory]
+    [InlineData(9, 2)]
+    [InlineData(8, 1)]
+    [InlineData(6, 1)]
+    [InlineData(5, 0)]
+    public void RankBonus_MonstrousInfantry_Frontage3(int models, int bonus)
+    {
+        var config = new UnitConfiguration(MakeUnit(troopType: "Monstrous Infantry", unitSize: "3+", baseSize: "40x40"))
+            { ModelCount = models, Frontage = 3 };
+        Assert.Equal(bonus, config.RankBonus);
+    }
+
+    // EXTRA RANKS: a unit that charged this turn claims at most +2.
+    [Fact]
+    public void RankBonusFor_ACharge_CapsAt2()
     {
         var config = new UnitConfiguration(MakeUnit(unitSize: "20+")) { ModelCount = 20, Frontage = 5 };
-        Assert.Equal(4, config.SteadfastRanks(20));
+        Assert.Equal(2, config.RankBonusFor(charging: true));
+        Assert.Equal(3, config.RankBonusFor(charging: false));
+    }
+
+    // ─── Complete ranks (Steadfast) ──────────────────────────────
+
+    [Fact]
+    public void CompleteRanks_Infantry_20Models_Frontage5_Counts4()
+    {
+        var config = new UnitConfiguration(MakeUnit(unitSize: "20+")) { ModelCount = 20, Frontage = 5 };
+        Assert.Equal(4, config.CompleteRanks(20));
     }
 
     // A type with no ranks in core-rules.json counts none, at any model count: a 3-model unit of
@@ -102,22 +158,22 @@ public class UnitConfigurationTests
     [InlineData(FactionKey.OgreKingdoms, "Grimhorn Rhinox Riders", 3)]
     [InlineData(FactionKey.Skaven, "Plague Furnace", 1)]
     [InlineData(FactionKey.Dwarfs, "Bolt Thrower", 1)]
-    public async Task SteadfastRanks_ATypeThatFormsNoRanks_CountsNone(FactionKey faction, string name, int models)
+    public async Task CompleteRanks_ATypeThatFormsNoRanks_CountsNone(FactionKey faction, string name, int models)
     {
         var units = await TestHelpers.Repo.GetUnitsAsync(faction);
         var config = new UnitConfiguration(units.Single(u => u.Name == name)) { ModelCount = models };
 
         Assert.False(config.TroopType.FormsRanks);
         Assert.Equal(1, config.Frontage);
-        Assert.Equal(0, config.SteadfastRanks(models));
+        Assert.Equal(0, config.CompleteRanks(models));
     }
 
     // Narrower than a complete rank counts no ranks, as for the rank bonus: 20 Infantry four wide.
     [Fact]
-    public void SteadfastRanks_Infantry_20Models_Frontage4_CountsNone()
+    public void CompleteRanks_Infantry_20Models_Frontage4_CountsNone()
     {
         var config = new UnitConfiguration(MakeUnit(unitSize: "20+")) { ModelCount = 20, Frontage = 4 };
-        Assert.Equal(0, config.SteadfastRanks(20));
+        Assert.Equal(0, config.CompleteRanks(20));
     }
 
     // A lone character stands at frontage 1, no complete rank of its type: against a Monster's 0
@@ -125,25 +181,150 @@ public class UnitConfigurationTests
     [Theory]
     [InlineData(FactionKey.Dwarfs, "King")]
     [InlineData(FactionKey.TombKings, "Settra the Imperishable")]
-    public async Task SteadfastRanks_ALoneCharacter_CountsNone(FactionKey faction, string name)
+    public async Task CompleteRanks_ALoneCharacter_CountsNone(FactionKey faction, string name)
     {
         var units = await TestHelpers.Repo.GetUnitsAsync(faction);
         var character = new UnitConfiguration(units.Single(u => u.Name == name)) { ModelCount = 1 };
 
         Assert.True(character.TroopType.FormsRanks);
         Assert.Equal(1, character.Frontage);
-        Assert.Equal(0, character.SteadfastRanks(1));
+        Assert.Equal(0, character.CompleteRanks(1));
     }
 
     [Fact]
-    public async Task SteadfastRanks_ALoneChariot_CountsNone()
+    public async Task CompleteRanks_ALoneChariot_CountsNone()
     {
         // Chariots form ranks three wide: one chariot is no complete rank.
         var units = await TestHelpers.Repo.GetUnitsAsync(FactionKey.HighElves);
         var chariot = new UnitConfiguration(units.Single(u => u.Name == "Tiranoc Chariot")) { ModelCount = 1 };
 
         Assert.True(chariot.TroopType.FormsRanks);
-        Assert.Equal(0, chariot.SteadfastRanks(1));
+        Assert.Equal(0, chariot.CompleteRanks(1));
+    }
+
+    // ─── Steadfast ranks ─────────────────────────────────────────
+
+    private static UnitConfiguration InfantryFiveWide(int models) =>
+        new(MakeUnit(unitSize: "5+")) { ModelCount = models, Frontage = 5 };
+
+    private static UnitConfiguration OgreBulls(int models) =>
+        new(MakeUnit(troopType: "Monstrous Infantry", specialRules: "Ogre Charge", unitSize: "3+", baseSize: "40x40"))
+            { ModelCount = models, Frontage = 3 };
+
+    private static readonly ProfileEntry Warhorse = new() { Name = "Warhorse", M = 8, WS = 3, S = 3, T = 3, W = 1, I = 3, A = 1 };
+
+    private static UnitConfiguration Knights(int models, int frontage, bool lance = true, int a = 1) =>
+        new(MakeUnit(troopType: "Cavalry", a: a, specialRules: lance ? "Lance Formation" : null, unitSize: "3+",
+            baseSize: "25x50", mountProfile: Warhorse)) { ModelCount = models, Frontage = frontage };
+
+    // As BreakTestResolver compares them: the loser's figure must beat the winner's.
+    private static bool Steadfast(UnitConfiguration loser, bool loserCharged, UnitConfiguration winner, bool winnerCharged) =>
+        loser.SteadfastRanks(loser.ModelCount, loserCharged, testing: true)
+            > winner.SteadfastRanks(winner.ModelCount, winnerCharged, testing: false);
+
+    [Theory]
+    [InlineData(5, 0)]
+    [InlineData(10, 1)]
+    [InlineData(15, 2)]
+    [InlineData(20, 3)]
+    public void SteadfastRanks_Infantry_CountRanksAfterTheFirst(int models, int ranks)
+    {
+        var infantry = InfantryFiveWide(models);
+        Assert.Equal(ranks, infantry.SteadfastRanks(models, charging: false, testing: true));
+        Assert.Equal(ranks, infantry.SteadfastRanks(models, charging: true, testing: true));
+    }
+
+    // STEADFAST: "a higher number of complete ranks after the first than all individual enemy units".
+    [Fact]
+    public void Steadfast_ComparesRanksAfterTheFirst()
+    {
+        var monster = new UnitConfiguration(MakeUnit(troopType: "Monster", unitSize: "1+")) { ModelCount = 1, Frontage = 1 };
+        Assert.Equal(0, monster.SteadfastRanks(1, charging: false, testing: false));
+
+        Assert.False(Steadfast(InfantryFiveWide(5), false, monster, false));
+        Assert.True(Steadfast(InfantryFiveWide(10), false, monster, false));
+        Assert.True(Steadfast(InfantryFiveWide(20), false, InfantryFiveWide(15), false));
+        Assert.False(Steadfast(InfantryFiveWide(15), false, InfantryFiveWide(15), false));
+    }
+
+    // OGRE CHARGE: one more rank for Steadfast in a turn they charge, testing or as the winner.
+    [Fact]
+    public void SteadfastRanks_OgreCharge_AddsARankOnTheCharge()
+    {
+        var bulls = OgreBulls(9);
+        Assert.Equal(3, bulls.SteadfastRanks(9, charging: true, testing: true));
+        Assert.Equal(2, bulls.SteadfastRanks(9, charging: false, testing: true));
+        Assert.True(Steadfast(bulls, true, InfantryFiveWide(15), false));
+        Assert.False(Steadfast(bulls, false, InfantryFiveWide(15), false));
+
+        var sixBulls = OgreBulls(6);
+        Assert.Equal(2, sixBulls.SteadfastRanks(6, charging: true, testing: false));
+        Assert.False(Steadfast(InfantryFiveWide(15), false, sixBulls, true));
+        Assert.True(Steadfast(InfantryFiveWide(15), false, sixBulls, false));
+    }
+
+    // THE LANCE FORMATION: on the charge its own ranks after the first count double, not the figure an enemy must beat.
+    [Fact]
+    public void SteadfastRanks_LanceFormation_DoublesItsOwnOnTheCharge()
+    {
+        var lance = Knights(9, frontage: 3);
+        Assert.Equal(4, lance.SteadfastRanks(9, charging: true, testing: true));
+        Assert.Equal(2, lance.SteadfastRanks(9, charging: false, testing: true));
+        Assert.Equal(2, lance.SteadfastRanks(9, charging: true, testing: false));
+
+        Assert.True(Steadfast(lance, true, InfantryFiveWide(20), false));
+        Assert.False(Steadfast(lance, false, InfantryFiveWide(20), false));
+        Assert.False(Steadfast(InfantryFiveWide(15), false, lance, true));
+    }
+
+    [Fact]
+    public void SteadfastRanks_LanceFormation_FiveWide_DoesNotDouble()
+    {
+        var knights = Knights(10, frontage: 5);
+        Assert.False(knights.InLanceFormation);
+        Assert.Equal(1, knights.SteadfastRanks(10, charging: true, testing: true));
+    }
+
+    // ─── Lance Formation ─────────────────────────────────────────
+
+    // In formation, at most three wide, knights count ranks with Monstrous Cavalry's width of three.
+    [Theory]
+    [InlineData(9, 3, true, true, 3, 2)]
+    [InlineData(9, 3, false, false, 0, 0)]
+    [InlineData(9, 4, true, false, 0, 0)]
+    [InlineData(10, 5, true, false, 2, 1)]
+    public void LanceFormation_CountsRanksThreeWide(
+        int models, int frontage, bool lance, bool inFormation, int completeRanks, int bonus)
+    {
+        var knights = Knights(models, frontage, lance);
+        Assert.Equal(inFormation, knights.InLanceFormation);
+        Assert.Equal(completeRanks, knights.CompleteRanks(models));
+        Assert.Equal(bonus, knights.RankBonus);
+    }
+
+    // A troop type built without the lance width falls back to its own, not to a width of 0 that counts any rear rank.
+    [Fact]
+    public void LanceFormation_WithoutALanceWidth_CountsWithTheTypesOwn()
+    {
+        var unit = MakeUnit(troopType: "Cavalry", specialRules: "Lance Formation", unitSize: "3+", baseSize: "25x50",
+            mountProfile: Warhorse);
+        var bare = unit with { BaseModel = unit.BaseModel with { TroopType = unit.BaseModel.TroopType with { LanceFormationRankWidth = 0 } } };
+        var knights = new UnitConfiguration(bare) { ModelCount = 9, Frontage = 3 };
+
+        Assert.True(knights.InLanceFormation);
+        Assert.Equal(0, knights.CompleteRanks(9));
+    }
+
+    // On the charge in formation: Fight in Extra Ranks (1) and up to 2 supporting attacks per rider.
+    [Fact]
+    public void TotalAttacks_LanceFormation_OnlyChargingInFormation()
+    {
+        // A3 riders three wide: 3 × 3 in front, then two supporting ranks of 3 at 2 each.
+        Assert.Equal(9 + 2 * 3 * 2, Knights(9, frontage: 3, a: 3).TotalAttacks(isCharging: true, combatRound: 1));
+        // Not charging: one supporting rank at the Cavalry rider's 1.
+        Assert.Equal(9 + 3 * 1, Knights(9, frontage: 3, a: 3).TotalAttacks(isCharging: false, combatRound: 1));
+        // Charging five wide, out of formation: 5 × 3 in front and one supporting rank at 1.
+        Assert.Equal(15 + 5 * 1, Knights(10, frontage: 5, a: 3).TotalAttacks(isCharging: true, combatRound: 1));
     }
 
     // ─── A "*" in A is not a "–" ─────────────────────────────────

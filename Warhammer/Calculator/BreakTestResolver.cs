@@ -25,8 +25,8 @@ public static class BreakTestResolver
     /// <param name="crDifference">How much this side lost by (positive = lost).</param>
     /// <param name="leadership">Unit's base Leadership value.</param>
     /// <param name="rules">Unit's effective special rules.</param>
-    /// <param name="unitRanks">Complete ranks for this unit (post-casualty).</param>
-    /// <param name="opponentRanks">Complete ranks for the opponent.</param>
+    /// <param name="unitRanks">This unit's complete ranks after the first (post-casualty), as <see cref="UnitConfiguration.SteadfastRanks"/> counts them.</param>
+    /// <param name="opponentRanks">The opponent's complete ranks after the first, counted the same way.</param>
     /// <param name="rng">Random number generator.</param>
     public static BreakTestResult Resolve(
         int crDifference,

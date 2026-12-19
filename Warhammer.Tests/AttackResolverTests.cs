@@ -278,6 +278,77 @@ public class AttackResolverTests
         TestHelpers.AssertRate(avg, 1.5, 3.5, "Impact hits avg wounds");
     }
 
+    [Fact]
+    public void OgreCharge_ImpactHitStrength_TakesAtMost2FromRanks()
+    {
+        // Ogre Charge adds the current Rank Bonus, at most +2 for a charger: four ranks of S4 Bulls strike at S6.
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 };
+        var target = new UnitConfiguration(TestHelpers.MakeUnit(ws: 3, t: 6)) { ModelCount = 20, Frontage = 5 };
+        int targetBaseArmour = resolver.ComputeBaseArmour(target);
+
+        UnitConfiguration Bulls(int models, int s) =>
+            new(TestHelpers.MakeUnit(troopType: "Monstrous Infantry", s: s, w: 3, specialRules: "Ogre Charge",
+                unitSize: "3+", baseSize: "40x40")) { ModelCount = models, Frontage = 3 };
+        int Wounds(UnitConfiguration bulls, int seed) =>
+            resolver.ResolveImpactHits(bulls, target, context, new Random(seed), targetBaseArmour);
+
+        // One rank of three is the reference: the same front rank and hits, no bonus from ranks.
+        var fourRanks = Bulls(12, s: 4);
+        var atS5 = Bulls(3, s: 5);
+        var atS6 = Bulls(3, s: 6);
+        var atS7 = Bulls(3, s: 7);
+        Assert.Equal(3, fourRanks.RankBonus);
+        Assert.Equal(0, atS6.RankBonus);
+
+        bool s5Differs = false, s7Differs = false;
+        for (int seed = 0; seed < 200; seed++)
+        {
+            Assert.Equal(Wounds(atS6, seed), Wounds(fourRanks, seed));
+            s5Differs |= Wounds(atS5, seed) != Wounds(atS6, seed);
+            s7Differs |= Wounds(atS7, seed) != Wounds(atS6, seed);
+        }
+        // The controls: against T6, S5 wounds on 5+ and S7 on 3+, so +1 or +3 would not match S6's 4+.
+        Assert.True(s5Differs);
+        Assert.True(s7Differs);
+    }
+
+    [Fact]
+    public void LanceFormation_ImpactHitStrength_TakesNothingFromRanks()
+    {
+        // WAR's Lance Formation says nothing about impact hits: nine knights in formation (+2) strike at their own S4.
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 };
+        var target = new UnitConfiguration(TestHelpers.MakeUnit(ws: 3, t: 6)) { ModelCount = 20, Frontage = 5 };
+        int targetBaseArmour = resolver.ComputeBaseArmour(target);
+
+        // No mount profile, so the hits are struck with the unit's own rules, Lance Formation among them.
+        UnitConfiguration Knights(int models, int s) =>
+            new(TestHelpers.MakeUnit(troopType: "Cavalry", s: s, specialRules: "Lance Formation, Impact Hits (1)",
+                unitSize: "3+", baseSize: "25x50")) { ModelCount = models, Frontage = 3 };
+        int Wounds(UnitConfiguration knights, int seed) =>
+            resolver.ResolveImpactHits(knights, target, context, new Random(seed), targetBaseArmour);
+
+        // One rank of three is the reference: the same front rank and hits, no bonus from ranks.
+        var threeRanks = Knights(9, s: 4);
+        var atS4 = Knights(3, s: 4);
+        var atS6 = Knights(3, s: 6);
+        Assert.True(threeRanks.InLanceFormation);
+        Assert.Equal(2, threeRanks.RankBonus);
+        Assert.Equal(0, atS4.RankBonus);
+
+        bool s6Differs = false;
+        for (int seed = 0; seed < 200; seed++)
+        {
+            Assert.Equal(Wounds(atS4, seed), Wounds(threeRanks, seed));
+            s6Differs |= Wounds(atS6, seed) != Wounds(atS4, seed);
+        }
+        // The control: against T6, S6 wounds on 4+ and S4 on 6+, so a +2 from ranks would have shown.
+        Assert.True(s6Differs);
+    }
+
     // ─── Predatory Fighter ──────────────────────────────────────────
 
     [Fact]

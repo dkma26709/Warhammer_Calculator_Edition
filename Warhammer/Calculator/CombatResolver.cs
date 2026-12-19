@@ -521,7 +521,7 @@ public class CombatResolver
         return new MutableBreakdown
         {
             Wounds = woundsDealt,
-            RankBonus = unit.RankBonus,
+            RankBonus = unit.RankBonusFor(isCharging),
             StandardBearer = unit.HasStandardBearer ? 1 : 0,
             ChargeBonus = isCharging ? 1 : 0,
             FearBonus = fearBonus
