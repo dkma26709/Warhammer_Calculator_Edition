@@ -8,29 +8,39 @@
 
 ### Combat Mechanics
 - Monte Carlo resolution (default 10k iterations), single round and **multi-round**
-  (`CombatEngine.SimulateMultiRound`, `MultiRoundResult`)
+  (`CombatEngine.SimulateMultiRound`, `MultiRoundResult`); a multi-round fight stops once its
+  outcome is decided, and each round's figures average over the fights still going
 - Full to-hit / to-wound / armour save / ward save pipeline
 - **70 typed special-rule properties** on `ParsedSpecialRules`, with defined interactions
 - **Break tests, Steadfast, Stubborn, Unbreakable and Unstable** (`BreakTestResolver`); Steadfast
   compares complete ranks after the first, with Ogre Charge's and Lance Formation's charge bonuses
-- **Fleeing and pursuit**, including Swift Stride catch rates (`FleeAndPursueResolver`)
-- Killing Blow and Heroic Killing Blow with eligibility checks
-- Multiple Wounds (fixed and dice-based) with model-by-model allocation
+- **Fleeing and pursuit**, 2D6 each, Swiftstride re-rolling 1s (`FleeAndPursueResolver`)
+- Killing Blow and Heroic Killing Blow with eligibility checks; saved by Magical Ward, Parry and
+  Dodge, never armour or Regeneration
+- Multiple Wounds (fixed and dice-based), each wound worked out on a model at its starting Wounds, the
+  unit keeping its spare wounds across the attacks of one initiative step
 - Impact Hits (the unit's own, its troop type's such as a Chariot's D6, or those the book scopes to
-  its mount, rolled for each front-rank model) and Stomps vs eligible targets
+  its mount, rolled for each front-rank model) and Stomps (one for each fighting-rank model) vs
+  eligible targets
 - **Random Attacks are rolled**, not approximated — `DiceRoller.Roll(rules.RandomAttacksRoll)`
 - Strike order: ASF / ASL / Initiative priority
-- Re-rolls: Hatred (round 1), ASF (if I > opponent), Flaming vs Flammable
+- Re-rolls: Hatred (round 1), ASF (if I > opponent), Flaming vs Flammable; a mount's only by the rules
+  scoped to it, Always Strikes Last being the whole model's
+- Supporting attacks from the models behind the fighting rank, an incomplete rear rank's included
 - Split profiles and mount attacks — a cavalry model's or ridden monster's mount, a chariot's or crewed
   monster's crew (`MountRole`), which fights in place of a body with no attacks; rules the book
   scopes to one model go to that model
 - Weapon modifiers: Initiative, extra attacks, Mighty Blow, Fight in Extra Ranks, Parry
 - Mighty Blow and Armour Piercing are cumulative across sources, per both rulebooks
-- Ward saves combine (capped at 4+); Regeneration, Parry and Dodge take best-of
+- Ward saves combine (capped at 4+); Regeneration, Parry and Dodge take best-of. Dodge is barred against
+  Always Strikes First attacks and for a model subject to Always Strikes Last, and applies to Impact
+  Hits and Stomps
 - Effective armour save: equipment + Natural Armour + intrinsic troop type save
-- Ethereal (5+ ward vs magical, 2+ vs mundane)
-- Combat Resolution: wounds + rank bonus + standard + charge + fear + musician
-- Wound pool capping: can't deal more wounds than models × W
+- Ethereal (Magical Ward (3+), Magical Attacks and Unstable); Magical Attacks make a Magical Ward one
+  worse in close combat, not against Impact Hits, Stomps or Tree Whack
+- Combat Resolution: wounds + rank bonus + standard + charge + fear + musician; a side wiped out scores
+  only its wounds and loses the round (WIPEOUT)
+- Wound pool capping: can't deal more wounds than models × W, the higher of rider's and mount's
 - Some faction rules are parsed into effects (e.g. Predatory Fighter)
 
 ### UI

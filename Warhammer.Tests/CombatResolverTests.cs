@@ -82,7 +82,7 @@ public class CombatResolverTests
                 new CombatContext { CombatRound = 1 }, rng);
         });
 
-        // Stomp (1): one automatic hit a round against a Line of Sight 1 unit
+        // Stomp (1): one automatic hit a round from each of the three in the fighting rank, against a Line of Sight 1 unit
         TestHelpers.AssertGreaterByRatio(
             stompingResult.TotalAttackerWounds, infantryResult.TotalAttackerWounds, 1.05,
             "a Stomp rule should add wounds vs Infantry");
@@ -200,6 +200,47 @@ public class CombatResolverTests
         Assert.Equal(Wounds(dragon, null), Wounds(dragon, "Mighty Blow (1)"));
         TestHelpers.AssertGreaterByRatio(Wounds(null, "Mighty Blow (1)"), Wounds(null, null), 1.2,
             "A monster on foot stomps with its own Mighty Blow");
+    }
+
+    // STOMP: "A model with this special rule can make a Stomp" — each one in the fighting rank.
+    [Fact]
+    public void Stomp_EachModelInTheFightingRankStomps()
+    {
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+
+        long Wounds(int models) => TestHelpers.RunRoundTrials(Iterations, rng =>
+        {
+            var stompers = new UnitConfiguration(TestHelpers.MakeUnit(
+                troopType: "Monstrous Infantry", s: 6, a: 0, unitSize: "1+", baseSize: "40x40", specialRules: "Stomp (1)"))
+                { ModelCount = models, Frontage = 3 };
+            var target = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, a: 0, unitSize: "30+"))
+                { ModelCount = 30, Frontage = 5 };
+            return Resolve(resolver, stompers, target, new CombatContext { CombatRound = 1 }, rng);
+        }).TotalAttackerWounds;
+
+        long one = Wounds(1);
+        TestHelpers.AssertRate((double)Wounds(3) / one, 2.7, 3.3, "three stompers against one");
+        // A fourth model stands in the second rank, which does not stomp.
+        TestHelpers.AssertRate((double)Wounds(4) / one, 2.7, 3.3, "a second rank adds no Stomp");
+    }
+
+    // A Monster slain at Initiative 10 before it strikes makes no Stomp at the end of the round.
+    [Fact]
+    public void Stomp_NoneFromAUnitWithNoModelsLeft()
+    {
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+
+        var result = TestHelpers.RunRoundTrials(Iterations, rng =>
+        {
+            var monster = new UnitConfiguration(TestHelpers.MakeUnit(
+                troopType: "Monster", t: 1, w: 1, i: 1, a: 0, unitSize: "1"))
+                { ModelCount = 1, Frontage = 1 };
+            var infantry = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 10, i: 10, a: 3, unitSize: "20+"))
+                { ModelCount = 20, Frontage = 5 };
+            return Resolve(resolver, monster, infantry, new CombatContext { CombatRound = 1 }, rng);
+        });
+
+        Assert.Equal(0, result.TotalAttackerWounds);
     }
 
     [Fact]
@@ -590,5 +631,184 @@ public class CombatResolverTests
         bool alwaysStrikesFirst, bool alwaysStrikesLast, int expected)
     {
         Assert.Equal(expected, CombatResolver.StrikePriority(4, alwaysStrikesFirst, alwaysStrikesLast));
+    }
+
+    // ─── Mount groups (#85, #26) ────────────────────────────────────
+
+    // WAR's Cavalry notes: Always Strikes Last is the whole model's, Always Strikes First the rider's alone.
+    [Theory]
+    [InlineData("Always Strikes First", false, false)]
+    [InlineData("Always Strikes Last", false, true)]
+    [InlineData("Always Strikes First (Warhorse only)", true, false)]
+    public void AMountGroup_TakesTheWholeModelsAlwaysStrikesLast_NotItsRidersFirst(string rules, bool asf, bool asl)
+    {
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+        var horse = new ProfileEntry { Name = "Warhorse", M = 8, WS = 3, S = 3, T = 3, W = 1, I = 3, A = 1 };
+        var knights = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Cavalry", specialRules: rules,
+            unitSize: "5+", baseSize: "25x50", mountProfile: horse)) { ModelCount = 5, Frontage = 5 };
+        var greatswords = new UnitConfiguration(TestHelpers.MakeUnit(i: 5, equipment: "Great weapon"))
+            { ModelCount = 20, Frontage = 5, SelectedWeaponKey = "greatWeapon" };
+        var context = new CombatContext { CombatRound = 1 };
+
+        var groups = resolver.PrepareAttackGroups(knights, greatswords, context);
+        var mount = groups.Single(g => g.IsAttackerSide && g.IsMountAttack);
+        var rider = groups.Single(g => g.IsAttackerSide && !g.IsMountAttack);
+
+        Assert.Equal(asf, mount.HasASF);
+        Assert.Equal(asl, mount.HasASL);
+        // Both compare their re-rolls with the Initiative the greatswords strike at, their weapon's -2 included.
+        int strikesAt = CombatResolver.RiderInitiative(greatswords,
+            CombatResolver.ResolveWeapon(greatswords, TestHelpers.Repo).Rules, false, false, 1);
+        Assert.True(strikesAt < 5, "the great weapon should lower the greatswords' Initiative");
+        Assert.Equal(strikesAt, mount.CachedEffectiveDefenderI);
+        Assert.Equal(rider.CachedEffectiveDefenderI, mount.CachedEffectiveDefenderI);
+    }
+
+    // #26 through the engine's own path: the group strikes at the Swordmaster's profile I5 despite its
+    // great weapon's Initiative (-2) and passes it on, so Always Strikes First re-rolls misses against I4.
+    [Fact]
+    public void ASwordmasterWithAlwaysStrikesFirst_RerollsAtItsGroupsInitiative()
+    {
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+        var context = new CombatContext { CombatRound = 1 };
+        UnitConfiguration Swordmasters(string rules) =>
+            new(TestHelpers.MakeUnit(ws: 4, s: 3, i: 5, a: 1, equipment: "Great weapon", specialRules: rules, unitSize: "10+"))
+                { ModelCount = 10, Frontage = 5, SelectedWeaponKey = "greatWeapon" };
+        UnitConfiguration Defender() =>
+            new(TestHelpers.MakeUnit(ws: 4, t: 3, i: 4, a: 0, unitSize: "30+")) { ModelCount = 30, Frontage = 5 };
+
+        var rider = resolver.PrepareAttackGroups(Swordmasters("Swordmaster, Always Strikes First"), Defender(), context)
+            .Single(g => g.IsAttackerSide && !g.IsMountAttack);
+        Assert.Equal(5, rider.Initiative);
+        Assert.Equal(4, rider.CachedEffectiveDefenderI);
+
+        long Wounds(string rules) => TestHelpers.RunRoundTrials(Iterations, rng =>
+            Resolve(resolver, Swordmasters(rules), Defender(), context, rng)).TotalAttackerWounds;
+
+        // WS4 against WS4 hits on 4+: half, or three quarters with the misses re-rolled.
+        TestHelpers.AssertGreaterByRatio(Wounds("Swordmaster, Always Strikes First"), Wounds("Swordmaster"), 1.3,
+            "a Swordmaster's Always Strikes First should re-roll misses at its group's Initiative");
+    }
+
+    // ALWAYS STRIKES LAST is the whole model's: a horse at I3 whose rider has it must re-roll its hits against I5.
+    [Fact]
+    public void AMountWhoseRiderHasAlwaysStrikesLast_RerollsItsHitsAgainstAFasterEnemy()
+    {
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+        var horse = new ProfileEntry { Name = "Warhorse", M = 8, WS = 4, S = 4, T = 3, W = 1, I = 3, A = 1 };
+        UnitConfiguration Knights(string? rules) =>
+            new(TestHelpers.MakeUnit(troopType: "Cavalry", a: 0, specialRules: rules, unitSize: "5+", baseSize: "25x50",
+                mountProfile: horse)) { ModelCount = 5, Frontage = 5 };
+        UnitConfiguration Defender() =>
+            new(TestHelpers.MakeUnit(ws: 4, t: 3, i: 5, a: 0, unitSize: "30+")) { ModelCount = 30, Frontage = 5 };
+
+        long Wounds(string? rules) => TestHelpers.RunRoundTrials(Iterations, rng =>
+            Resolve(resolver, Knights(rules), Defender(), new CombatContext { CombatRound = 1 }, rng)).TotalAttackerWounds;
+
+        // The riders make no attacks, so these are the horses': hits on 4+ kept half the time, re-rolled a quarter.
+        TestHelpers.AssertGreaterByRatio(Wounds(null), Wounds("Always Strikes Last"), 1.6,
+            "the horses should re-roll their hits under their riders' Always Strikes Last");
+    }
+
+    // ─── Wounds of a split profile (#86) ────────────────────────────
+
+    // "use the highest Weapon Skill, Toughness and Wounds value from either the rider or the mount"
+    [Fact]
+    public void ARiddenMonster_HasTheHigherWoundsOfRiderAndMount()
+    {
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+        var dragon = new ProfileEntry { Name = "Dragon", M = 6, WS = 6, S = 7, T = 6, W = 6, I = 3, A = 0 };
+
+        int most = 0;
+        for (int seed = 0; seed < 200; seed++)
+        {
+            var rider = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monster", w: 3, a: 0, unitSize: "1",
+                mountProfile: dragon, mount: "Dragon")) { ModelCount = 1, Frontage = 1 };
+            var infantry = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 10, i: 10, a: 3, unitSize: "20+"))
+                { ModelCount = 20, Frontage = 5 };
+            most = Math.Max(most, Resolve(resolver, infantry, rider, new CombatContext { CombatRound = 1 }, new Random(seed))
+                .AttackerWoundsDealt);
+        }
+
+        Assert.Equal(6, most);
+    }
+
+    // ─── Wound allocation across groups (#95) ───────────────────────
+
+    // MULTI-WOUND MODELS AND MULTI-WOUND WEAPONS: each wound is worked out on a model at its starting
+    // Wounds, the spares staying with the unit. A knight's two and its horse's one Multiple Wounds (2)
+    // attacks, striking together, cause 2 a wound on two W3 Ogres: always an even total, up to all 6.
+    [Fact]
+    public void MultipleWounds_EachWoundCausesItsFullRoll_AcrossTheGroupsOfAStep()
+    {
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+        var horse = new ProfileEntry { Name = "Warhorse", M = 8, WS = 10, S = 10, T = 3, W = 1, I = 3, A = 1 };
+
+        var totals = new HashSet<int>();
+        for (int seed = 0; seed < Iterations; seed++)
+        {
+            var knight = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Cavalry", ws: 10, s: 10, i: 3, a: 2,
+                specialRules: "Multiple Wounds (2), Multiple Wounds (2) (Warhorse only)", unitSize: "1", baseSize: "25x50",
+                mountProfile: horse)) { ModelCount = 1, Frontage = 1 };
+            var ogres = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monstrous Infantry", t: 1, w: 3, a: 0,
+                unitSize: "2+", baseSize: "40x40")) { ModelCount = 2, Frontage = 2 };
+            totals.Add(Resolve(resolver, knight, ogres, new CombatContext { CombatRound = 1 }, new Random(seed)).AttackerWoundsDealt);
+        }
+
+        // Capping a wound at what the front model had left would make 3 or 5.
+        Assert.Subset(new HashSet<int> { 0, 2, 4, 6 }, totals);
+        Assert.Contains(4, totals);
+        Assert.Contains(6, totals);
+    }
+
+    // ─── Wipeout (#96) ──────────────────────────────────────────────
+
+    // WIPEOUT: "if one side has been completely wiped out in the fight, the other side is automatically the winner".
+    [Theory]
+    [InlineData(false, false, 4, 3, RoundWinner.Attacker)]
+    [InlineData(false, false, 3, 4, RoundWinner.Defender)]
+    [InlineData(false, false, 3, 3, RoundWinner.Draw)]
+    [InlineData(true, false, 9, 1, RoundWinner.Defender)]
+    [InlineData(false, true, 0, 5, RoundWinner.Attacker)]
+    [InlineData(true, true, 5, 0, RoundWinner.Draw)]
+    public void RoundWinner_AWipedOutSideLoses(bool attackerWipedOut, bool defenderWipedOut,
+        int attackerCR, int defenderCR, RoundWinner winner)
+    {
+        Assert.Equal(winner, CombatResolver.RoundWinnerOf(attackerWipedOut, defenderWipedOut, attackerCR, defenderCR));
+    }
+
+    // Five charging, Fear-causing models with a standard and a musician strike first and hard, then die
+    // to the thirty they charged: they score only their wounds, and lose the round.
+    [Fact]
+    public void AWipedOutUnit_ScoresOnlyItsWounds_AndLoses()
+    {
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+        var context = new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 };
+
+        int wipedOut = 0, aheadOnWounds = 0;
+        for (int seed = 0; seed < 500; seed++)
+        {
+            var chargers = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 10, t: 1, i: 10, a: 4,
+                specialRules: "Fear", unitSize: "5+")) { ModelCount = 5, Frontage = 5, HasStandardBearer = true, HasMusician = true };
+            var horde = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 10, t: 3, i: 1, a: 3, unitSize: "30+"))
+                { ModelCount = 30, Frontage = 5 };
+            var groups = resolver.PrepareAttackGroups(chargers, horde, context);
+            var chargerState = new CombatUnitState(5, 1);
+            var hordeState = new CombatUnitState(30, 1);
+
+            var result = resolver.ResolveRound(chargers, horde, context, groups, new Random(seed), ref chargerState, ref hordeState);
+            if (chargerState.CurrentModelCount > 0) continue;
+
+            wipedOut++;
+            var scored = result.AttackerBreakdown;
+            Assert.Equal(result.AttackerWoundsDealt, result.AttackerCombatRes);
+            Assert.Equal((0, 0, 0, 0.0, 0), (scored.RankBonus, scored.StandardBearer, scored.ChargeBonus, scored.FearBonus, scored.MusicianBonus));
+            Assert.Equal(RoundWinner.Defender, result.Winner);
+            if (result.AttackerCombatRes > result.DefenderCombatRes) aheadOnWounds++;
+        }
+
+        // The premise: most rounds wipe the chargers out, and some of those they won on wounds alone.
+        Assert.True(wipedOut > 250, $"the chargers were wiped out in only {wipedOut} of 500 rounds");
+        Assert.True(aheadOnWounds > 0, "no wiped-out round was ahead on wounds, so the winner rule went untested");
     }
 }

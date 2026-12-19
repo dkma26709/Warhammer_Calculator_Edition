@@ -149,7 +149,7 @@ public class ArmyRosterBuilder
         saves.Add(modifier > 0 ? $"Armour {7 - modifier}+" : "Armour —");
 
         var rules = cfg.EffectiveSpecialRules;
-        if (rules.WardSave is { } ward) saves.Add($"Ward {ward}+");
+        if (rules.MagicalWard is { } ward) saves.Add($"Ward {ward}+");
         if (rules.Regeneration is { } regeneration) saves.Add($"Regeneration {regeneration}+");
 
         // Parry and Dodge are save-type rules like the two above; the engine folds Dodge into

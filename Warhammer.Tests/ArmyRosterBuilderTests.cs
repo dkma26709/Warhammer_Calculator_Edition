@@ -315,6 +315,16 @@ public class ArmyRosterBuilderTests
     }
 
     [Fact]
+    public void AnEtherealModelsMagicalWard_ReachesTheSheet()
+    {
+        // ETHEREAL grants Magical Ward (3+), which the engine rolls whatever the entry states.
+        var unit = TestHelpers.MakeUnit(name: "Spirit Host", specialRules: "Ethereal")
+            with { Category = UnitCategory.Core };
+
+        Assert.Contains("Ward 3+", Only(MakeBuilder().Build(MakeList(Configure(unit)))).Saves);
+    }
+
+    [Fact]
     public void A_ShieldsParryReachesTheSheet()
     {
         // Parry comes off the shield, not a special rule — core-rules.json gives shields

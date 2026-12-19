@@ -25,27 +25,28 @@ public class FleeAndPursueTests
         TestHelpers.AssertRate(rate, 0.43, 0.57, "Both 2d6 caught rate");
     }
 
+    // SWIFTSTRIDE: "may re-roll 1's when determining the result of the distance they move".
     [Fact]
     public void SwiftPursuerVsNormalFleer_HigherCatchRate()
     {
-        // Pursuer rolls 3d6-drop-lowest (avg ~9.5) vs fleer 2d6 (avg 7)
+        // Pursuer rolls 2d6 re-rolling 1s (avg ~7.8) vs fleer 2d6 (avg 7): caught 65.7%
         double rate = CaughtRate(fleerSwift: false, pursuerSwift: true);
-        Assert.True(rate > 0.55, $"Swift pursuer should catch >55%, got {rate:P1}");
+        TestHelpers.AssertRate(rate, 0.63, 0.69, "Swift pursuer caught rate");
     }
 
     [Fact]
     public void NormalPursuerVsSwiftFleer_LowerCatchRate()
     {
-        // Pursuer 2d6 (avg 7) vs fleer 3d6-drop-lowest (avg ~9.5)
+        // Pursuer 2d6 (avg 7) vs fleer 2d6 re-rolling 1s (avg ~7.8): caught 45.9%, against 55.6% both normal
         double rate = CaughtRate(fleerSwift: true, pursuerSwift: false);
-        Assert.True(rate < 0.45, $"Normal pursuer should catch <45% of swift fleer, got {rate:P1}");
+        TestHelpers.AssertRate(rate, 0.43, 0.49, "Swift fleer caught rate");
     }
 
     [Fact]
     public void BothSwift_CaughtRateAround50Percent()
     {
-        // Both roll 3d6-drop-lowest. Same distribution → ~50%
+        // Both roll 2d6 re-rolling 1s. Same distribution, ties to the pursuer → 56.5%
         double rate = CaughtRate(fleerSwift: true, pursuerSwift: true);
-        TestHelpers.AssertRate(rate, 0.43, 0.57, "Both swift caught rate");
+        TestHelpers.AssertRate(rate, 0.535, 0.595, "Both swift caught rate");
     }
 }

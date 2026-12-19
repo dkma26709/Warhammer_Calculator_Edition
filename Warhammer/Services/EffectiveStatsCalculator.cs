@@ -133,7 +133,8 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
 
         // Ward save (best of ward/regen/parry)
         var unitRules = unit.EffectiveSpecialRules;
-        int wardValue = unitRules.WardSave ?? 7;
+        // The ward the engine rolls against this opponent: one worse against its Magical Attacks.
+        int wardValue = AttackResolver.MagicalWardAgainst(unitRules, opponent.FighterRules.HasMagicalAttacks);
         int regenValue = unitRules.Regeneration ?? 7;
         int parryValue = unitRules.Parry ?? 7;
         int bestWard = Math.Min(Math.Min(wardValue, regenValue), parryValue);

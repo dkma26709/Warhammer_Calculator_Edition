@@ -181,13 +181,13 @@
 
     private readonly string _headingId = $"results-{Guid.NewGuid():N}";
 
-    // Points per wound: target's total cost spread across all wounds in the unit
+    // Points per wound: target's total cost spread across all wounds in the unit, the engine's wound pool (BestW: rider's or mount's)
     private double AttackerPointsPerWound => DefenderConfig != null
-        ? DefenderConfig.TotalPointsCost / (DefenderConfig.ModelCount * Math.Max(1, DefenderConfig.PrimaryProfile.W ?? 1))
+        ? DefenderConfig.TotalPointsCost / (DefenderConfig.ModelCount * Math.Max(1, DefenderConfig.BestW))
         : 0;
 
     private double DefenderPointsPerWound => AttackerConfig != null
-        ? AttackerConfig.TotalPointsCost / (AttackerConfig.ModelCount * Math.Max(1, AttackerConfig.PrimaryProfile.W ?? 1))
+        ? AttackerConfig.TotalPointsCost / (AttackerConfig.ModelCount * Math.Max(1, AttackerConfig.BestW))
         : 0;
 
     private double AttackerPointsDestroyed => Result.AvgAttackerWounds * AttackerPointsPerWound;

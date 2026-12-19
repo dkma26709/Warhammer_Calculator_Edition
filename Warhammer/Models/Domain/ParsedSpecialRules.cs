@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace Warhammer.Models.Domain;
@@ -92,6 +93,28 @@ public record ParsedSpecialRules
     public bool Impale { get; init; }
     public bool BlessingOfTheLady { get; init; }
 
+    /// <summary>Bretonnia's Grail Vow: Magical Attacks, Immunity (Psychology) and, by the Blessing of the Lady, a Magical Ward (5+).</summary>
+    public bool GrailVow { get; init; }
+
+    // Computed, so a modifier that sets only Ethereal gets its effects too; kept out of saved lists.
+
+    /// <summary>MAGICAL ATTACKS, stated or from ETHEREAL.</summary>
+    [JsonIgnore]
+    public bool HasMagicalAttacks => MagicalAttacks || Ethereal;
+
+    /// <summary>UNSTABLE, stated or from ETHEREAL.</summary>
+    [JsonIgnore]
+    public bool IsUnstable => Unstable || Ethereal;
+
+    /// <summary>
+    /// The model's Magical Ward (in WAR every <see cref="WardSave"/> is one): the best of that, ETHEREAL's
+    /// Magical Ward (3+), Forest Spirit's Magical Ward (5+) and the Grail Vow's 5+ (Blessing of the Lady:
+    /// "Models with the Grail Vow always have a Magical Ward (5+)"); null if none.
+    /// </summary>
+    [JsonIgnore]
+    public int? MagicalWard => MinNullable(MinNullable(WardSave, Ethereal ? 3 : null),
+        ForestSpirit || GrailVow ? 5 : null);
+
     public List<string> AllRuleNames { get; init; } = [];
 
     /// <summary>
@@ -157,6 +180,7 @@ public record ParsedSpecialRules
             RerollSuccessfulWoundsAgainst = RerollSuccessfulWoundsAgainst || other.RerollSuccessfulWoundsAgainst,
             Impale = Impale || other.Impale,
             BlessingOfTheLady = BlessingOfTheLady || other.BlessingOfTheLady,
+            GrailVow = GrailVow || other.GrailVow,
 
             // Ward saves are the one save type that combines rather than taking the best —
             // see CombineWard. Regeneration deliberately does not: it is a ward, but the
@@ -415,6 +439,8 @@ public record ParsedSpecialRules
                 // Faction-wide defensive rules
                 "the red thirst" => result with { Frenzy = true },
                 "blessing of the lady" => result with { BlessingOfTheLady = true, WardSave = CombineWard(result.WardSave, 6) },
+                // THE GRAIL VOW: "the Immunity (Psychology) and Magical Attacks special rules".
+                "the grail vow" or "grail vow" => ParseImmunity(result with { GrailVow = true, MagicalAttacks = true }, "Psychology"),
 
                 // Immunity variants
                 "immunity" => ParseImmunity(result, param),

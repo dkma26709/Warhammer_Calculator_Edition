@@ -978,6 +978,9 @@ public class UnitConfiguration
     /// <summary>Best T for combat (max of rider/mount for split profiles), including modifier bonuses.</summary>
     public int BestT => SplitProfileMax(p => p.T, 3) + (AggregateModifier.ToughnessBonus ?? 0);
 
+    /// <summary>A model's Wounds: the higher of rider and mount for split profiles (a missing W counts as 1).</summary>
+    public int BestW => SplitProfileMax(p => p.W, 1);
+
     private int SplitProfileMax(Func<ProfileEntry, int?> stat, int fallback)
     {
         int primary = stat(PrimaryProfile) ?? fallback;
@@ -1045,8 +1048,15 @@ public class UnitConfiguration
     private bool BodyIsTheMount =>
         MountRole == MountRole.Mount && MountProfile is { } mount && !IsPartOfAModel(mount);
 
-    /// <summary>Full rows, for supporting attacks; the rank bonus and Steadfast count <see cref="CompleteRanks"/>.</summary>
+    /// <summary>Full rows, an incomplete rear row not counted; supporting attacks count <see cref="SupportingModels"/>, the rank bonus and Steadfast <see cref="CompleteRanks"/>.</summary>
     public int Ranks => Frontage > 0 ? ModelCount / Frontage : 1;
+
+    /// <summary>
+    /// SUPPORTING ATTACKS: the models behind the fighting rank that support, up to
+    /// <paramref name="supportRanks"/> ranks of the frontage; an incomplete rear rank's models count.
+    /// </summary>
+    public int SupportingModels(int supportRanks) =>
+        Math.Min(Math.Max(0, ModelCount - Frontage), Math.Max(0, supportRanks) * Frontage);
 
     /// <summary>COMPLETE RANKS: full rows plus a rear rank of the rank width; 0 if narrower or rankless.</summary>
     public int CompleteRanks(int models)
@@ -1106,7 +1116,7 @@ public class UnitConfiguration
             var rule = TroopType.UnitStrength;
             // A value is the factor itself, and so is a per-crew rule at its one crew.
             int perModel = rule.Kind == UnitStrengthKind.PerWound
-                ? rule.Factor * StartingWounds
+                ? rule.Factor * BestW
                 : rule.Factor;
             if (rule.PlusRiders && HasMount)
                 perModel += 1;
@@ -1116,10 +1126,6 @@ public class UnitConfiguration
 
     /// <summary>The unit's Line of Sight value: its troop type's, or the ridden one when it has a mount.</summary>
     public int LineOfSight => HasMount ? TroopType.RiddenLineOfSight : TroopType.LineOfSight;
-
-    private int StartingWounds => HasMount
-        ? Math.Max(PrimaryProfile.W ?? 1, MountProfile!.W ?? 1)
-        : PrimaryProfile.W ?? 1;
 
     /// <summary>Number of models that can fight in the front rank.</summary>
     public int ModelsInFrontRank => Math.Min(Frontage, ModelCount);
@@ -1153,9 +1159,6 @@ public class UnitConfiguration
         int frontRankModels = ModelsInFrontRank;
         int frontRankAttacks = frontRankModels * attacks;
 
-        // Supporting ranks
-        int supportingRanks = Math.Max(0, Ranks - 1);
-
         // Fight in Extra Ranks (unit special rules + weapon, use best)
         int extraRanks = Math.Max(rules.FightInExtraRanks ?? 0, weaponFiER);
 
@@ -1165,7 +1168,6 @@ public class UnitConfiguration
             extraRanks = Math.Max(extraRanks, 1);
 
         int maxSupportRanks = 1 + extraRanks;
-        int actualSupportRanks = Math.Min(supportingRanks, maxSupportRanks);
 
         // Without a split profile the books state their own figure rather than rider-plus-mount.
         int typeSupportAttacks = HasMount
@@ -1174,8 +1176,7 @@ public class UnitConfiguration
         // "up to 2 Supporting Attacks rather than 1": the lance raises the type's figure, never lowers it.
         int maxSupportAttacks = lanceCharging ? Math.Max(typeSupportAttacks, LanceSupportingAttacks) : typeSupportAttacks;
         int supportAttacksPerModel = Math.Min(attacks, maxSupportAttacks);
-        int supportingModels = actualSupportRanks * Frontage;
-        int supportAttacks = supportingModels * supportAttacksPerModel;
+        int supportAttacks = SupportingModels(maxSupportRanks) * supportAttacksPerModel;
 
         return frontRankAttacks + supportAttacks;
     }
@@ -1193,13 +1194,9 @@ public class UnitConfiguration
 
         int frontAttacks = ModelsInFrontRank * mountA;
 
-        int supportingRanks = Math.Max(0, Ranks - 1);
-        int actualSupportRanks = Math.Min(supportingRanks, 1);
-
         // Zero in WAR, which bars mounts from supporting attacks entirely.
         int mountSupportPerModel = Math.Min(mountA, TroopType.MountSupportingAttacks);
-        int supportModels = actualSupportRanks * Frontage;
-        int supportAttacks = supportModels * mountSupportPerModel;
+        int supportAttacks = SupportingModels(1) * mountSupportPerModel;
 
         return frontAttacks + supportAttacks;
     }

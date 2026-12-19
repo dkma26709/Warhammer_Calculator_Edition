@@ -1,6 +1,7 @@
 using Warhammer.Calculator;
 using Warhammer.Calculator.Models;
 using Warhammer.Models.Domain;
+using Warhammer.Models.Json;
 using Warhammer.Services;
 
 namespace Warhammer.Tests;
@@ -585,5 +586,368 @@ public class AttackResolverTests
 
         TestHelpers.AssertGreaterByRatio(rerolling.TotalWounds, baseline.TotalWounds, 1.35,
             "RerollFailedToWound should boost wounds significantly");
+    }
+
+    // ─── Mount attacks and the rider's rules (#85) ─────────────────
+
+    // WAR's Cavalry notes: a unit's rules are its riders', save a whole-model list without Hatred or
+    // Always Strikes First. So a mount re-rolls with neither, unless the book scopes it to the mount.
+    [Theory]
+    [InlineData("Hatred")]
+    [InlineData("Always Strikes First")]
+    public void AMountAttack_DoesNotRerollWithItsRidersRules(string riderRule)
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { CombatRound = 1 };
+        var infantry = new UnitConfiguration(TestHelpers.MakeUnit(ws: 6, t: 3, i: 1)) { ModelCount = 20, Frontage = 5 };
+
+        long MountHits(string? rules) => TestHelpers.RunAttackTrials(Iterations, rng =>
+            RunSingle(repo, resolver, Cavalry(rules), infantry, context, rng, isMountAttack: true)).TotalHits;
+
+        Assert.Equal(MountHits(null), MountHits(riderRule));
+        // The control: scoped to the Warhorse (I5 against I1), the rule does re-roll its misses.
+        TestHelpers.AssertGreaterByRatio(MountHits($"{riderRule} (Warhorse only)"), MountHits(null), 1.2,
+            "a rule scoped to the mount re-rolls the mount's misses");
+    }
+
+    // A WS1 S1 rider on a WS3 S4 I5 warhorse, five wide.
+    private static UnitConfiguration Cavalry(string? rules) =>
+        new(TestHelpers.MakeUnit(troopType: "Cavalry", ws: 1, s: 1, a: 1, specialRules: rules, unitSize: "5+",
+            baseSize: "25x50", mountProfile: new ProfileEntry { Name = "Warhorse", M = 8, WS = 3, S = 4, T = 3, W = 1, I = 5, A = 1 }))
+            { ModelCount = 5, Frontage = 5 };
+
+    // ─── Attacker Initiative for the re-rolls (#26) ────────────────
+
+    [Fact]
+    public void ASwordmasterWithAlwaysStrikesFirst_RerollsAtItsProfileInitiative()
+    {
+        // A great weapon's Initiative (-2) would put I5 at 3, under the defender's 4; a Swordmaster
+        // keeps its 5, so Always Strikes First re-rolls its misses. WS4 against WS4 hits on 4+, 75% re-rolled.
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { CombatRound = 1 };
+        var defender = new UnitConfiguration(TestHelpers.MakeUnit(ws: 4, t: 3, i: 4)) { ModelCount = 20, Frontage = 5 };
+
+        UnitConfiguration Swordmasters(string rules) =>
+            new(TestHelpers.MakeUnit(ws: 4, s: 3, i: 5, a: 1, equipment: "Great weapon", specialRules: rules))
+                { ModelCount = 10, Frontage = 5, SelectedWeaponKey = "greatWeapon" };
+
+        // Guard the premise: the weapon lowers I5 below the defender's 4.
+        var weaponRules = repo.GetWeapon(Swordmasters("Swordmaster").SelectedWeapon)!.Rules;
+        Assert.True(weaponRules.ApplyToInitiative(5, false, false, 1) < 4);
+
+        var withASF = TestHelpers.RunAttackTrials(Iterations, rng =>
+            RunSingle(repo, resolver, Swordmasters("Swordmaster, Always Strikes First"), defender, context, rng));
+        var without = TestHelpers.RunAttackTrials(Iterations, rng =>
+            RunSingle(repo, resolver, Swordmasters("Swordmaster"), defender, context, rng));
+
+        TestHelpers.AssertGreaterByRatio(withASF.TotalHits, without.TotalHits, 1.3,
+            "a Swordmaster's Always Strikes First should re-roll misses at its profile Initiative");
+    }
+
+    // ─── Wound allocation (#95) ────────────────────────────────────
+
+    // MULTI-WOUND MODELS AND MULTI-WOUND WEAPONS: wounds are worked out "on each model individually",
+    // which "is always assumed to have hit a rank and file model with their starting number of Wounds";
+    // the unit keeps its spare wounds. So a Multiple Wounds (2) wound on W3 Ogres with 2 spare wounds
+    // causes 2, and only a lone model with 1 wound left takes just 1.
+    [Theory]
+    [InlineData(5, 2, 4, 2)]
+    [InlineData(1, 1, 0, 3)]
+    public void MultipleWounds_AreWorkedOutOnAModelAtItsStartingWounds(int models, int caused, int modelsLeft, int frontLeft)
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var (attacker, ogres, weapon) = MultipleWoundsAttacks(repo, attacks: 1);
+        int armour = resolver.ComputeBaseArmour(ogres);
+
+        int wounded = 0;
+        for (int seed = 0; seed < 200; seed++)
+        {
+            var cursor = new CombatUnitState(models, 3) { WoundsOnPartialModel = 1 };
+            var result = resolver.ResolveAttacks(attacker, ogres, weapon, new CombatContext { CombatRound = 1 },
+                false, true, weapon.Rules, 7, new Random(seed), ref cursor, armour);
+            if (result.TotalWoundsInflicted == 0) continue;
+
+            wounded++;
+            Assert.Equal(caused, result.UnsavedWounds);
+            Assert.Equal(modelsLeft, cursor.CurrentModelCount);
+            if (modelsLeft > 0) Assert.Equal(frontLeft, cursor.WoundsOnPartialModel);
+        }
+        Assert.True(wounded > 100, $"only {wounded} of 200 attacks wounded");
+    }
+
+    // No per-model cap within a group or across the groups of a step: three Multiple Wounds (2)
+    // wounds on five W3 Ogres cause 6, and two groups landing one each cause 2 and 2.
+    [Fact]
+    public void MultipleWounds_EachWoundCausesItsFullRoll_WithinAGroup()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var (attacker, ogres, weapon) = MultipleWoundsAttacks(repo, attacks: 3);
+        int armour = resolver.ComputeBaseArmour(ogres);
+
+        int checkedRolls = 0;
+        for (int seed = 0; seed < 400; seed++)
+        {
+            var cursor = new CombatUnitState(5, 3);
+            var result = resolver.ResolveAttacks(attacker, ogres, weapon, new CombatContext { CombatRound = 1 },
+                false, true, weapon.Rules, 7, new Random(seed), ref cursor, armour);
+            Assert.Equal(2 * result.TotalWoundsInflicted, result.UnsavedWounds);
+            if (result.TotalWoundsInflicted != 3) continue;
+
+            checkedRolls++;
+            Assert.Equal(3, cursor.CurrentModelCount);
+        }
+        Assert.True(checkedRolls > 50, $"only {checkedRolls} of 400 rolls wounded three times");
+    }
+
+    [Fact]
+    public void MultipleWounds_EachWoundCausesItsFullRoll_AcrossTheGroupsOfAStep()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var (attacker, ogres, weapon) = MultipleWoundsAttacks(repo, attacks: 1);
+        int armour = resolver.ComputeBaseArmour(ogres);
+        var context = new CombatContext { CombatRound = 1 };
+
+        int checkedPairs = 0;
+        for (int seed = 0; seed < 200; seed++)
+        {
+            var cursor = new CombatUnitState(5, 3);
+            var rng = new Random(seed);
+            var first = resolver.ResolveAttacks(attacker, ogres, weapon, context, false, true, weapon.Rules, 7, rng, ref cursor, armour);
+            var second = resolver.ResolveAttacks(attacker, ogres, weapon, context, false, true, weapon.Rules, 7, rng, ref cursor, armour);
+            if (first.TotalWoundsInflicted == 0 || second.TotalWoundsInflicted == 0) continue;
+
+            checkedPairs++;
+            Assert.Equal(4, first.UnsavedWounds + second.UnsavedWounds);
+            // 15 wounds less 4: three Ogres whole, one with 2 left.
+            Assert.Equal(4, cursor.CurrentModelCount);
+            Assert.Equal(2, cursor.WoundsOnPartialModel);
+        }
+        Assert.True(checkedPairs > 50, $"only {checkedPairs} of 200 pairs both wounded");
+    }
+
+    // KILLING BLOW slays a model: its starting Wounds, or for a lone wounded character the 1 it had left.
+    [Theory]
+    [InlineData(5, 3)]
+    [InlineData(1, 1)]
+    public void KillingBlow_ScoresAModelsWounds_NoMoreThanTheUnitHasLeft(int models, int scored)
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var attacker = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 3, a: 1, specialRules: "Killing Blow",
+            unitSize: "1")) { ModelCount = 1, Frontage = 1 };
+        var guards = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, w: 3, unitSize: "1+")) { ModelCount = models, Frontage = 5 };
+        var weapon = repo.GetWeapon(attacker.SelectedWeapon) ?? repo.GetHandWeapon();
+        int armour = resolver.ComputeBaseArmour(guards);
+
+        int killingBlows = 0;
+        for (int seed = 0; seed < 600; seed++)
+        {
+            var cursor = new CombatUnitState(models, 3) { WoundsOnPartialModel = 1 };
+            var result = resolver.ResolveAttacks(attacker, guards, weapon, new CombatContext { CombatRound = 1 },
+                false, true, weapon.Rules, 7, new Random(seed), ref cursor, armour);
+            if (result.KillingBlowWounds == 0) continue;
+
+            killingBlows++;
+            Assert.Equal(scored, result.UnsavedWounds);
+        }
+        Assert.True(killingBlows > 30, $"only {killingBlows} of 600 attacks were Killing Blows");
+    }
+
+    // WS10 S10 attacks with Multiple Wounds (2) against unarmoured T1 Ogres of 3 Wounds.
+    private static (UnitConfiguration Attacker, UnitConfiguration Ogres, Weapon Weapon) MultipleWoundsAttacks(
+        IGameDataRepository repo, int attacks)
+    {
+        var attacker = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 10, a: attacks, specialRules: "Multiple Wounds (2)",
+            unitSize: "1")) { ModelCount = 1, Frontage = 1 };
+        var ogres = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monstrous Infantry", t: 1, w: 3,
+            unitSize: "3+", baseSize: "40x40")) { ModelCount = 5, Frontage = 3 };
+        return (attacker, ogres, repo.GetWeapon(attacker.SelectedWeapon) ?? repo.GetHandWeapon());
+    }
+
+    // ─── Tree Whack (#88, #89) ─────────────────────────────────────
+
+    // CHARACTERISTIC TESTS: a natural 6 fails, a natural 1 passes, a characteristic of 0 or "-" always fails.
+    [Theory]
+    [InlineData(1, 1, true)]
+    [InlineData(2, 1, false)]
+    [InlineData(3, 3, true)]
+    [InlineData(4, 3, false)]
+    [InlineData(5, 10, true)]
+    [InlineData(6, 10, false)]
+    [InlineData(1, 0, false)]
+    [InlineData(1, null, false)]
+    public void CharacteristicTest_FollowsWarsAutomaticPassAndFail(int roll, int? characteristic, bool passes)
+    {
+        Assert.Equal(passes, CharacteristicTest.Passes(roll, characteristic));
+    }
+
+    private static AggregatedAttackResult TreeWhacks(UnitConfiguration target, int trials = Iterations)
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var treeman = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monster", s: 6, a: 5, specialRules: "Tree Whack",
+            unitSize: "1")) { ModelCount = 1, Frontage = 1, UseTreeWhack = true };
+        return TestHelpers.RunAttackTrials(trials, rng =>
+        {
+            var result = RunSingle(repo, resolver, treeman, target, new CombatContext { CombatRound = 1 }, rng);
+            // One whack nominates one model: no more wounds than it has.
+            Assert.True(result.UnsavedWounds <= (target.BestW), $"a whack caused {result.UnsavedWounds} wounds");
+            return result;
+        });
+    }
+
+    [Fact]
+    public void TreeWhack_KillsAtMostOneSingleWoundModel()
+    {
+        var infantry = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, i: 1)) { ModelCount = 20, Frontage = 5 };
+        // Against I1 the test is failed on 2-6.
+        TestHelpers.AssertRate(TreeWhacks(infantry).AvgHits, 0.78, 0.89, "whacks landing against I1");
+    }
+
+    [Fact]
+    public void TreeWhack_LandsAgainstHighInitiativeOnlyOnASix()
+    {
+        var elves = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, w: 3, i: 10)) { ModelCount = 20, Frontage = 5 };
+        TestHelpers.AssertRate(TreeWhacks(elves).AvgHits, 0.13, 0.21, "whacks landing against I10");
+    }
+
+    // ─── Ethereal and Magical Wards (#91, #92) ─────────────────────
+
+    // ETHEREAL: Magical Ward (3+); MAGICAL ATTACKS: "a -1 penalty to Magical Wards", so 4+ against them.
+    [Theory]
+    [InlineData(null, 0.33)]
+    [InlineData("Magical Attacks", 0.5)]
+    public void Ethereal_HasAMagicalWardOf3_OneWorseAgainstMagicalAttacks(string? attackerRules, double kept)
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { CombatRound = 1 };
+
+        long Unsaved(string? defenderRules) => TestHelpers.RunAttackTrials(Iterations, rng =>
+        {
+            var att = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 6, a: 2, specialRules: attackerRules)) { ModelCount = 10, Frontage = 5 };
+            var def = new UnitConfiguration(TestHelpers.MakeUnit(ws: 1, t: 3, specialRules: defenderRules)) { ModelCount = 20, Frontage = 5 };
+            return RunSingle(repo, resolver, att, def, context, rng);
+        }).TotalUnsaved;
+
+        double ratio = (double)Unsaved("Ethereal") / Unsaved(null);
+        TestHelpers.AssertRate(ratio, kept - 0.07, kept + 0.07, "wounds an Ethereal model fails to save");
+    }
+
+    // A 6+ ward one worse is no ward at all: magical attacks on it roll exactly as on a model without one.
+    [Fact]
+    public void MagicalAttacks_LeaveA6PlusWardNoSave()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { CombatRound = 1 };
+        var att = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 6, a: 2, specialRules: "Magical Attacks")) { ModelCount = 10, Frontage = 5 };
+        var warded = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, specialRules: "Ward save (6+)")) { ModelCount = 20, Frontage = 5 };
+        var bare = new UnitConfiguration(TestHelpers.MakeUnit(t: 3)) { ModelCount = 20, Frontage = 5 };
+
+        for (int seed = 0; seed < 200; seed++)
+            Assert.Equal(RunSingle(repo, resolver, att, bare, context, new Random(seed)).UnsavedWounds,
+                RunSingle(repo, resolver, att, warded, context, new Random(seed)).UnsavedWounds);
+    }
+
+    // MAGICAL ATTACKS leave special attacks unaffected: an Ethereal target saves Impact Hits on a 3+ either way.
+    [Fact]
+    public void ImpactHits_AreNotMagicalAttacks()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 };
+
+        long Wounds(string chargerRules, string? targetRules) => Enumerable.Range(0, Iterations).Sum(seed =>
+        {
+            var charger = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Cavalry", s: 5, specialRules: chargerRules))
+                { ModelCount = 5, Frontage = 5 };
+            var target = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, specialRules: targetRules)) { ModelCount = 20, Frontage = 5 };
+            return (long)resolver.ResolveImpactHits(charger, target, context, new Random(seed), resolver.ComputeBaseArmour(target));
+        });
+
+        long magical = Wounds("Impact Hits (1), Magical Attacks", "Ethereal");
+        Assert.Equal(Wounds("Impact Hits (1)", "Ethereal"), magical);
+        TestHelpers.AssertRate((double)magical / Wounds("Impact Hits (1)", null), 0.26, 0.40, "impact hits an Ethereal model fails to save");
+    }
+
+    // ─── Dodge (#93) ───────────────────────────────────────────────
+
+    // DODGE: not against attacks with Always Strikes First, nor for a model subject to Always Strikes Last.
+    [Theory]
+    [InlineData("Always Strikes First", null)]
+    [InlineData(null, "Always Strikes Last")]
+    public void Dodge_IsBarredByAlwaysStrikesFirstAndLast(string? attackerRules, string? defenderRules)
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { CombatRound = 1 };
+        var att = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 6, i: 3, a: 2, specialRules: attackerRules)) { ModelCount = 10, Frontage = 5 };
+
+        long Unsaved(string? rules) => Enumerable.Range(0, Iterations).Sum(seed =>
+        {
+            var def = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, i: 3, specialRules: rules)) { ModelCount = 20, Frontage = 5 };
+            return (long)RunSingle(repo, resolver, att, def, context, new Random(seed)).UnsavedWounds;
+        });
+
+        string dodging = defenderRules == null ? "Dodge (4+)" : $"Dodge (4+), {defenderRules}";
+        Assert.Equal(Unsaved(defenderRules), Unsaved(dodging));
+    }
+
+    [Fact]
+    public void Dodge_SavesAgainstOrdinaryAttacksAndImpactHits()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 };
+
+        long Melee(string? rules) => TestHelpers.RunAttackTrials(Iterations, rng =>
+        {
+            var att = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 6, a: 2)) { ModelCount = 10, Frontage = 5 };
+            var def = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, specialRules: rules)) { ModelCount = 20, Frontage = 5 };
+            return RunSingle(repo, resolver, att, def, context, rng);
+        }).TotalUnsaved;
+        long Impact(string? rules) => Enumerable.Range(0, Iterations).Sum(seed =>
+        {
+            var charger = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Cavalry", s: 5, specialRules: "Impact Hits (1)"))
+                { ModelCount = 5, Frontage = 5 };
+            var target = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, specialRules: rules)) { ModelCount = 20, Frontage = 5 };
+            return (long)resolver.ResolveImpactHits(charger, target, context, new Random(seed), resolver.ComputeBaseArmour(target));
+        });
+
+        TestHelpers.AssertRate((double)Melee("Dodge (4+)") / Melee(null), 0.42, 0.58, "melee wounds through Dodge (4+)");
+        TestHelpers.AssertRate((double)Impact("Dodge (4+)") / Impact(null), 0.40, 0.60, "impact hits through Dodge (4+)");
+        // Subject to Always Strikes Last, the target cannot dodge them.
+        Assert.Equal(Impact("Always Strikes Last"), Impact("Dodge (4+), Always Strikes Last"));
+    }
+
+    // ─── Killing Blow saves (#94) ──────────────────────────────────
+
+    // KILLING BLOW: "Armour saves and Regeneration saves cannot be taken ... Other invulnerable saves may be taken as normal."
+    [Theory]
+    [InlineData("Parry (4+)")]
+    [InlineData("Dodge (4+)")]
+    public void KillingBlows_CanBeParriedAndDodged(string save)
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { CombatRound = 1 };
+
+        long KillingBlows(string? rules) => TestHelpers.RunAttackTrials(Iterations, rng =>
+        {
+            var att = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 4, a: 2, specialRules: "Killing Blow")) { ModelCount = 10, Frontage = 5 };
+            var def = new UnitConfiguration(TestHelpers.MakeUnit(s: 3, t: 3, specialRules: rules)) { ModelCount = 20, Frontage = 5 };
+            var weapon = repo.GetWeapon(att.SelectedWeapon) ?? repo.GetHandWeapon();
+            int parry = resolver.ComputeDefenderParry(def, att, weapon, weapon.Rules, context, isAttackerSide: true);
+            return resolver.ResolveAttacks(att, def, weapon, context, false, true, weapon.Rules, parry, rng,
+                resolver.ComputeBaseArmour(def));
+        }).TotalKBWounds;
+
+        TestHelpers.AssertRate((double)KillingBlows(save) / KillingBlows(null), 0.38, 0.62, $"Killing Blows through {save}");
     }
 }
