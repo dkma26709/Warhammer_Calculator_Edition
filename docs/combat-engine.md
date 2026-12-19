@@ -72,8 +72,8 @@ Winner = higher CR total. Ties are draws.
 ### 2. Effective Strength
 
 - Base from the fighter's profile or weapon (`"As user"`, `"+1"`, or fixed value)
-- Mighty Blow (round 1 only): highest of unit MB and weapon MB (don't stack)
-- Weapon MB can be conditional (only when charged to front, e.g. Spear)
+- Mighty Blow (round 1 only): unit MB and weapon MB add together (cumulative); Thunderous Charge adds +2 and Tusker Charge +1 in turns the model charges
+- Weapon MB can be conditional (spear and pike: only when charged to the front, and not against Infantry, Swarms or Shrines; lances: only when charging)
 
 ### 3. To-Hit Roll
 
