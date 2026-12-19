@@ -92,7 +92,7 @@ public class CombatResolverTests
     /// What a stomper with no attacks of its own inflicts on a big target unit in one round:
     /// nothing but its Stomp, so zero means it could not stomp.
     /// </summary>
-    private static long StompWounds(string stomperType, string targetType, string? stomperRules = null)
+    private static long StompWounds(string stomperType, string targetType, string? stomperRules = null, string? targetRules = null)
     {
         var resolver = new CombatResolver(TestHelpers.CreateRepository());
         return TestHelpers.RunRoundTrials(Iterations, rng =>
@@ -101,7 +101,7 @@ public class CombatResolverTests
                 troopType: stomperType, s: 6, w: 10, a: 0, unitSize: "1", specialRules: stomperRules))
                 { ModelCount = 1, Frontage = 1 };
             var target = new UnitConfiguration(TestHelpers.MakeUnit(
-                troopType: targetType, t: 3, w: 1, unitSize: "30+"))
+                troopType: targetType, t: 3, w: 1, unitSize: "30+", specialRules: targetRules))
                 { ModelCount = 30, Frontage = 5 };
             return Resolve(resolver, stomper, target, new CombatContext { CombatRound = 1 }, rng);
         }).TotalAttackerWounds;
@@ -810,5 +810,19 @@ public class CombatResolverTests
         // The premise: most rounds wipe the chargers out, and some of those they won on wounds alone.
         Assert.True(wipedOut > 250, $"the chargers were wiped out in only {wipedOut} of 500 rounds");
         Assert.True(aheadOnWounds > 0, "no wiped-out round was ahead on wounds, so the winner rule went untested");
+    }
+
+    // ─── Saves against a Stomp (#93) ───────────────────────────────
+
+    // DODGE covers Stomps, but not for a model subject to Always Strikes Last. ELVEN GRACE's Dodge (6+) counts too:
+    // the Stomp strikes last, after the elves. A Monster's Stomp (D6) at S6 against T3, against no save at all.
+    [Theory]
+    [InlineData("Dodge (4+)", 0.42, 0.58)]
+    [InlineData("Elven Grace", 0.76, 0.90)]
+    [InlineData("Dodge (4+), Always Strikes Last", 0.92, 1.08)]
+    public void Stomp_IsDodged(string targetRules, double low, double high)
+    {
+        double ratio = (double)StompWounds("Monster", "Infantry", targetRules: targetRules) / StompWounds("Monster", "Infantry");
+        TestHelpers.AssertRate(ratio, low, high, $"Stomp wounds through \"{targetRules}\"");
     }
 }

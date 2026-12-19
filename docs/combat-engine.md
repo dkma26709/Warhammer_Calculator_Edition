@@ -46,7 +46,7 @@ Each group calls `AttackResolver.ResolveAttacks()`, passing its own Initiative a
 - **Eligible targets:** by Line of Sight, as WAR's STOMP rule has it: a unit whose `UnitConfiguration.LineOfSight` (its type's, or the ridden value when it has a fighting mount) is 1 or less, or 3 or less when the stomper is a Monster
 - **Hits:** each model in the fighting rank (`ModelsInFrontRank`) makes its own Stomp, as WAR's STOMP gives it to "a model with this special rule": the rule's bracket, a fixed count or a roll made for each model. A unit with no models left makes none
 - Wounds at the Strength of the model's body (`UnitConfiguration.BodyProfile`, as for impact hits: a ridden monster's, not its rider's) + the body's Mighty Blow (round 1). The body's rules (`UnitConfiguration.BodyRules`) also decide Flaming Attacks: Azhag the Slaughterer's Mighty Blow (1) is his, not his Skullmuncha's
-- **Saves:** as for impact hits: armour, then the best of the Magical Ward (Magical Attacks leave special attacks unaffected), Dodge and Regeneration (not against Flaming Attacks); no Parry
+- **Saves:** as for impact hits: armour, then the best of the Magical Ward (Magical Attacks leave special attacks unaffected), Dodge and Regeneration (not against Flaming Attacks); no Parry. Elven Grace's Dodge (6+) counts here too, as the Stomp strikes after the target; it does not count against Impact Hits, which land before any blow
 
 ### Phase 5: Combat Resolution
 
@@ -119,7 +119,7 @@ On natural 6 to wound:
 ### 7. Invulnerable Saves
 
 Best of Magical Ward / Regeneration / Parry / Dodge applies (one roll):
-- Every ward save is a Magical Ward in WAR (`ParsedSpecialRules.MagicalWard`): the best of the model's ward, Ethereal's 3+ and Forest Spirit's 5+. Magical Attacks (`HasMagicalAttacks`, Ethereal's included; a mount's attacks when its rider is Ethereal) make it one worse, a 6+ none at all, in close combat and on Deathblows
+- Every ward save is a Magical Ward in WAR (`ParsedSpecialRules.MagicalWard`): the best of the model's ward, Ethereal's 3+, Forest Spirit's 5+ and The Grail Vow's 5+. Magical Attacks (`HasMagicalAttacks`, Ethereal's included; a mount's attacks when its rider is Ethereal) make it one worse, a 6+ none at all, in close combat and on Deathblows
 - Flaming Attacks negate Regeneration
 - KB wounds: no Regeneration
 - Parry doesn't work if attacker S >= defender S + 3

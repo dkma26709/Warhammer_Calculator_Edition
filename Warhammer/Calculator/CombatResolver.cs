@@ -487,7 +487,7 @@ public class CombatResolver
 
         if (!toWoundNeeded.CanSucceed) return 0;
 
-        int ward = AttackResolver.SpecialAttackSave(targetRules, flaming: bodyRules.FlamingAttacks);
+        int ward = AttackResolver.SpecialAttackSave(targetRules, flaming: bodyRules.FlamingAttacks, afterTheTargetStrikes: true);
 
         int baseArmour = targetBaseArmour >= 0 ? targetBaseArmour : _attackResolver.ComputeBaseArmour(target);
 

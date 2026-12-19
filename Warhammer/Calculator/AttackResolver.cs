@@ -287,7 +287,7 @@ public class AttackResolver
 
         if (!toWoundNeeded.CanSucceed) return 0;
 
-        int impactWard = SpecialAttackSave(targetRules, flaming: chargerRules.FlamingAttacks);
+        int impactWard = SpecialAttackSave(targetRules, flaming: chargerRules.FlamingAttacks, afterTheTargetStrikes: false);
 
         int wounds = 0;
         for (int i = 0; i < impactHits; i++)
@@ -601,12 +601,18 @@ public class AttackResolver
     /// <summary>
     /// The save against Impact Hits or a Stomp: the best of the Magical Ward, not lowered (Magical Attacks
     /// leave special attacks unaffected), Dodge, and Regeneration unless the attack is Flaming. No Parry: they hit automatically.
+    /// Elven Grace's Dodge (6+) counts only where the target has struck first (<paramref name="afterTheTargetStrikes"/>): a Stomp, which strikes last, not Impact Hits.
     /// </summary>
-    internal static int SpecialAttackSave(ParsedSpecialRules targetRules, bool flaming)
+    internal static int SpecialAttackSave(ParsedSpecialRules targetRules, bool flaming, bool afterTheTargetStrikes)
     {
         int save = targetRules.MagicalWard ?? 7;
         if (CanDodge(targetRules, attackStrikesFirst: false))
+        {
             save = Math.Min(save, targetRules.Dodge ?? 7);
+            // ELVEN GRACE: Dodge (6+) in close combat, "not against enemies that attack before the model".
+            if (afterTheTargetStrikes && targetRules.ElvenGrace)
+                save = Math.Min(save, 6);
+        }
         if (!flaming)
             save = Math.Min(save, targetRules.Regeneration ?? 7);
         return save;

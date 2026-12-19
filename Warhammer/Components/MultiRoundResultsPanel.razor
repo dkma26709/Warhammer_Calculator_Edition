@@ -87,7 +87,7 @@
                             {
                                 <tr>
                                     <td>@round.Round</td>
-                                    <td class="text-end">@FormatShare(round.PctStillFighting)</td>
+                                    <td class="text-end">@FormatShare(round)</td>
                                     <td class="text-end text-attacker">@($"{round.AvgAttackerModelsRemaining:F1}")</td>
                                     <td class="text-end text-defender">@($"{round.AvgDefenderModelsRemaining:F1}")</td>
                                     <td class="text-end text-attacker">@($"{round.AvgAttackerWounds:F1}")</td>
@@ -111,7 +111,7 @@
                     <h6 class="small mb-0 me-2">
                         Round @round.Round
                         <span class="text-body-secondary fw-normal">
-                            (@round.IterationsReached.ToString("N0") fights still going · @FormatShare(round.PctStillFighting))
+                            (@round.IterationsReached.ToString("N0") fights still going · @FormatShare(round))
                         </span>
                     </h6>
                     <span class="small text-body-secondary">@(IsRoundExpanded(round.Round) ? "▼" : "▶")</span>
@@ -374,9 +374,9 @@
         return Math.Max(1, (int)(percentage / maxPct * maxHeight));
     }
 
-    // A share of all fights; one some fights reached but that rounds to 0 reads "<1%".
-    private static string FormatShare(double pct) =>
-        pct > 0 && pct < 0.5 ? "<1%" : $"{pct:F0}%";
+    // The share of all fights still going in a round; one some fights reached but that rounds to 0 reads "<1%".
+    private static string FormatShare(RoundSummary round) =>
+        round.IterationsReached > 0 && round.PctStillFighting < 0.5 ? "<1%" : $"{round.PctStillFighting:F0}%";
 
     private static string FormatElapsed(long ms) =>
         ms < 1000 ? $"{ms}ms" : $"{ms / 1000.0:F1}s";

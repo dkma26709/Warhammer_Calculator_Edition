@@ -950,4 +950,69 @@ public class AttackResolverTests
 
         TestHelpers.AssertRate((double)KillingBlows(save) / KillingBlows(null), 0.38, 0.62, $"Killing Blows through {save}");
     }
+
+    // ─── Magical Killing Blows, an Ethereal rider's mount, Elven Grace (#92–#94) ──
+
+    // A Killing Blow takes the Magical Ward, which Magical Attacks make one worse: a 3+ ward lets 1 in 3 through, 1 in 2 when magical.
+    [Theory]
+    [InlineData("Killing Blow", 0.25, 0.42)]
+    [InlineData("Killing Blow, Magical Attacks", 0.42, 0.58)]
+    public void KillingBlows_TakeTheMagicalWard_OneWorseAgainstMagicalAttacks(string attackerRules, double low, double high)
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { CombatRound = 1 };
+
+        long KillingBlows(string? defenderRules) => TestHelpers.RunAttackTrials(Iterations, rng =>
+        {
+            var att = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 4, a: 2, specialRules: attackerRules)) { ModelCount = 10, Frontage = 5 };
+            var def = new UnitConfiguration(TestHelpers.MakeUnit(s: 3, t: 3, specialRules: defenderRules)) { ModelCount = 20, Frontage = 5 };
+            return RunSingle(repo, resolver, att, def, context, rng);
+        }).TotalKBWounds;
+
+        TestHelpers.AssertRate((double)KillingBlows("Ward save (3+)") / KillingBlows(null), low, high,
+            $"Killing Blows from \"{attackerRules}\" through a 3+ Magical Ward");
+    }
+
+    // ETHEREAL is whole-model in WAR's Cavalry notes, so an Ethereal rider's mount strikes with Magical Attacks:
+    // a 6+ Magical Ward one worse is none, and its wounds roll exactly as on a model without one.
+    [Fact]
+    public void AnEtherealRidersMount_StrikesWithMagicalAttacks()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { CombatRound = 1 };
+        var warded = new UnitConfiguration(TestHelpers.MakeUnit(ws: 3, t: 3, i: 1, specialRules: "Ward save (6+)")) { ModelCount = 20, Frontage = 5 };
+        var bare = new UnitConfiguration(TestHelpers.MakeUnit(ws: 3, t: 3, i: 1)) { ModelCount = 20, Frontage = 5 };
+
+        for (int seed = 0; seed < 200; seed++)
+            Assert.Equal(
+                RunSingle(repo, resolver, Cavalry("Ethereal"), bare, context, new Random(seed), isMountAttack: true).UnsavedWounds,
+                RunSingle(repo, resolver, Cavalry("Ethereal"), warded, context, new Random(seed), isMountAttack: true).UnsavedWounds);
+
+        // The control: a mortal rider's mount is saved by the 6+ (a ratio of 1.2).
+        long Mortal(UnitConfiguration target) => TestHelpers.RunAttackTrials(Iterations, rng =>
+            RunSingle(repo, resolver, Cavalry(null), target, context, rng, isMountAttack: true)).TotalUnsaved;
+        TestHelpers.AssertGreaterByRatio(Mortal(bare), Mortal(warded), 1.1, "a mortal rider's mount is saved by a 6+ ward");
+    }
+
+    // ELVEN GRACE "cannot be used against enemies that attack before the model", and Impact Hits land before any blow.
+    [Fact]
+    public void ElvenGrace_DoesNotSaveImpactHits()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 };
+
+        long Impact(string? rules) => Enumerable.Range(0, Iterations).Sum(seed =>
+        {
+            var charger = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Cavalry", s: 5, specialRules: "Impact Hits (1)"))
+                { ModelCount = 5, Frontage = 5 };
+            var target = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, specialRules: rules)) { ModelCount = 20, Frontage = 5 };
+            return (long)resolver.ResolveImpactHits(charger, target, context, new Random(seed), resolver.ComputeBaseArmour(target));
+        });
+
+        Assert.True(Impact(null) > 0);
+        Assert.Equal(Impact(null), Impact("Elven Grace"));
+    }
 }

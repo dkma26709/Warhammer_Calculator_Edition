@@ -160,14 +160,14 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 - Special rules from model's normal attacks do NOT apply to Impact Hits (unless specified)
 
 ### Stomp (X)
-- Additional X automatic hits, resolved at model's Strength
+- Additional X automatic hits for each model with the rule in the fighting rank, resolved at model's Strength
 - Always Strikes Last
 - Only against models with Line of Sight ≤ 1 (≤ 3 if stomper is a Monster)
 - Special rules from model's normal attacks do NOT apply to Stomps (unless specified)
 
 ### Multiple Wounds (X)
 - Each unsaved wound becomes X wounds
-- Model cannot take more wounds than remaining on profile
+- A model cannot suffer more wounds than it has on its profile: each unsaved wound is worked out on a model at its starting Wounds, at most what the unit has left (MULTI-WOUND MODELS)
 - Roll separately for each unsaved wound if X is a dice value
 
 ### Fight in Extra Ranks (X)
@@ -191,12 +191,10 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 
 ### Magical Attacks
 - All attacks from spells and magic items are magical
-- Relevant for Ethereal models (different Ward Save vs magical vs mundane)
+- Inflict a -1 penalty to Magical Wards in close combat; special attacks (Impact Hits, Stomps) are unaffected
 
 ### Ethereal
-- Ward Save (2+) against mundane attacks
-- Ward Save (5+) against magical attacks
-- Has Magical Attacks and Unstable
+- Has Magical Attacks, Magical Ward (3+) and Unstable (WAR's ETHEREAL); a magical attack saves on 4+
 
 ### Fear
 - +1 to Combat Resolution if unit contains Fear-causing models
