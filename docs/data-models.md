@@ -81,7 +81,7 @@ Army rules, magic items, lores. Currently loaded but not used in combat simulati
 |-------|-----------|---------|
 | `UnitConfiguration` | `UnitEntry` | User config + computed combat stats (attacks, strength, armour save, ranks, points) |
 | `ParsedSpecialRules` | `UnitEntry.SpecialRules` string | 32 typed properties for combat rules |
-| `ParsedWeaponRules` | `WeaponEntry.SpecialRules` + `Notes` | Weapon modifiers (initiative, extra attacks, MB, FiER, parry) |
+| `ParsedWeaponRules` | `special-rules` + `marks` + `notes` of core-rules.json weapons | Weapon modifiers (initiative, extra attacks, MB, FiER, parry) |
 | `TroopTypeInfo` | `UnitEntry.TroopType` string | Base type enum + combat properties (rank width, support attacks, unit strength) |
 
 ### ParsedSpecialRules — All 32 Properties

@@ -211,7 +211,7 @@ if MightyBlowExcludesLightTargets && target is Infantry/LargeInfantry/Swarms/Shr
     applyWeaponMB = false              (spear/pike restriction)
 ```
 
-Condition is determined from weapon notes: "the model charges" → WhenCharging (lances), "charged to its front" → WhenBeingCharged (spears/pikes). Asterisk on the rule text triggers condition lookup.
+Condition is determined per marked rule: a rule its `marks` give n asterisks takes the condition of the footnote that starts with exactly n asterisks: "the model charges" → WhenCharging (lances), "charged to its front" → WhenBeingCharged (spears/pikes), "first round of close combat" → FirstRound. An unmarked rule always applies; a marked one whose footnote is missing or states none of these fails the load.
 
 ### 4e. Rolling to Hit
 
@@ -460,8 +460,7 @@ The side with higher CR wins the round. Difference = attacker CR - defender CR.
 | Fight in Extra Ranks | Yes | Yes | Best of weapon/unit FiER |
 | Parry (X+) | Yes | Yes | Weapon Parry checked; shield/buckler Parry requires hand weapon |
 | Requires Two Hands | Yes | **No** | Parsed but no equipment restriction enforced |
-| ChargedToFrontInitiativeBonus | Yes | Yes | Spear/Pike: +1 extra I when being charged |
-| InitiativeModCondition | Yes | Yes | `WeaponCondition` enum: Always / WhenCharging / WhenBeingCharged |
+| InitiativeModCondition | Yes | Yes | `WeaponCondition` enum: Always / WhenCharging / WhenBeingCharged / FirstRound; spear, pike, polearm = FirstRound |
 | MightyBlowCondition | Yes | Yes | Same enum; lances = WhenCharging, spears = WhenBeingCharged |
 | MightyBlowExcludesLightTargets | Yes | Yes | Spear/Pike: MB skips Infantry, Large Infantry, Swarms, Shrines |
 

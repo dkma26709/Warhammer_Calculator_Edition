@@ -78,6 +78,41 @@ public class WarCoreRulesTests
     }
 
     [Fact]
+    public void ThePike_TakesEachConditionFromItsOwnFootnote()
+    {
+        // "Initiative (+2)**" and "Mighty Blow (1)*": each takes the footnote with as many asterisks.
+        var pike = Repo.GetWeapon(CloseCombatWeaponKey.Pike)!;
+
+        Assert.Equal(new WeaponStrength.AsUser(), pike.Strength);
+        Assert.Equal(3, pike.Rules.FightInExtraRanks);
+        Assert.Equal(2, pike.Rules.InitiativeMod);
+        Assert.Equal(WeaponCondition.FirstRound, pike.Rules.InitiativeModCondition);
+        Assert.Equal(1, pike.Rules.MightyBlow);
+        Assert.Equal(WeaponCondition.WhenBeingCharged, pike.Rules.MightyBlowCondition);
+        Assert.True(pike.Rules.MightyBlowExcludesLightTargets);
+    }
+
+    [Fact]
+    public void ThePolearm_IsAsUserPlusOne_WithAFirstRoundInitiativeBonus()
+    {
+        var polearm = Repo.GetWeapon(CloseCombatWeaponKey.Polearm)!;
+
+        Assert.Equal(new WeaponStrength.Modifier(1), polearm.Strength);
+        Assert.Equal(1, polearm.Rules.InitiativeMod);
+        Assert.Equal(WeaponCondition.FirstRound, polearm.Rules.InitiativeModCondition);
+        Assert.True(polearm.Rules.RequiresTwoHands);
+    }
+
+    [Fact]
+    public void TwoHandWeapons_GiveAnExtraAttackAndParry()
+    {
+        var weapons = Repo.GetWeapon(CloseCombatWeaponKey.TwoAdditionalHandWeapons)!;
+
+        Assert.Equal(1, weapons.Rules.ExtraAttacks);
+        Assert.Equal(6, weapons.Rules.Parry);
+    }
+
+    [Fact]
     public void TheHeavyLance_BitesOnlyOnTheCharge()
     {
         var lance = Repo.GetWeapon(CloseCombatWeaponKey.HeavyLance)!;
@@ -87,6 +122,29 @@ public class WarCoreRulesTests
         Assert.Equal(WeaponCondition.WhenCharging, lance.Rules.MightyBlowCondition);
         Assert.Equal(2, lance.Rules.InitiativeMod);
         Assert.Equal(WeaponCondition.WhenCharging, lance.Rules.InitiativeModCondition);
+    }
+
+    [Fact]
+    public void TheLightLance_BitesOnlyOnTheCharge()
+    {
+        var lance = Repo.GetWeapon(CloseCombatWeaponKey.LightLance)!;
+
+        Assert.Equal(new WeaponStrength.AsUser(), lance.Strength);
+        Assert.Equal(1, lance.Rules.MightyBlow);
+        Assert.Equal(WeaponCondition.WhenCharging, lance.Rules.MightyBlowCondition);
+        Assert.Equal(1, lance.Rules.InitiativeMod);
+        Assert.Equal(WeaponCondition.WhenCharging, lance.Rules.InitiativeModCondition);
+    }
+
+    [Fact]
+    public void TheFlail_IsMightyBlowTwo_Always()
+    {
+        var flail = Repo.GetWeapon(CloseCombatWeaponKey.Flail)!;
+
+        Assert.Equal(2, flail.Rules.MightyBlow);
+        Assert.Equal(WeaponCondition.Always, flail.Rules.MightyBlowCondition);
+        Assert.True(flail.Rules.RequiresTwoHands);
+        Assert.Equal(0, flail.Rules.InitiativeMod);
     }
 
     [Fact]

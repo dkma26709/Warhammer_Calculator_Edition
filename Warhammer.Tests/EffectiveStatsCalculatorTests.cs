@@ -153,6 +153,24 @@ public class EffectiveStatsCalculatorTests
             stats.EffectiveInitiative);
     }
 
+    // Nine Bulls three wide: 3 × A3 in front and 3 × 3 supporting make 18. Additional hand weapons
+    // give each Bull A4, so the front rank makes 12; the supporting rank stays at Monstrous
+    // Infantry's cap of 3 each, so 21.
+    [Fact]
+    public async Task BullsWithAdditionalHandWeapons_GainOneAttackPerFrontRankModel()
+    {
+        var bulls = await Picked(FactionKey.OgreKingdoms, "Bulls");
+        bulls.ModelCount = 9;
+        bulls.Frontage = 3;
+        var (greatswords, _) = await Matchup();
+
+        Assert.Equal(18, Calculator.Compute(bulls, greatswords, ChargeState.Neither, isAttackerSide: true).TotalAttacks);
+
+        bulls.FightWith(CloseCombatWeaponKey.TwoAdditionalHandWeapons);
+
+        Assert.Equal(21, Calculator.Compute(bulls, greatswords, ChargeState.Neither, isAttackerSide: true).TotalAttacks);
+    }
+
     [Fact]
     public async Task OnlyTheChargingSide_ReportsCharging()
     {
