@@ -71,7 +71,7 @@ Warhammer/                  # Main Blazor WASM project (also contains Warhammer.
 │   ├── CombatEngine.cs         # Monte Carlo orchestrator; entry point Simulate(...)
 │   ├── CombatResolver.cs       # Single-round resolution; PrepareAttackGroups + ResolveRound
 │   ├── AttackResolver.cs       # To-hit → to-wound → saves; special rule handling (biggest file)
-│   ├── BreakTestResolver.cs    # Break tests (Ld, steadfast, stubborn, ...)
+│   ├── BreakTestResolver.cs    # Break tests (Ld, Steadfast on ranks after the first, Stubborn, ...)
 │   ├── FleeAndPursueResolver.cs
 │   ├── BaseContactCalculator.cs # Geometric models-in-contact math
 │   ├── DiceRoller.cs

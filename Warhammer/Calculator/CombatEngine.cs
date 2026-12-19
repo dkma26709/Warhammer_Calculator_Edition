@@ -289,10 +289,14 @@ public class CombatEngine
                             bool attackerLost = crDiff < 0;
                             var loserState = attackerLost ? ref attackerState : ref defenderState;
                             var loserUnit = attackerLost ? attacker : defender;
-                            int loserRanks = loserUnit.CompleteRanks(loserState.CurrentModelCount);
                             var winnerUnit = attackerLost ? defender : attacker;
                             var winnerState = attackerLost ? ref defenderState : ref attackerState;
-                            int winnerRanks = winnerUnit.CompleteRanks(winnerState.CurrentModelCount);
+
+                            // Steadfast compares complete ranks after the first, which a charge can add to.
+                            int loserRanks = loserUnit.SteadfastRanks(loserState.CurrentModelCount,
+                                roundContext.IsCharging(isAttackerSide: attackerLost), testing: true);
+                            int winnerRanks = winnerUnit.SteadfastRanks(winnerState.CurrentModelCount,
+                                roundContext.IsCharging(isAttackerSide: !attackerLost), testing: false);
 
                             // Track who was tested
                             if (attackerLost) roundAttTested[ri]++;

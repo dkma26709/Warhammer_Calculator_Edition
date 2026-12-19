@@ -120,7 +120,8 @@ name in an entry's `troopType`, Large Infantry among them, parses as Infantry.
   ranks (`UnitConfiguration.CompleteRanks`, which the rank bonus and Steadfast count). A unit
   narrower than that, a lone character at frontage 1 among them, has no rank bonus and no ranks
   for Steadfast. Null ("none") means the type forms no ranks (`FormsRanks` false): no rank bonus,
-  no ranks for Steadfast, and a frontage of 1.
+  no ranks for Steadfast, and a frontage of 1. A unit in Lance Formation counts its ranks with
+  Monstrous Cavalry's width instead (`TroopTypeInfo.LanceFormationRankWidth`).
 - Supporting attacks: a bare number in the file is the rider's and the no-split figure alike; an
   object gives `rider`, `mount` and `without-split-profile`; null (no section) is 0 throughout.
   `MaxSupportingAttacks` is the rider's, `MountSupportingAttacks` the mount's (0 in every WAR type),

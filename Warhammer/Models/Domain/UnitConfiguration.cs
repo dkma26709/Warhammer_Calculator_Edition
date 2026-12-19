@@ -1048,11 +1048,27 @@ public class UnitConfiguration
     /// <summary>Full rows, for supporting attacks; the rank bonus and Steadfast count <see cref="CompleteRanks"/>.</summary>
     public int Ranks => Frontage > 0 ? ModelCount / Frontage : 1;
 
-    /// <summary>COMPLETE RANKS: full rows plus a rear rank of the type's rank width; 0 if narrower or rankless.</summary>
-    public int CompleteRanks(int models) =>
-        TroopType.FormsRanks && Frontage > 0 && Frontage >= TroopType.MinRankWidth
-            ? models / Frontage + (models % Frontage >= TroopType.MinRankWidth ? 1 : 0)
-            : 0;
+    /// <summary>COMPLETE RANKS: full rows plus a rear rank of the rank width; 0 if narrower or rankless.</summary>
+    public int CompleteRanks(int models)
+    {
+        if (!TroopType.FormsRanks || Frontage <= 0) return 0;
+        int width = RankWidth;
+        return Frontage >= width ? models / Frontage + (models % Frontage >= width ? 1 : 0) : 0;
+    }
+
+    // The models a complete rank needs: Monstrous Cavalry's in Lance Formation, else (or with no width set) the troop type's.
+    private int RankWidth => InLanceFormation && TroopType.LanceFormationRankWidth > 0
+        ? TroopType.LanceFormationRankWidth
+        : TroopType.MinRankWidth;
+
+    // THE LANCE FORMATION: "if a unit is ever wider than three models, it no longer counts as being in Lance Formation".
+    private const int LanceFormationMaxWidth = 3;
+
+    // THE LANCE FORMATION: "every rider that gets to fight can make up to 2 Supporting Attacks rather than 1".
+    private const int LanceSupportingAttacks = 2;
+
+    /// <summary>THE LANCE FORMATION: the unit has the rule and stands at most three models wide.</summary>
+    public bool InLanceFormation => EffectiveSpecialRules.LanceFormation && Frontage <= LanceFormationMaxWidth;
 
     // EXTRA RANKS: +1 per complete rank behind the first, to +3, or +2 in a turn the unit charged.
     private const int MaxRankBonus = 3;
@@ -1064,6 +1080,18 @@ public class UnitConfiguration
     /// <summary>The rank bonus claimed this turn: <see cref="RankBonus"/>, at most +2 if the unit charged.</summary>
     public int RankBonusFor(bool charging) =>
         charging ? Math.Min(RankBonus, MaxChargingRankBonus) : RankBonus;
+
+    /// <summary>Steadfast's figure: complete ranks after the first, for the unit taking the Break test (<paramref name="testing"/>) or the enemy it must beat.</summary>
+    public int SteadfastRanks(int models, bool charging, bool testing)
+    {
+        int ranks = CompleteRanks(models);
+        // OGRE CHARGE: "one more rank than their actual number for the purpose of determining Steadfast in any turn that they charge".
+        if (charging && EffectiveSpecialRules.OgreCharge) ranks++;
+        int afterFirst = Math.Max(0, ranks - 1);
+        // THE LANCE FORMATION: "count each of their ranks as double" for its own Steadfast on the charge; after Ogre Charge's rank if both.
+        if (charging && testing && InLanceFormation) afterFirst *= 2;
+        return afterFirst;
+    }
 
     /// <summary>
     /// One model's Unit Strength under its troop type: a value, or a factor on the larger
@@ -1131,8 +1159,8 @@ public class UnitConfiguration
         // Fight in Extra Ranks (unit special rules + weapon, use best)
         int extraRanks = Math.Max(rules.FightInExtraRanks ?? 0, weaponFiER);
 
-        // Lance Formation: FiER(1) and 3 supporting attacks on charge
-        bool lanceCharging = isCharging && rules.LanceFormation;
+        // Lance Formation: FiER(1) and up to 2 supporting attacks per rider, on the charge and only in formation
+        bool lanceCharging = isCharging && InLanceFormation;
         if (lanceCharging)
             extraRanks = Math.Max(extraRanks, 1);
 
@@ -1143,7 +1171,8 @@ public class UnitConfiguration
         int typeSupportAttacks = HasMount
             ? TroopType.MaxSupportingAttacks
             : TroopType.NonSplitSupportingAttacks;
-        int maxSupportAttacks = lanceCharging ? 3 : typeSupportAttacks;
+        // "up to 2 Supporting Attacks rather than 1": the lance raises the type's figure, never lowers it.
+        int maxSupportAttacks = lanceCharging ? Math.Max(typeSupportAttacks, LanceSupportingAttacks) : typeSupportAttacks;
         int supportAttacksPerModel = Math.Min(attacks, maxSupportAttacks);
         int supportingModels = actualSupportRanks * Frontage;
         int supportAttacks = supportingModels * supportAttacksPerModel;

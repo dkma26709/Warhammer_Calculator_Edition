@@ -317,6 +317,7 @@ public class UnitConfiguration
     public int CompleteRanks(int models);       // full rows + a rear rank of >= min width, if the type forms ranks and frontage >= min width
     public int RankBonus { get; }               // min(CompleteRanks(ModelCount) - 1, 3)
     public int RankBonusFor(bool charging);     // RankBonus, at most 2 for a unit that charged
+    public int SteadfastRanks(int models, bool charging, bool testing); // complete ranks after the first, + Ogre Charge / Lance Formation
     public int ModelsInBaseContact(UnitConfiguration opponent);
     public int TotalAttacks(UnitConfiguration opponent, bool isCharging);
 }

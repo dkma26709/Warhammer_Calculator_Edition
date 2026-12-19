@@ -1,6 +1,7 @@
 using Warhammer.Calculator;
 using Warhammer.Calculator.Models;
 using Warhammer.Models.Domain;
+using Warhammer.Models.Json;
 
 namespace Warhammer.Tests;
 
@@ -168,6 +169,72 @@ public class MultiRoundCombatTests
             $"Round 1 stats should be similar: single={singleAvg}, multi={multiAvg}");
     }
 
+    // OGRE CHARGE: charging Ogres count one more rank, so the Infantry they beat lose their Steadfast.
+    [Fact]
+    public void Steadfast_ChargingOgres_DenyTheDefeatedInfantryTheirSteadfast()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var engine = new CombatEngine(repo);
+
+        // A0 on both sides and S1 impact hits that cannot wound T10, so the result is 4 to 2 with or without Ogre Charge.
+        UnitConfiguration Bulls(string? rules) =>
+            new(TestHelpers.MakeUnit(troopType: "Monstrous Infantry", s: 1, a: 0, specialRules: rules,
+                unitSize: "3+", baseSize: "40x40")) { ModelCount = 6, Frontage = 3, HasStandardBearer = true };
+        UnitConfiguration Infantry() =>
+            new(TestHelpers.MakeUnit(t: 10, a: 0, ld: 7, unitSize: "15+")) { ModelCount = 15, Frontage = 5 };
+        var charge = new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 };
+
+        var withOgreCharge = engine.SimulateMultiRound(Bulls("Ogre Charge"), Infantry(), charge,
+            maxRounds: 1, iterations: 2_000, seed: 1).RoundSummaries[0];
+        var without = engine.SimulateMultiRound(Bulls(null), Infantry(), charge,
+            maxRounds: 1, iterations: 2_000, seed: 1).RoundSummaries[0];
+
+        Assert.Equal(0, withOgreCharge.AvgAttackerWounds);
+        Assert.Equal(4, withOgreCharge.AvgAttackerCombatRes);
+        Assert.Equal(2, withOgreCharge.AvgDefenderCombatRes);
+        Assert.Equal(4, without.AvgAttackerCombatRes);
+        Assert.Equal(100, withOgreCharge.DefenderTestedPct);
+        Assert.Equal(100, without.DefenderTestedPct);
+        // 2 ranks after the first against the Ogres' 1 + 1: Ld 7 - 2, fleeing on 26 in 36.
+        TestHelpers.AssertRate(withOgreCharge.DefenderFledPct, 65, 80, "Not Steadfast against charging Ogres");
+        // Against 1 without Ogre Charge: Steadfast on Ld 7, fleeing on 15 in 36.
+        TestHelpers.AssertRate(without.DefenderFledPct, 35, 49, "Steadfast without Ogre Charge");
+    }
+
+    // THE LANCE FORMATION: charging knights that lose count their own ranks after the first double.
+    [Fact]
+    public void Steadfast_ChargingLance_DoublesItsRanksWhenItLoses()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var engine = new CombatEngine(repo);
+
+        // A0 riders on A0 horses against A0 Infantry: only ranks, standard and charge decide.
+        var horse = new ProfileEntry { Name = "Warhorse", M = 8, WS = 3, S = 3, T = 3, W = 1, I = 3, A = 0 };
+        UnitConfiguration Knights() =>
+            new(TestHelpers.MakeUnit(troopType: "Cavalry", a: 0, ld: 7, specialRules: "Lance Formation",
+                unitSize: "3+", baseSize: "25x50", mountProfile: horse)) { ModelCount = 9, Frontage = 3 };
+        UnitConfiguration Infantry() =>
+            new(TestHelpers.MakeUnit(a: 0, unitSize: "20+")) { ModelCount = 20, Frontage = 5, HasStandardBearer = true };
+
+        var charging = engine.SimulateMultiRound(Knights(), Infantry(),
+            new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 },
+            maxRounds: 1, iterations: 2_000, seed: 1).RoundSummaries[0];
+        var notCharging = engine.SimulateMultiRound(Knights(), Infantry(),
+            new CombatContext { Charge = ChargeState.Neither, CombatRound = 1 },
+            maxRounds: 1, iterations: 2_000, seed: 1).RoundSummaries[0];
+
+        // Charging: ranks +2 (three ranks three wide, capped at +2) and charge +1 = 3, against ranks +3 and standard +1 = 4.
+        Assert.Equal(3, charging.AvgAttackerCombatRes);
+        Assert.Equal(4, charging.AvgDefenderCombatRes);
+        Assert.Equal(100, charging.AttackerTestedPct);
+        // 2 after the first, doubled to 4, beat the Infantry's 3: Steadfast on Ld 7, fleeing on 15 in 36.
+        TestHelpers.AssertRate(charging.AttackerFledPct, 35, 49, "Steadfast charging in Lance Formation");
+
+        // Not charging: 2 against 4, and 2 after the first do not beat 3: Ld 7 - 2, fleeing on 26 in 36.
+        Assert.Equal(2, notCharging.AvgAttackerCombatRes);
+        Assert.Equal(100, notCharging.AttackerTestedPct);
+        TestHelpers.AssertRate(notCharging.AttackerFledPct, 65, 80, "Not Steadfast without the charge");
+    }
 }
 
 /// <summary>

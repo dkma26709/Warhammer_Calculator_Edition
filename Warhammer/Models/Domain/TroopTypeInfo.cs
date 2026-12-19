@@ -109,6 +109,9 @@ public record TroopTypeInfo
     /// <summary>Models wide for a complete rank, and the default frontage: 1 where the type forms no ranks.</summary>
     public int MinRankWidth { get; init; }
 
+    /// <summary>Monstrous Cavalry's rank width, whose rules for ranks THE LANCE FORMATION has a unit in formation follow.</summary>
+    public int LanceFormationRankWidth { get; init; }
+
     /// <summary>
     /// Supporting attacks the rider may make. For a model with no mount profile the engine
     /// uses <see cref="NonSplitSupportingAttacks"/> instead, which can be a different figure.
@@ -210,6 +213,7 @@ public record TroopTypeInfo
             IntrinsicArmourSave = intrinsicArmour,
             FormsRanks = figures.Ranks.HasValue,
             MinRankWidth = figures.Ranks ?? 1,
+            LanceFormationRankWidth = rules?.Invoke(BaseTroopType.MonstrousCavalry).Ranks ?? figures.Ranks ?? 1,
             MaxSupportingAttacks = figures.SupportingAttacks,
             MountSupportingAttacks = figures.MountSupportingAttacks,
             NonSplitSupportingAttacks = figures.NonSplitSupportingAttacks,

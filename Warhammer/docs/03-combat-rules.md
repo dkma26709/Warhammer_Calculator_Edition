@@ -207,6 +207,11 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 - Ignores the effects of the named rule
 - Immunity (Psychology) = Immune to Panic, Fear, Terror; auto-pass Psychology tests
 
+### Steadfast
+- A defeated unit with more complete ranks after the first than every enemy unit in base contact tests on its unmodified Leadership
+- Ogre Charge: one more rank in a turn the unit charges, both when it tests and as the figure a defeated enemy must beat
+- Lance Formation: in a turn it charges, a unit in formation counts its own ranks after the first double when it tests
+
 ### Stubborn
 - Always Steadfast (regardless of ranks or disruption)
 - Relevant for Break tests (Iteration 3)
