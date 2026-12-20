@@ -171,6 +171,20 @@ public class EffectiveStatsCalculatorTests
         Assert.Equal(21, Calculator.Compute(bulls, greatswords, ChargeState.Neither, isAttackerSide: true).TotalAttacks);
     }
 
+    // INVULNERABLE SAVES combine: Forest Spirit's 5+ and a 6+ make a 4+, which MAGICAL ATTACKS make a 5+.
+    [Theory]
+    [InlineData(null, 4)]
+    [InlineData("Magical Attacks", 5)]
+    public void CombinedWards_AreTheWardStated_OneWorseAgainstMagicalAttacks(string? opponentRules, int ward)
+    {
+        var dryads = new UnitConfiguration(TestHelpers.MakeUnit(specialRules: "Forest Spirit, Magical Ward (6+)"))
+            { ModelCount = 10, Frontage = 5 };
+        var opponent = new UnitConfiguration(TestHelpers.MakeUnit(specialRules: opponentRules))
+            { ModelCount = 10, Frontage = 5 };
+
+        Assert.Equal(ward, Calculator.Compute(dryads, opponent, ChargeState.Neither, isAttackerSide: true).WardSave);
+    }
+
     [Fact]
     public async Task OnlyTheChargingSide_ReportsCharging()
     {

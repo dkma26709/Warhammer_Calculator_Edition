@@ -275,6 +275,41 @@ public class SpecialRulesParsingTests
         Assert.False(rules.HasMagicalAttacks);
     }
 
+    // DAEMONIC, in all three armies that have it: "the ... Magical Attacks, Magical Ward (5+) ... special rules".
+    [Fact]
+    public void Daemonic_HasMagicalAttacks_AndAMagicalWardOf5()
+    {
+        var rules = ParsedSpecialRules.Parse("Daemonic");
+        Assert.True(rules.HasMagicalAttacks);
+        Assert.Equal(5, rules.MagicalWard);
+    }
+
+    // HELLBOUND: "the Fear, Magical Attacks and Magical Ward (6+) special rules".
+    [Fact]
+    public void Hellbound_HasFear_MagicalAttacks_AndAMagicalWardOf6()
+    {
+        var rules = ParsedSpecialRules.Parse("Hellbound");
+        Assert.True(rules.Fear);
+        Assert.True(rules.HasMagicalAttacks);
+        Assert.Equal(6, rules.MagicalWard);
+    }
+
+    // INVULNERABLE SAVES "may be combined with other invulnerable saves", never better than 4+ by combining;
+    // the Grail Vow raises the Blessing of the Lady's Magical Ward (6+) to 5+ rather than adding a second ward.
+    [Theory]
+    [InlineData("Forest Spirit, Magical Ward (6+)", 4)]
+    [InlineData("Blessing of the Lady", 6)]
+    [InlineData("Blessing of the Lady, The Grail Vow", 5)]
+    [InlineData("Blessing of the Lady, The Grail Vow, Magical Ward (6+)", 4)]
+    [InlineData("The Grail Vow", 5)]
+    [InlineData("Ethereal, Magical Ward (6+)", 3)]
+    [InlineData("Daemonic, Daemon of Tzeentch", 4)]
+    [InlineData("Ward save (5+), Ward save (6+)", 4)]
+    public void MagicalWard_CombinesTheModelsWards(string text, int ward)
+    {
+        Assert.Equal(ward, ParsedSpecialRules.Parse(text).MagicalWard);
+    }
+
     [Fact]
     public void MagicalWard_NoneWithoutAWard()
     {

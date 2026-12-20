@@ -1015,4 +1015,159 @@ public class AttackResolverTests
         Assert.True(Impact(null) > 0);
         Assert.Equal(Impact(null), Impact("Elven Grace"));
     }
+
+    // ─── Review of PR #98: Daemonic, Elven Grace, Flaming special attacks, Primal Fury ──
+
+    // DAEMONIC gives Magical Attacks, which make a 3+ Magical Ward a 4+: half the wounds get through, not a third.
+    // Combined wards are lowered as one: Forest Spirit's 5+ and a 6+ make a 4+, a 5+ against Magical Attacks.
+    [Theory]
+    [InlineData("Daemonic", "Magical Ward (3+)", 0.5)]
+    [InlineData(null, "Magical Ward (3+)", 0.333)]
+    [InlineData("Magical Attacks", "Forest Spirit, Magical Ward (6+)", 0.667)]
+    [InlineData(null, "Forest Spirit, Magical Ward (6+)", 0.5)]
+    public void TheMagicalWard_IsOneWorseAgainstMagicalAttacks(string? attackerRules, string wards, double kept)
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { CombatRound = 1 };
+
+        long Unsaved(string? defenderRules) => TestHelpers.RunAttackTrials(Iterations, rng =>
+        {
+            var att = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 6, a: 2, specialRules: attackerRules)) { ModelCount = 10, Frontage = 5 };
+            var def = new UnitConfiguration(TestHelpers.MakeUnit(ws: 1, t: 3, specialRules: defenderRules)) { ModelCount = 20, Frontage = 5 };
+            return RunSingle(repo, resolver, att, def, context, rng);
+        }).TotalUnsaved;
+
+        TestHelpers.AssertRate((double)Unsaved(wards) / Unsaved(null), kept - 0.07, kept + 0.07,
+            $"wounds from \"{attackerRules}\" through \"{wards}\"");
+    }
+
+    // ELVEN GRACE "cannot be used against enemies that attack before the model": strike order decides, not Initiative
+    // alone, and blows struck together are not struck before. Its Dodge (6+) lets about 5 wounds in 6 through.
+    [Theory]
+    [InlineData(5, "Always Strikes Last", 4, null)]   // the I5 attacker strikes last
+    [InlineData(5, null, 3, "Always Strikes First")]  // the I3 elves strike first
+    [InlineData(4, null, 4, null)]                    // equal Initiative: simultaneous
+    public void ElvenGrace_DodgesAnAttackerThatDoesNotStrikeBeforeTheElves(int attackerI, string? attackerRules, int elfI, string? elfRules)
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { CombatRound = 1 };
+
+        long Unsaved(string? rules) => TestHelpers.RunAttackTrials(Iterations, rng =>
+        {
+            var att = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 6, i: attackerI, a: 2, specialRules: attackerRules)) { ModelCount = 10, Frontage = 5 };
+            var def = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, i: elfI, specialRules: rules)) { ModelCount = 20, Frontage = 5 };
+            return RunSingle(repo, resolver, att, def, context, rng);
+        }).TotalUnsaved;
+
+        string graced = elfRules == null ? "Elven Grace" : $"Elven Grace, {elfRules}";
+        TestHelpers.AssertRate((double)Unsaved(graced) / Unsaved(elfRules), 0.76, 0.90, "wounds through Elven Grace's Dodge (6+)");
+    }
+
+    // An I5 attacker strikes before I4 elves, so Elven Grace saves nothing: its wounds roll exactly as on elves without it.
+    [Fact]
+    public void ElvenGrace_DoesNotDodgeAnAttackerThatStrikesBeforeTheElves()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { CombatRound = 1 };
+        var att = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 6, i: 5, a: 2)) { ModelCount = 10, Frontage = 5 };
+        var graced = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, i: 4, specialRules: "Elven Grace")) { ModelCount = 20, Frontage = 5 };
+        var plain = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, i: 4)) { ModelCount = 20, Frontage = 5 };
+
+        for (int seed = 0; seed < 200; seed++)
+            Assert.Equal(RunSingle(repo, resolver, att, plain, context, new Random(seed)).UnsavedWounds,
+                RunSingle(repo, resolver, att, graced, context, new Random(seed)).UnsavedWounds);
+    }
+
+    // FLAMING ATTACKS leave "special attacks ... unaffected", and IMPACT HITS take none of the model's attack rules:
+    // Regeneration (4+) saves a Flaming model's Impact Hits as anyone's, about half of them.
+    [Fact]
+    public void ImpactHits_AreNotFlamingAttacks()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 };
+
+        long Wounds(string chargerRules, string? targetRules) => Enumerable.Range(0, Iterations).Sum(seed =>
+        {
+            var charger = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Cavalry", s: 5, specialRules: chargerRules))
+                { ModelCount = 5, Frontage = 5 };
+            var target = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, specialRules: targetRules)) { ModelCount = 20, Frontage = 5 };
+            return (long)resolver.ResolveImpactHits(charger, target, context, new Random(seed), resolver.ComputeBaseArmour(target));
+        });
+
+        long flaming = Wounds("Impact Hits (1), Flaming Attacks", "Regeneration (4+)");
+        Assert.Equal(Wounds("Impact Hits (1)", "Regeneration (4+)"), flaming);
+        TestHelpers.AssertRate((double)flaming / Wounds("Impact Hits (1)", null), 0.42, 0.58, "impact hits a regenerating model fails to save");
+    }
+
+    // Serves the scripted dice in order, then the fallback for every later roll.
+    private sealed class ScriptedDice(int fallback, params int[] rolls) : Random
+    {
+        private int _next;
+        public override int Next(int minValue, int maxValue) => _next < rolls.Length ? rolls[_next++] : fallback;
+    }
+
+    // Gors (WS4, A1, Ld 7), five wide, with the given rules.
+    private static UnitConfiguration Gors(string rules, int models = 20) =>
+        new(TestHelpers.MakeUnit(name: "Gor", ws: 4, a: 1, ld: 7, specialRules: rules)) { ModelCount = models, Frontage = 5 };
+
+    // The unit's attacks in the given round against thirty unarmoured WS4 models; Primal Fury's 2D6 are the first two dice.
+    private static AttackResult Strike(UnitConfiguration attacker, int round, Random dice)
+    {
+        var target = new UnitConfiguration(TestHelpers.MakeUnit(ws: 4, t: 3)) { ModelCount = 30, Frontage = 5 };
+        return RunSingle(TestHelpers.Repo, new AttackResolver(TestHelpers.Repo), attacker, target,
+            new CombatContext { CombatRound = round }, dice);
+    }
+
+    // PRIMAL FURY tests "at the beginning of each round", and HATRED gained after the first round re-rolls as in the first.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void PrimalFury_PassedInALaterRound_RerollsMisses(int round)
+    {
+        // 2 + 3 passes on Ld 7: the one attack misses on a 1 and its re-roll hits on a 6.
+        Assert.Equal(1, Strike(Gors("Primal Fury", models: 1), round, new ScriptedDice(1, 2, 3, 1, 6)).TotalHits);
+        // 4 + 4 fails, and the miss stands.
+        Assert.Equal(0, Strike(Gors("Primal Fury", models: 1), round, new ScriptedDice(1, 4, 4, 1, 6)).TotalHits);
+    }
+
+    // Every attack hits on the fallback 6, so the hits count the attacks. FRENZY's +1 Attack (a further +1 from a
+    // second source) counts like any other: in full in the front rank, at most Infantry's 1 in the supporting rank.
+    [Theory]
+    [InlineData("Primal Fury", 2, 2, 5 * 2 + 5 * 1)]          // a passed double other than 1-1 gives Frenzy
+    [InlineData("Primal Fury", 1, 1, 5 * 2 + 5 * 1)]
+    [InlineData("Primal Fury", 3, 4, 5 * 1 + 5 * 1)]          // passed without a double: Hatred only
+    [InlineData("Primal Fury", 4, 4, 5 * 1 + 5 * 1)]          // a failed double gives nothing
+    [InlineData("Frenzy, Primal Fury", 3, 3, 5 * 3 + 5 * 1)]  // Frenzy from two sources
+    [InlineData("Frenzy, Primal Fury", 3, 4, 5 * 2 + 5 * 1)]
+    public void PrimalFury_FrenzyAddsAnAttack_SupportingModelsOnlyToTheirCap(string rules, int d1, int d2, int attacks)
+    {
+        Assert.Equal(attacks, Strike(Gors(rules), 2, new ScriptedDice(6, d1, d2)).TotalHits);
+    }
+
+    // LEADERSHIP TESTS: a unit with a Leadership of "-" automatically fails, double 1s included.
+    [Fact]
+    public void PrimalFury_NeverPassesOnALeadershipOfDash()
+    {
+        var gor = TestHelpers.MakeUnit(name: "Gor", ws: 4, a: 1, specialRules: "Primal Fury");
+        var dashed = new UnitConfiguration(gor with { BaseModel = gor.BaseModel with { Stats = gor.BaseModel.Stats with { Ld = null } } })
+            { ModelCount = 20, Frontage = 5 };
+
+        Assert.Equal(5 * 1 + 5 * 1, Strike(dashed, 1, new ScriptedDice(6, 1, 1)).TotalHits);
+    }
+
+    // SPLIT PROFILE: "The mount's Leadership is never used", so the riders test on their own.
+    [Fact]
+    public void PrimalFury_NeverTestsOnTheMountsLeadership()
+    {
+        var riders = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Cavalry", ws: 4, a: 1, ld: 3, specialRules: "Primal Fury",
+            unitSize: "5+", baseSize: "25x50", mountProfile: new ProfileEntry { Name = "Steed", M = 8, WS = 3, S = 3, T = 3, W = 1, I = 3, A = 1, Ld = 8 }))
+            { ModelCount = 5, Frontage = 5 };
+
+        // 3 + 3 fails the riders' Ld 3, though within the steeds' Ld 8: no Frenzy (a pass on this double would give it), one Attack each.
+        Assert.Equal(5 * 1, Strike(riders, 1, new ScriptedDice(6, 3, 3)).TotalHits);
+    }
 }

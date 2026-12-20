@@ -59,8 +59,8 @@ A single round of close combat between two units proceeds as follows:
 - **Parry (X+)**: Ward save in close combat (front arc only, not if attacker S is +3 over model S)
 
 ### 7. Ward Saves / Regeneration
-- **Ward Save (X+)**: After armour save fails, roll ward save. NOT negated by Flaming or KB.
-- **Regeneration (X+)**: Grants a Ward Save. **Negated by** Flaming Attacks, Killing Blow (including Heroic KB), and Unstable wounds. If model has both Ward Save and Regeneration, use the better value (don't stack).
+- **Ward Save (X+)**: After armour save fails, roll ward save. NOT negated by Flaming or KB. A model's ward saves combine, never better than 4+ by combining (WAR's INVULNERABLE SAVES).
+- **Regeneration (X+)**: Grants a Ward Save. **Negated by** Flaming Attacks (not on Impact Hits or Stomps, which Flaming Attacks leave unaffected), Killing Blow (including Heroic KB), and Unstable wounds. If model has both Ward Save and Regeneration, use the better value (don't stack).
 - **Dodge (X+)**: Ward save against attacks to front arc. Cumulative with other Dodge. Cannot be used vs Magical Attacks that hit automatically, attacks with ASF, or if model has ASL.
 
 ### 8. Apply Wounds
@@ -107,14 +107,16 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 - Grants a Ward Save of the indicated value
 - **IS a Ward Save** — take best of Ward Save or Regeneration, don't stack (per `wap-rules.md`)
 - Cumulative with other Regeneration sources
-- **Negated by**: Flaming Attacks, Killing Blow (including Heroic KB), Unstable wounds
+- **Negated by**: Flaming Attacks (not on Impact Hits or Stomps, special attacks they leave unaffected), Killing Blow (including Heroic KB), Unstable wounds
 
 ### Ward Save (X+)
 - After-armour save
 - **NOT negated** by Flaming Attacks or Killing Blow (per `wap-rules.md`)
+- Combines with the model's other ward saves (Magical Wards in WAR), each adding 7 minus its value; combining never gives better than 4+, and a single listed ward keeps its value (WAR's INVULNERABLE SAVES)
 
 ### Hatred
 - Re-roll all failed To Hit in first round of close combat
+- Gained in a later round (Beastmen's Primal Fury), that round counts as the first (WAR's HATRED)
 - **Dual-source**: Re-roll every round, must always pursue
 - Must re-roll successful restraint from pursuit vs hated enemy
 
@@ -129,6 +131,7 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 - Wounds count as Flaming
 - **Negates Regeneration** saves
 - **Does NOT negate** Ward Saves (per `wap-rules.md`)
+- Special attacks (Impact Hits, Stomps) are unaffected: Regeneration saves them as normal (WAR's FLAMING ATTACKS)
 - Causes Fear in War Beasts, Cavalry, Chariots, Flammable creatures
 
 ### Armour Piercing (X)
@@ -352,7 +355,7 @@ From `core-rules-new.json armour`:
 
 These are derived from the rule descriptions above:
 
-1. **Flaming + Regeneration**: Flaming Attacks negate Regeneration saves. Ward Saves still apply.
+1. **Flaming + Regeneration**: Flaming Attacks negate Regeneration saves, except against Impact Hits and Stomps. Ward Saves still apply.
 2. **Killing Blow + Ward Save**: KB ignores armour and Regeneration. Ward Save taken as normal.
 3. **Killing Blow + non-eligible target**: Inflicts 1 wound ignoring armour and Regen (not instakill).
 4. **ASF vs ASF**: Compare Initiative normally.

@@ -22,7 +22,7 @@ Triggered when `ChargeState` is `AttackerCharged` or `DefenderCharged`.
 - An entry's own Impact Hits replace its troop type's (a Rhinox Chariot rolls D3, not the Chariot's D6); a fixed count wins over a roll
 - Where the unit's rules state none, the Impact Hits the book scopes to its mount: Lord Mazdamundi's "Impact Hits (D6+1) (Zlaaq only)", Ghark Ironskin's D3 (Iron Rhinox only)
 - Wounds at the Strength of the model's body (`UnitConfiguration.BodyProfile`) + the body's Mighty Blow in round 1: the mount where the priced model rides one with T or W (cavalry, a character's monster, Esske, Ghurk, Settra's Chariot of the Gods), otherwise the priced model's — a chariot's or crewed monster's body, not its crew, and Ku'gath, whose Palanquin has neither T nor W. The body's own rules arm the hits (`UnitConfiguration.BodyRules`: Mighty Blow, Flaming Attacks, Impale, and Ogre Charge, which adds the unit's rank bonus to the hits' Strength, at most +2 as it charged): a ridden mount's are only those the book scopes to it, not its rider's, and a crew's scoped Mighty Blow is not added
-- Saves: armour, then the best of the Magical Ward, Dodge and Regeneration (not against Flaming Attacks) in one roll (`AttackResolver.SpecialAttackSave`). Magical Attacks leave special attacks unaffected, so the ward is not lowered; Dodge applies unless the target is subject to Always Strikes Last; no Parry, as the hits are automatic
+- Saves: armour, then the best of the Magical Ward, Dodge and Regeneration in one roll (`AttackResolver.SpecialAttackSave`). Flaming and Magical Attacks leave special attacks unaffected, and IMPACT HITS take none of the model's attack rules, so Regeneration applies and the ward is not lowered; Dodge applies unless the target is subject to Always Strikes Last; no Parry, as the hits are automatic
 
 ### Phase 2-3: Melee Attacks (strike order)
 
@@ -46,7 +46,7 @@ Each group calls `AttackResolver.ResolveAttacks()`, passing its own Initiative a
 - **Eligible targets:** by Line of Sight, as WAR's STOMP rule has it: a unit whose `UnitConfiguration.LineOfSight` (its type's, or the ridden value when it has a fighting mount) is 1 or less, or 3 or less when the stomper is a Monster
 - **Hits:** each model in the fighting rank (`ModelsInFrontRank`) makes its own Stomp, as WAR's STOMP gives it to "a model with this special rule": the rule's bracket, a fixed count or a roll made for each model. A unit with no models left makes none
 - Wounds at the Strength of the model's body (`UnitConfiguration.BodyProfile`, as for impact hits: a ridden monster's, not its rider's) + the body's Mighty Blow (round 1). The body's rules (`UnitConfiguration.BodyRules`) also decide Flaming Attacks: Azhag the Slaughterer's Mighty Blow (1) is his, not his Skullmuncha's
-- **Saves:** as for impact hits: armour, then the best of the Magical Ward (Magical Attacks leave special attacks unaffected), Dodge and Regeneration (not against Flaming Attacks); no Parry. Elven Grace's Dodge (6+) counts here too, as the Stomp strikes after the target; it does not count against Impact Hits, which land before any blow
+- **Saves:** as for impact hits: armour, then the best of the Magical Ward, Dodge and Regeneration, which Flaming and Magical Attacks leave unaffected; no Parry. Elven Grace's Dodge (6+) counts here too, as the Stomp strikes after the target; it does not count against Impact Hits, which land before any blow
 
 ### Phase 5: Combat Resolution
 
@@ -88,6 +88,7 @@ The loser takes a Break test (`BreakTestResolver`), Steadfast on its unmodified 
 - Natural 1 always misses, natural 6 always hits
 - **Re-rolls:**
   - Hatred: re-roll misses (first round only)
+  - Primal Fury: a Leadership test at the start of every round, 2D6 against the fighter's Leadership (`UnitConfiguration.Leadership`'s source), never the mount's (SPLIT PROFILE); a "-" always fails. Passed, the unit re-rolls misses that round, as HATRED gained after the first round counts that round as the first; on a double it gains Frenzy too, +1 Attack (another on a Frenzied model) counted through `TotalAttacks`, so supporting models get it only up to their type's cap. Each attack group with the rule rolls its own test
   - ASF: re-roll misses (if attacker I > defender I)
   - ASL penalty: re-roll hits (if attacker I < defender I)
   - A mount re-rolls only with the Hatred and Always Strikes First the book scopes to it; Always Strikes Last is the whole model's. The attacker's Initiative is its attack group's: the rider's weapon-modified, a Swordmaster's its profile's, a mount's its own. The opposing side's is always the Initiative its rider strikes at (`CombatResolver.RiderInitiative`), never an opposing mount's
@@ -119,11 +120,11 @@ On natural 6 to wound:
 ### 7. Invulnerable Saves
 
 Best of Magical Ward / Regeneration / Parry / Dodge applies (one roll):
-- Every ward save is a Magical Ward in WAR (`ParsedSpecialRules.MagicalWard`): the best of the model's ward, Ethereal's 3+, Forest Spirit's 5+ and The Grail Vow's 5+. Magical Attacks (`HasMagicalAttacks`, Ethereal's included; a mount's attacks when its rider is Ethereal) make it one worse, a 6+ none at all, in close combat and on Deathblows
-- Flaming Attacks negate Regeneration
+- Every ward save is a Magical Ward in WAR (`ParsedSpecialRules.MagicalWard`), and a model's wards combine (capped at 4+), as INVULNERABLE SAVES has them (`CombineWard`: each adds 7 minus its value, combining never beats 4+, a single listed ward keeps its value): its stated wards, Daemonic's 5+ and Hellbound's 6+ among them, Ethereal's 3+, Forest Spirit's 5+ and the Blessing of the Lady's 6+, which The Grail Vow raises to 5+ rather than adding a second ward. Magical Attacks (`HasMagicalAttacks`: Ethereal's, Daemonic's and Hellbound's included; a mount's attacks when its rider is Ethereal) make the combined ward one worse, a 6+ none at all, in close combat and on Deathblows
+- Flaming Attacks negate Regeneration, but not against Impact Hits or Stomps
 - KB wounds: no Regeneration
 - Parry doesn't work if attacker S >= defender S + 3
-- Dodge: not against an attack with Always Strikes First, nor for a model subject to Always Strikes Last; Elven Grace gives Dodge (6+) against an attacker that does not strike first
+- Dodge: not against an attack with Always Strikes First, nor for a model subject to Always Strikes Last; Elven Grace gives Dodge (6+) unless the attacker strikes before the model, by strike priority (`CombatResolver.StrikePriority`), so it applies to blows struck together
 - Ethereal: Magical Ward (3+), Magical Attacks and Unstable
 
 ### 8. Wound Allocation

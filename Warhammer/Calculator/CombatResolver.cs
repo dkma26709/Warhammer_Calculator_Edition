@@ -487,7 +487,8 @@ public class CombatResolver
 
         if (!toWoundNeeded.CanSucceed) return 0;
 
-        int ward = AttackResolver.SpecialAttackSave(targetRules, flaming: bodyRules.FlamingAttacks, afterTheTargetStrikes: true);
+        // FLAMING ATTACKS: "special attacks are unaffected", and a STOMP takes none of the model's attack rules.
+        int ward = AttackResolver.SpecialAttackSave(targetRules, flaming: false, afterTheTargetStrikes: true);
 
         int baseArmour = targetBaseArmour >= 0 ? targetBaseArmour : _attackResolver.ComputeBaseArmour(target);
 

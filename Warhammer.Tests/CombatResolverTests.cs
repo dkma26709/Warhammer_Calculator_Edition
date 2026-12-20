@@ -825,4 +825,14 @@ public class CombatResolverTests
         double ratio = (double)StompWounds("Monster", "Infantry", targetRules: targetRules) / StompWounds("Monster", "Infantry");
         TestHelpers.AssertRate(ratio, low, high, $"Stomp wounds through \"{targetRules}\"");
     }
+
+    // FLAMING ATTACKS leave "special attacks ... unaffected", and a STOMP takes none of the model's attack rules:
+    // Regeneration (4+) saves a Flaming monster's Stomp as anyone's, about half of it.
+    [Fact]
+    public void Stomp_IsNotAFlamingAttack()
+    {
+        long flaming = StompWounds("Monster", "Infantry", "Flaming Attacks", "Regeneration (4+)");
+        Assert.Equal(StompWounds("Monster", "Infantry", targetRules: "Regeneration (4+)"), flaming);
+        TestHelpers.AssertRate((double)flaming / StompWounds("Monster", "Infantry"), 0.42, 0.58, "Stomp wounds through Regeneration (4+)");
+    }
 }

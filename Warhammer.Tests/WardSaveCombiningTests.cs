@@ -87,7 +87,7 @@ public class WardSaveCombiningTests
     public void TwoWardSourcesInOneRuleListCombine()
     {
         Assert.Equal(4, ParsedSpecialRules.Parse("Daemonic, Daemon of Tzeentch").WardSave);
-        Assert.Equal(5, ParsedSpecialRules.Parse("Mark of Tzeentch, Blessing of the Lady").WardSave);
+        Assert.Equal(5, ParsedSpecialRules.Parse("Mark of Tzeentch, Blessing of the Lady").MagicalWard);
     }
 
     /// <summary>

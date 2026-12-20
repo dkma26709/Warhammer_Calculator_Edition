@@ -26,18 +26,25 @@
 - Strike order: ASF / ASL / Initiative priority
 - Re-rolls: Hatred (round 1), ASF (if I > opponent), Flaming vs Flammable; a mount's only by the rules
   scoped to it, Always Strikes Last being the whole model's
+- Primal Fury: a Leadership test every round on the fighter's Leadership, never the mount's (SPLIT
+  PROFILE), a "-" always failing; passed, Hatred's re-rolls that round, and on a double Frenzy's +1
+  Attack (supporting models only to their type's cap). Each attack
+  group with the rule tests on its own; no WAR unit has two
 - Supporting attacks from the models behind the fighting rank, an incomplete rear rank's included
 - Split profiles and mount attacks — a cavalry model's or ridden monster's mount, a chariot's or crewed
   monster's crew (`MountRole`), which fights in place of a body with no attacks; rules the book
   scopes to one model go to that model
 - Weapon modifiers: Initiative, extra attacks, Mighty Blow, Fight in Extra Ranks, Parry
 - Mighty Blow and Armour Piercing are cumulative across sources, per both rulebooks
-- Ward saves combine (capped at 4+); Regeneration, Parry and Dodge take best-of. Dodge is barred against
-  Always Strikes First attacks and for a model subject to Always Strikes Last, and applies to Impact
-  Hits and Stomps
+- Ward saves combine (capped at 4+), the ones rules grant included: Daemonic's 5+, Hellbound's 6+,
+  Ethereal's 3+, Forest Spirit's 5+ and the Blessing of the Lady's 6+ (5+ with the Grail Vow);
+  Regeneration, Parry and Dodge take best-of. Dodge is barred against Always Strikes First attacks and
+  for a model subject to Always Strikes Last, and applies to Impact Hits and Stomps. Elven Grace's
+  Dodge (6+) is barred against an attacker that strikes before the model
 - Effective armour save: equipment + Natural Armour + intrinsic troop type save
-- Ethereal (Magical Ward (3+), Magical Attacks and Unstable); Magical Attacks make a Magical Ward one
-  worse in close combat, not against Impact Hits, Stomps or Tree Whack
+- Ethereal (Magical Ward (3+), Magical Attacks and Unstable); Daemonic and Hellbound give Magical
+  Attacks too. Magical Attacks make the Magical Ward one worse in close combat, not against Impact
+  Hits, Stomps or Tree Whack, and Flaming Attacks do not stop Regeneration against Impact Hits or Stomps
 - Combat Resolution: wounds + rank bonus + standard + charge + fear + musician; a side wiped out scores
   only its wounds and loses the round (WIPEOUT)
 - Wound pool capping: can't deal more wounds than models × W, the higher of rider's and mount's

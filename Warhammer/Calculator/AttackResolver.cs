@@ -85,26 +85,23 @@ public class AttackResolver
             return ResolveTreeWhacks(attacker, defender, defenderRules, ref targetCursor, rng);
 
         // ── Primal Fury (Beastmen) ────────────────────────────────
+        // PRIMAL FURY: a Leadership test at the start of every round; passed, Hatred, and on a double Frenzy too.
         bool primalFuryHatred = false;
         bool primalFuryFrenzy = false;
-        if (ownRules.PrimalFury && isFirstRound)
+        if (ownRules.PrimalFury)
         {
             int d1 = rng.Next(1, 7);
             int d2 = rng.Next(1, 7);
-            int ld = profile.Ld ?? 7;
-            if (d1 + d2 <= ld)
-            {
-                primalFuryHatred = true;
-                if (d1 == 1 && d2 == 1)
-                    primalFuryFrenzy = true;
-            }
+            // The fighter's Leadership, as UnitConfiguration.Leadership; SPLIT PROFILE: never the mount's. A "-" counts as 0 and, like 1, always fails.
+            int ld = attacker.FighterProfile.Ld ?? attacker.PrimaryProfile.Ld ?? 0;
+            primalFuryHatred = ld > 1 && d1 + d2 <= ld;
+            primalFuryFrenzy = primalFuryHatred && d1 == d2;
         }
 
         // ── Count attacks ──────────────────────────────────────────
+        // Primal Fury's Frenzy: +1 Attack, a second one on a Frenzied model (FRENZY), supporting models only to their type's cap.
         int totalAttacks = CountAttacks(attacker, attackerRules, weaponRules,
-            isCharging, context.CombatRound, isMountAttack, rng);
-        if (primalFuryFrenzy && !attackerRules.Frenzy && isRider)
-            totalAttacks += attacker.ModelsInFrontRank + attacker.SupportingModels(1);
+            isCharging, context.CombatRound, isMountAttack, rng, primalFuryFrenzy ? 1 : 0);
         if (totalAttacks <= 0) return default;
 
         // ── Effective strength ─────────────────────────────────────
@@ -217,12 +214,11 @@ public class AttackResolver
 
         int dodgeValue = defenderRules.Dodge ?? 7;
 
-        if (defenderRules.ElvenGrace && dodgeValue > 6)
-        {
-            bool attackerStrikesFirst = effectiveAttackerI > effectiveDefenderI || strikesFirst;
-            if (!attackerStrikesFirst)
-                dodgeValue = Math.Min(dodgeValue, 6);
-        }
+        // ELVEN GRACE: Dodge (6+), "not against enemies that attack before the model": by strike order; blows struck together are not before.
+        if (defenderRules.ElvenGrace
+            && CombatResolver.StrikePriority(effectiveAttackerI, attackASF, attackASL)
+                <= CombatResolver.StrikePriority(effectiveDefenderI, defenderRules.AlwaysStrikesFirst, defenderRules.AlwaysStrikesLast))
+            dodgeValue = Math.Min(dodgeValue, 6);
 
         if (!CanDodge(defenderRules, strikesFirst))
             dodgeValue = 7;
@@ -287,7 +283,8 @@ public class AttackResolver
 
         if (!toWoundNeeded.CanSucceed) return 0;
 
-        int impactWard = SpecialAttackSave(targetRules, flaming: chargerRules.FlamingAttacks, afterTheTargetStrikes: false);
+        // FLAMING ATTACKS: "special attacks are unaffected", and IMPACT HITS take none of the model's attack rules.
+        int impactWard = SpecialAttackSave(targetRules, flaming: false, afterTheTargetStrikes: false);
 
         int wounds = 0;
         for (int i = 0; i < impactHits; i++)
@@ -342,7 +339,7 @@ public class AttackResolver
     private static int CountAttacks(
         UnitConfiguration attacker, ParsedSpecialRules rules,
         ParsedWeaponRules? weaponRules, bool isCharging, int combatRound,
-        bool isMountAttack, Random rng)
+        bool isMountAttack, Random rng, int extraAttacks)
     {
         if (isMountAttack) return attacker.MountAttacks();
 
@@ -353,7 +350,7 @@ public class AttackResolver
             attacksOverride = rules.RandomAttacks.Value;
 
         return attacker.TotalAttacks(isCharging, combatRound,
-            weaponRules?.ExtraAttacks ?? 0,
+            (weaponRules?.ExtraAttacks ?? 0) + extraAttacks,
             weaponRules?.FightInExtraRanks ?? 0,
             attacksOverride);
     }
