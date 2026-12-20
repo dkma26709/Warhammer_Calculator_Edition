@@ -37,11 +37,11 @@ public static class BreakTestResolver
         Random rng)
     {
         // Unbreakable (but not Unstable): auto-pass, no roll
-        if (rules.Unbreakable && !rules.Unstable)
+        if (rules.Unbreakable && !rules.IsUnstable)
             return new BreakTestResult { Outcome = BreakTestOutcome.Unbreakable };
 
-        // Unstable: doesn't take a break test, instead takes wounds equal to CR difference
-        if (rules.Unstable)
+        // Unstable (Ethereal models are too): doesn't take a break test, instead takes wounds equal to CR difference
+        if (rules.IsUnstable)
         {
             bool steadfast = rules.Stubborn || unitRanks > opponentRanks;
             int wounds = crDifference;

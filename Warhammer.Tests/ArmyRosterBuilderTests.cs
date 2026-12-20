@@ -315,6 +315,29 @@ public class ArmyRosterBuilderTests
     }
 
     [Fact]
+    public void AnEtherealModelsMagicalWard_ReachesTheSheet()
+    {
+        // ETHEREAL grants Magical Ward (3+), which the engine rolls whatever the entry states.
+        var unit = TestHelpers.MakeUnit(name: "Spirit Host", specialRules: "Ethereal")
+            with { Category = UnitCategory.Core };
+
+        Assert.Contains("Ward 3+", Only(MakeBuilder().Build(MakeList(Configure(unit)))).Saves);
+    }
+
+    [Fact]
+    public void CombinedWards_ReachTheSheetAsOne()
+    {
+        // INVULNERABLE SAVES combine: Forest Spirit's Magical Ward (5+) and a 6+ make a 4+.
+        var unit = TestHelpers.MakeUnit(name: "Dryads", specialRules: "Forest Spirit, Magical Ward (6+)")
+            with { Category = UnitCategory.Core };
+
+        var saves = Only(MakeBuilder().Build(MakeList(Configure(unit)))).Saves;
+
+        Assert.Contains("Ward 4+", saves);
+        Assert.DoesNotContain("Ward 5+", saves);
+    }
+
+    [Fact]
     public void A_ShieldsParryReachesTheSheet()
     {
         // Parry comes off the shield, not a special rule — core-rules.json gives shields

@@ -16,7 +16,8 @@ public class AttackResolver
     }
 
     /// <summary>
-    /// Resolve all attacks from one unit against another.
+    /// Resolve all attacks from one unit against another, allocating the wounds from the defender's
+    /// <see cref="UnitConfiguration.ModelCount"/> models at full <see cref="UnitConfiguration.BestW"/>.
     /// Accepts pre-cached weapon rules and defender parry to avoid per-iteration allocations.
     /// </summary>
     public AttackResult ResolveAttacks(
@@ -30,7 +31,35 @@ public class AttackResolver
         int cachedDefenderParry,
         Random rng,
         int cachedDefenderBaseArmour = -1,
-        int cachedEffectiveDefenderI = -1)
+        int cachedEffectiveDefenderI = -1,
+        int cachedAttackerI = -1)
+    {
+        var targetCursor = new CombatUnitState(defender.ModelCount, defender.BestW);
+        return ResolveAttacks(attacker, defender, weapon, context, isMountAttack, isAttackerSide,
+            cachedWeaponRules, cachedDefenderParry, rng, ref targetCursor,
+            cachedDefenderBaseArmour, cachedEffectiveDefenderI, cachedAttackerI);
+    }
+
+    /// <summary>
+    /// Resolve all attacks from one unit against another, causing the unsaved wounds on
+    /// <paramref name="targetCursor"/>, the defender's casualties as these attacks land, which they
+    /// advance: an earlier attack in the same initiative step leaves the unit fewer wounds to lose.
+    /// </summary>
+    /// <param name="cachedAttackerI">The attack group's Initiative; -1 works it out as the group would.</param>
+    public AttackResult ResolveAttacks(
+        UnitConfiguration attacker,
+        UnitConfiguration defender,
+        Weapon weapon,
+        CombatContext context,
+        bool isMountAttack,
+        bool isAttackerSide,
+        ParsedWeaponRules? cachedWeaponRules,
+        int cachedDefenderParry,
+        Random rng,
+        ref CombatUnitState targetCursor,
+        int cachedDefenderBaseArmour = -1,
+        int cachedEffectiveDefenderI = -1,
+        int cachedAttackerI = -1)
     {
         // The rider's attacks are its fighter's: the crew's, rules and all, where it fights in the body's place.
         var attackerRules = isMountAttack ? attacker.EffectiveSpecialRules : attacker.FighterRules;
@@ -53,29 +82,26 @@ public class AttackResolver
 
         // ── Tree Whack (replaces normal attacks) ──────────────────
         if (attacker.UseTreeWhack && ownRules.TreeWhack)
-            return ResolveTreeWhacks(attacker, defender, defenderRules, rng);
+            return ResolveTreeWhacks(attacker, defender, defenderRules, ref targetCursor, rng);
 
         // ── Primal Fury (Beastmen) ────────────────────────────────
+        // PRIMAL FURY: a Leadership test at the start of every round; passed, Hatred, and on a double Frenzy too.
         bool primalFuryHatred = false;
         bool primalFuryFrenzy = false;
-        if (ownRules.PrimalFury && isFirstRound)
+        if (ownRules.PrimalFury)
         {
             int d1 = rng.Next(1, 7);
             int d2 = rng.Next(1, 7);
-            int ld = profile.Ld ?? 7;
-            if (d1 + d2 <= ld)
-            {
-                primalFuryHatred = true;
-                if (d1 == 1 && d2 == 1)
-                    primalFuryFrenzy = true;
-            }
+            // The fighter's Leadership, as UnitConfiguration.Leadership; SPLIT PROFILE: never the mount's. A "-" counts as 0 and, like 1, always fails.
+            int ld = attacker.FighterProfile.Ld ?? attacker.PrimaryProfile.Ld ?? 0;
+            primalFuryHatred = ld > 1 && d1 + d2 <= ld;
+            primalFuryFrenzy = primalFuryHatred && d1 == d2;
         }
 
         // ── Count attacks ──────────────────────────────────────────
+        // Primal Fury's Frenzy: +1 Attack, a second one on a Frenzied model (FRENZY), supporting models only to their type's cap.
         int totalAttacks = CountAttacks(attacker, attackerRules, weaponRules,
-            isCharging, context.CombatRound, isMountAttack, rng);
-        if (primalFuryFrenzy && !attackerRules.Frenzy && isRider)
-            totalAttacks += attacker.ModelsInFrontRank + Math.Min(Math.Max(0, attacker.Ranks - 1), 1) * attacker.Frontage;
+            isCharging, context.CombatRound, isMountAttack, rng, primalFuryFrenzy ? 1 : 0);
         if (totalAttacks <= 0) return default;
 
         // ── Effective strength ─────────────────────────────────────
@@ -95,25 +121,35 @@ public class AttackResolver
         if (defenderRules.Minus1ToBeHit)
             toHitNeeded = Math.Min(toHitNeeded + 1, 6);
 
-        int effectiveAttackerI = profile.I ?? 1;
-        if (isRider && weaponRules != null)
-            effectiveAttackerI = weaponRules.ApplyToInitiative(
-                effectiveAttackerI, isCharging, isBeingCharged, context.CombatRound);
+        // The Initiative the group strikes at: a rider's by RiderInitiative (a Swordmaster keeps its profile's), a mount's own.
+        int effectiveAttackerI = cachedAttackerI >= 0
+            ? cachedAttackerI
+            : isRider && weaponRules != null
+                ? CombatResolver.RiderInitiative(attacker, weaponRules, isCharging, isBeingCharged, context.CombatRound)
+                : profile.I ?? 1;
         int effectiveDefenderI = cachedEffectiveDefenderI >= 0
             ? cachedEffectiveDefenderI
             : ComputeEffectiveI(defender, context, !isAttackerSide);
 
+        // WAR's Cavalry notes: Hatred and Always Strikes First are the rider's alone, Always Strikes Last the whole model's.
+        bool attackASF = ownRules.AlwaysStrikesFirst;
+        bool attackASL = isMountAttack
+            ? attackerRules.AlwaysStrikesLast || ownRules.AlwaysStrikesLast
+            : attackerRules.AlwaysStrikesLast;
+        // The two cancel out.
+        bool strikesFirst = attackASF && !attackASL;
+        bool strikesLast = attackASL && !attackASF;
+
         string? opponentFaction = context.GetOpponentFactionKey(isAttackerSide);
-        bool hatredApplies = attackerRules.Hatred
-            && FactionRaces.HatredApplies(attackerRules.HatredTarget, opponentFaction);
-        bool effectiveASF = attackerRules.AlwaysStrikesFirst;
-        bool rerollMisses = (hatredApplies && (isFirstRound || attackerRules.EternalHatred))
+        bool hatredApplies = ownRules.Hatred
+            && FactionRaces.HatredApplies(ownRules.HatredTarget, opponentFaction);
+        bool rerollMisses = (hatredApplies && (isFirstRound || ownRules.EternalHatred))
             || primalFuryHatred
-            || (effectiveASF && !attackerRules.AlwaysStrikesLast
-                && effectiveAttackerI > effectiveDefenderI);
-        bool rerollHits = !effectiveASF
-            && attackerRules.AlwaysStrikesLast
-            && effectiveAttackerI < effectiveDefenderI;
+            || (strikesFirst && effectiveAttackerI > effectiveDefenderI);
+        bool rerollHits = strikesLast && effectiveAttackerI < effectiveDefenderI;
+
+        // Ethereal is the whole model's, so its mount's attacks are magical too (attackerRules is the unit's for a mount).
+        bool magicalAttack = ownRules.HasMagicalAttacks || (isMountAttack && attackerRules.Ethereal);
 
         // ── Tier 3 roll modifiers (to-hit) ──────────────────────────
         if (aggMod?.FixedToHit is { } fixedHit)
@@ -132,7 +168,7 @@ public class AttackResolver
         var toWound = _repo.GetToWoundRequirement(effectiveStrength, defender.BestT);
         int poisonMod = (ownRules.PoisonedAttacks && !defenderRules.ImmunityPoisonedAttacks) ? 1 : 0;
         int vampiricPenalty = defenderRules.Vampiric
-            && !ownRules.MagicalAttacks
+            && !magicalAttack
             && !ownRules.FlamingAttacks ? 1 : 0;
         var effectiveToWound = toWound.Step(vampiricPenalty - poisonMod);
 
@@ -170,43 +206,31 @@ public class AttackResolver
         int unsavedNormal = RollArmourSaves(normalWounds, defender, defenderRules,
             ap, strengthMod, ignoresArmour, lightningAttacks, rng, defBaseArmour);
 
-        // ── Ward saves ─────────────────────────────────────────────
-        int wardValue = defenderRules.WardSave ?? 7;
+        // ── Invulnerable saves ─────────────────────────────────────
+        int wardValue = MagicalWardAgainst(defenderRules, magicalAttack);
         int regenValue = defenderRules.Regeneration ?? 7;
         int parryValue = cachedDefenderParry;
         bool flamingNegatesRegen = ownRules.FlamingAttacks && !defenderRules.ImmunityFlamingAttacks;
 
         int dodgeValue = defenderRules.Dodge ?? 7;
 
-        if (defenderRules.ElvenGrace && dodgeValue > 6)
-        {
-            bool attackerStrikesFirst = effectiveAttackerI > effectiveDefenderI
-                || (effectiveASF && !attackerRules.AlwaysStrikesLast);
-            if (!attackerStrikesFirst)
-                dodgeValue = Math.Min(dodgeValue, 6);
-        }
+        // ELVEN GRACE: Dodge (6+), "not against enemies that attack before the model": by strike order; blows struck together are not before.
+        if (defenderRules.ElvenGrace
+            && CombatResolver.StrikePriority(effectiveAttackerI, attackASF, attackASL)
+                <= CombatResolver.StrikePriority(effectiveDefenderI, defenderRules.AlwaysStrikesFirst, defenderRules.AlwaysStrikesLast))
+            dodgeValue = Math.Min(dodgeValue, 6);
 
-        if (defenderRules.ForestSpirit)
-        {
-            int spiritWard = ownRules.MagicalAttacks ? 6 : 5;
-            wardValue = Math.Min(wardValue, spiritWard);
-        }
+        if (!CanDodge(defenderRules, strikesFirst))
+            dodgeValue = 7;
 
-        if (defenderRules.BlessingOfTheLady && !ownRules.MagicalAttacks)
-            wardValue = Math.Min(wardValue, 5);
-
-        if (defenderRules.Ethereal)
-        {
-            int etherealWard = ownRules.MagicalAttacks ? 7 : 2;
-            wardValue = Math.Min(wardValue, etherealWard);
-        }
-
-        int kbUnsaved = RollWardSaves(killingBlows, wardValue, rng);
-        int nonEligKBUnsaved = RollWardSaves(nonEligibleKBWounds, Math.Min(wardValue, parryValue), rng);
+        // KILLING BLOW: no armour or Regeneration save, but the other invulnerable saves as normal.
+        int nonRegenSave = Math.Min(Math.Min(wardValue, parryValue), dodgeValue);
+        int kbUnsaved = RollWardSaves(killingBlows, nonRegenSave, rng);
+        int nonEligKBUnsaved = RollWardSaves(nonEligibleKBWounds, nonRegenSave, rng);
 
         int effectiveWard = flamingNegatesRegen
-            ? Math.Min(Math.Min(wardValue, parryValue), dodgeValue)
-            : Math.Min(Math.Min(Math.Min(wardValue, regenValue), parryValue), dodgeValue);
+            ? nonRegenSave
+            : Math.Min(nonRegenSave, regenValue);
         int normalUnsaved = RollWardSaves(unsavedNormal, effectiveWard, rng);
 
         // ── Wound allocation ───────────────────────────────────────
@@ -215,7 +239,7 @@ public class AttackResolver
 
         int finalWounds = AllocateWoundsToModels(
             kbUnsaved, nonEligKBUnsaved, normalUnsaved,
-            defender.PrimaryProfile.W ?? 1, defender.ModelCount, mwValue, mwRoll, rng);
+            ref targetCursor, mwValue, mwRoll, rng);
 
         return new AttackResult
         {
@@ -259,16 +283,8 @@ public class AttackResolver
 
         if (!toWoundNeeded.CanSucceed) return 0;
 
-        bool flamingImpact = chargerRules.FlamingAttacks;
-        int baseWard = targetRules.WardSave ?? 7;
-        int baseRegen = targetRules.Regeneration ?? 7;
-        int impactWard = flamingImpact ? baseWard : Math.Min(baseWard, baseRegen);
-
-        if (targetRules.Ethereal)
-        {
-            int etherealWard = chargerRules.MagicalAttacks ? 7 : 2;
-            impactWard = Math.Min(impactWard, etherealWard);
-        }
+        // FLAMING ATTACKS: "special attacks are unaffected", and IMPACT HITS take none of the model's attack rules.
+        int impactWard = SpecialAttackSave(targetRules, flaming: false, afterTheTargetStrikes: false);
 
         int wounds = 0;
         for (int i = 0; i < impactHits; i++)
@@ -323,7 +339,7 @@ public class AttackResolver
     private static int CountAttacks(
         UnitConfiguration attacker, ParsedSpecialRules rules,
         ParsedWeaponRules? weaponRules, bool isCharging, int combatRound,
-        bool isMountAttack, Random rng)
+        bool isMountAttack, Random rng, int extraAttacks)
     {
         if (isMountAttack) return attacker.MountAttacks();
 
@@ -334,7 +350,7 @@ public class AttackResolver
             attacksOverride = rules.RandomAttacks.Value;
 
         return attacker.TotalAttacks(isCharging, combatRound,
-            weaponRules?.ExtraAttacks ?? 0,
+            (weaponRules?.ExtraAttacks ?? 0) + extraAttacks,
             weaponRules?.FightInExtraRanks ?? 0,
             attacksOverride);
     }
@@ -562,76 +578,111 @@ public class AttackResolver
         return parryValue;
     }
 
+    /// <summary>
+    /// MAGICAL ATTACKS: "a -1 penalty to Magical Wards" — a 3+ saves on a 4+, a 6+ not at all.
+    /// The ward of <paramref name="targetRules"/> against an attack, magical or not.
+    /// </summary>
+    internal static int MagicalWardAgainst(ParsedSpecialRules targetRules, bool magicalAttack)
+    {
+        int ward = targetRules.MagicalWard ?? 7;
+        return magicalAttack && ward <= 6 ? ward + 1 : ward;
+    }
+
+    /// <summary>
+    /// DODGE: not against an attack that has Always Strikes First, nor for a model subject to
+    /// Always Strikes Last (which Always Strikes First would cancel).
+    /// </summary>
+    internal static bool CanDodge(ParsedSpecialRules targetRules, bool attackStrikesFirst) =>
+        !attackStrikesFirst && !(targetRules.AlwaysStrikesLast && !targetRules.AlwaysStrikesFirst);
+
+    /// <summary>
+    /// The save against Impact Hits or a Stomp: the best of the Magical Ward, not lowered (Magical Attacks
+    /// leave special attacks unaffected), Dodge, and Regeneration unless the attack is Flaming. No Parry: they hit automatically.
+    /// Elven Grace's Dodge (6+) counts only where the target has struck first (<paramref name="afterTheTargetStrikes"/>): a Stomp, which strikes last, not Impact Hits.
+    /// </summary>
+    internal static int SpecialAttackSave(ParsedSpecialRules targetRules, bool flaming, bool afterTheTargetStrikes)
+    {
+        int save = targetRules.MagicalWard ?? 7;
+        if (CanDodge(targetRules, attackStrikesFirst: false))
+        {
+            save = Math.Min(save, targetRules.Dodge ?? 7);
+            // ELVEN GRACE: Dodge (6+) in close combat, "not against enemies that attack before the model".
+            if (afterTheTargetStrikes && targetRules.ElvenGrace)
+                save = Math.Min(save, 6);
+        }
+        if (!flaming)
+            save = Math.Min(save, targetRules.Regeneration ?? 7);
+        return save;
+    }
+
+    /// <summary>
+    /// Causes the unsaved wounds on <paramref name="cursor"/>, advancing it. MULTI-WOUND MODELS AND
+    /// MULTI-WOUND WEAPONS: each wound is worked out on one model, assumed at its starting Wounds, and
+    /// the unit keeps its spare wounds; so a Multiple Wounds roll causes at most a model's Wounds, and
+    /// a Killing Blow slays a model, scoring its Wounds — never more than the unit has left.
+    /// </summary>
     private static int AllocateWoundsToModels(
         int kbKills, int nonEligKBHits, int normalHits,
-        int defenderW, int modelCount,
+        ref CombatUnitState cursor,
         int mwValue, string? mwRoll, Random rng)
     {
-        int modelsRemaining = modelCount;
-        int currentModelHP = defenderW;
         int finalWounds = 0;
 
-        for (int i = 0; i < kbKills && modelsRemaining > 0; i++)
-        {
-            finalWounds += currentModelHP;
-            modelsRemaining--;
-            currentModelHP = defenderW;
-        }
+        for (int i = 0; i < kbKills && cursor.CurrentModelCount > 0; i++)
+            finalWounds += WoundOneModel(ref cursor, cursor.WoundsPerModel);
 
-        for (int i = 0; i < nonEligKBHits && modelsRemaining > 0; i++)
-        {
-            int damage = Math.Min(1, currentModelHP);
-            finalWounds += damage;
-            currentModelHP -= damage;
-            if (currentModelHP <= 0)
-            {
-                modelsRemaining--;
-                currentModelHP = defenderW;
-            }
-        }
+        for (int i = 0; i < nonEligKBHits && cursor.CurrentModelCount > 0; i++)
+            finalWounds += WoundOneModel(ref cursor, 1);
 
         bool hasMultipleWounds = mwValue > 1 || mwRoll != null;
-        for (int i = 0; i < normalHits && modelsRemaining > 0; i++)
+        for (int i = 0; i < normalHits && cursor.CurrentModelCount > 0; i++)
         {
             int damagePerHit = hasMultipleWounds
                 ? (mwRoll != null ? DiceRoller.Roll(mwRoll, rng) : mwValue)
                 : 1;
 
-            int actualDamage = Math.Min(damagePerHit, currentModelHP);
-            finalWounds += actualDamage;
-            currentModelHP -= actualDamage;
-
-            if (currentModelHP <= 0)
-            {
-                modelsRemaining--;
-                currentModelHP = defenderW;
-            }
+            finalWounds += WoundOneModel(ref cursor, damagePerHit);
         }
 
         return finalWounds;
+    }
+
+    // Causes wounds on one model at its starting Wounds: at most those, or what the unit has left. Returns the wounds caused.
+    private static int WoundOneModel(ref CombatUnitState cursor, int wounds)
+    {
+        // A second model means the unit has a whole model's Wounds left; alone, the front model has what it has.
+        int most = cursor.CurrentModelCount > 1 ? cursor.WoundsPerModel : cursor.WoundsOnPartialModel;
+        int caused = Math.Clamp(wounds, 0, Math.Max(0, most));
+        cursor.ApplyCasualties(caused);
+        return caused;
     }
 
     // A troop type's own Impact Hits — a Chariot's D6 — arrive among its granted rules.
     private static int GetImpactHitCount(UnitConfiguration unit, Random rng) =>
         ImpactHitFormula.For(unit).Roll(rng);
 
+    /// <summary>
+    /// Tree Whack: each front-rank model nominates an enemy model, which takes an Initiative test and,
+    /// failing it, suffers D6 wounds: at most its Wounds, or what <paramref name="targetCursor"/> has left.
+    /// </summary>
     private static AttackResult ResolveTreeWhacks(
         UnitConfiguration attacker, UnitConfiguration defender,
-        ParsedSpecialRules defenderRules, Random rng)
+        ParsedSpecialRules defenderRules, ref CombatUnitState targetCursor, Random rng)
     {
         int models = attacker.ModelsInFrontRank;
-        int defenderI = defender.FighterProfile.I ?? 1;
-        int wardValue = defenderRules.WardSave ?? 7;
-        int regenValue = defenderRules.Regeneration ?? 7;
-        int effectiveWard = Math.Min(wardValue, regenValue);
+        // CHARACTERISTIC TESTS: against the highest of the model's values, its rider's or its mount's.
+        int? defenderI = defender.PrimaryProfile.I;
+        if (defender.MountProfile?.I is int mountI && mountI > (defenderI ?? 0))
+            defenderI = mountI;
+        // A special attack, which MAGICAL ATTACKS leaves unaffected: the ward is not lowered.
+        int effectiveWard = Math.Min(defenderRules.MagicalWard ?? 7, defenderRules.Regeneration ?? 7);
 
         int totalWounds = 0;
         int totalHits = 0;
 
-        for (int i = 0; i < models; i++)
+        for (int i = 0; i < models && targetCursor.CurrentModelCount > 0; i++)
         {
-            int initRoll = rng.Next(1, 7);
-            if (initRoll <= defenderI) continue;
+            if (CharacteristicTest.Roll(defenderI, rng)) continue;
 
             totalHits++;
             int damage = rng.Next(1, 7);
@@ -643,7 +694,7 @@ public class AttackResolver
                 unsaved++;
             }
 
-            totalWounds += unsaved;
+            totalWounds += WoundOneModel(ref targetCursor, unsaved);
         }
 
         return new AttackResult

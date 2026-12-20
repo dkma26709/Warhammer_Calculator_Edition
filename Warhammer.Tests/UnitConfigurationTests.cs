@@ -465,6 +465,55 @@ public class UnitConfigurationTests
         Assert.Equal(15, config.TotalAttacks(false, 1, weaponFiER: 1));
     }
 
+    // SUPPORTING ATTACKS: a model directly behind a fighting one supports, so an incomplete rear rank does too.
+    // Gorgers' A4 + Frenzy three wide: 3 × 5 in front, then up to Monstrous Infantry's 3 for each model behind.
+    [Theory]
+    [InlineData(3, 15)]
+    [InlineData(4, 18)]
+    [InlineData(5, 21)]
+    public void TotalAttacks_AnIncompleteRearRankSupports(int models, int attacks)
+    {
+        var gorgers = new UnitConfiguration(MakeUnit(troopType: "Monstrous Infantry", a: 4, specialRules: "Frenzy",
+            unitSize: "1+", baseSize: "40x40")) { ModelCount = models, Frontage = 3 };
+        Assert.Equal(attacks, gorgers.TotalAttacks(isCharging: false, combatRound: 1));
+    }
+
+    // Only the second rank supports without Fight in Extra Ranks: 13 five wide make 5 + 5, with it 5 + 8.
+    [Theory]
+    [InlineData(8, null, 8)]
+    [InlineData(13, null, 10)]
+    [InlineData(13, "Fight in Extra Ranks (1)", 13)]
+    public void TotalAttacks_SupportingModelsStopAtTheSupportingRanks(int models, string? rules, int attacks)
+    {
+        var infantry = new UnitConfiguration(MakeUnit(a: 1, specialRules: rules, unitSize: "5+")) { ModelCount = models, Frontage = 5 };
+        Assert.Equal(attacks, infantry.TotalAttacks(isCharging: false, combatRound: 1));
+    }
+
+    [Theory]
+    [InlineData(3, 1, 0)]
+    [InlineData(8, 1, 3)]
+    [InlineData(13, 0, 0)]
+    [InlineData(13, 1, 5)]
+    [InlineData(13, 2, 8)]
+    public void SupportingModels_CountsTheModelsBehindTheFightingRank(int models, int supportRanks, int supporting)
+    {
+        var unit = new UnitConfiguration(MakeUnit(unitSize: "1+")) { ModelCount = models, Frontage = 5 };
+        Assert.Equal(supporting, unit.SupportingModels(supportRanks));
+    }
+
+    // WAR's split profiles: "use the highest Weapon Skill, Toughness and Wounds value from either the rider or the mount".
+    [Fact]
+    public void BestW_IsTheHigherOfRiderAndMount()
+    {
+        var dragon = new ProfileEntry { Name = "Dragon", M = 6, WS = 6, S = 7, T = 6, W = 6, I = 3, A = 4 };
+        var ridden = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monster", w: 3, unitSize: "1",
+            mountProfile: dragon, mount: "Dragon")) { ModelCount = 1, Frontage = 1 };
+        var onFoot = new UnitConfiguration(MakeUnit(w: 3, unitSize: "1")) { ModelCount = 1, Frontage = 1 };
+
+        Assert.Equal(6, ridden.BestW);
+        Assert.Equal(3, onFoot.BestW);
+    }
+
     [Fact]
     public void EffectiveStrength_BasicWeapon()
     {

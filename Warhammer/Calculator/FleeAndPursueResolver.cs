@@ -13,19 +13,20 @@ public static class FleeAndPursueResolver
     /// <param name="rng">Random number generator.</param>
     public static FleeResult Resolve(bool fleerHasSwiftstride, bool pursuerHasSwiftstride, Random rng)
     {
-        int fleeDistance = fleerHasSwiftstride ? Roll3D6DropLowest(rng) : Roll2D6(rng);
-        int pursueDistance = pursuerHasSwiftstride ? Roll3D6DropLowest(rng) : Roll2D6(rng);
+        int fleeDistance = fleerHasSwiftstride ? Roll2D6RerollingOnes(rng) : Roll2D6(rng);
+        int pursueDistance = pursuerHasSwiftstride ? Roll2D6RerollingOnes(rng) : Roll2D6(rng);
 
         return pursueDistance >= fleeDistance ? FleeResult.Caught : FleeResult.Escaped;
     }
 
     private static int Roll2D6(Random rng) => rng.Next(1, 7) + rng.Next(1, 7);
 
-    private static int Roll3D6DropLowest(Random rng)
+    // SWIFTSTRIDE: "may re-roll 1's" for the distance, which fleeing and pursuing both want long.
+    private static int Roll2D6RerollingOnes(Random rng) => RollD6RerollingOne(rng) + RollD6RerollingOne(rng);
+
+    private static int RollD6RerollingOne(Random rng)
     {
-        int d1 = rng.Next(1, 7);
-        int d2 = rng.Next(1, 7);
-        int d3 = rng.Next(1, 7);
-        return d1 + d2 + d3 - Math.Min(d1, Math.Min(d2, d3));
+        int die = rng.Next(1, 7);
+        return die == 1 ? rng.Next(1, 7) : die;
     }
 }

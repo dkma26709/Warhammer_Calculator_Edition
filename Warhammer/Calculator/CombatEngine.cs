@@ -68,8 +68,8 @@ public class CombatEngine
             sumDefMusician += result.DefenderBreakdown.MusicianBonus;
 
             int diff = result.AttackerCombatRes - result.DefenderCombatRes;
-            if (diff > 0) attackerWins++;
-            else if (diff < 0) defenderWins++;
+            if (result.Winner == RoundWinner.Attacker) attackerWins++;
+            else if (result.Winner == RoundWinner.Defender) defenderWins++;
             else draws++;
 
             distribution[diff] = distribution.GetValueOrDefault(diff) + 1;
@@ -140,9 +140,9 @@ public class CombatEngine
     }
 
     /// <summary>
-    /// Simulate multiple rounds of combat per iteration, carrying casualties forward.
-    /// Combat ends when one side is destroyed or the max round cap is reached.
-    /// Break tests and flee/pursue are not yet implemented (Phases 2-3).
+    /// Simulate multiple rounds of combat per iteration, carrying casualties forward. An iteration
+    /// stops after the round that decides its outcome — a side wiped out, Unstable wounds included,
+    /// or broken, then caught or escaping — or when the max round cap is reached.
     /// </summary>
     public MultiRoundSimulationResult SimulateMultiRound(
         UnitConfiguration attacker,
@@ -164,16 +164,15 @@ public class CombatEngine
 
         int origAttModels = attacker.ModelCount;
         int origDefModels = defender.ModelCount;
-        int attW = attacker.PrimaryProfile.W ?? 1;
-        int defW = defender.PrimaryProfile.W ?? 1;
+        int attW = attacker.BestW;
+        int defW = defender.BestW;
 
         var outcomeCounts = new Dictionary<CombatOutcome, int>();
         long totalRoundsPlayed = 0;
 
-        // Per-round accumulators (index 0 = round 1)
-        // Every iteration contributes to every round — if combat ended early,
-        // remaining rounds record the final state with zero wounds/CR.
-        var roundOngoing = new int[maxRounds]; // iterations where combat was still active this round
+        // Per-round accumulators (index 0 = round 1), summed over the iterations that fought the
+        // round: an iteration stops after the round that decides its outcome.
+        var roundOngoing = new int[maxRounds]; // iterations that fought this round
         var roundAttModelsStartSum = new long[maxRounds]; // models at START of round
         var roundAttModelsEndSum = new long[maxRounds];   // models at END of round
         var roundDefModelsStartSum = new long[maxRounds];
@@ -216,10 +215,9 @@ public class CombatEngine
                 bool outcomeDecided = false;
                 int roundOfOutcome = maxRounds;
 
-                // Every iteration always runs all rounds — no early termination.
-                // Outcome is recorded on the first qualifying event.
-                // If one side reaches 0 models, subsequent rounds naturally produce 0 attacks.
-                for (int round = 1; round <= maxRounds; round++)
+                // The iteration fights on until the round that decides its outcome, whose stats and
+                // break test still count, or the round cap.
+                for (int round = 1; round <= maxRounds && !outcomeDecided; round++)
                 {
                     int ri = round - 1;
 
@@ -238,16 +236,14 @@ public class CombatEngine
                     roundOngoing[ri]++;
 
                     // Accumulate per-round stats
-                    roundAttModelsEndSum[ri] += attackerState.CurrentModelCount;
-                    roundDefModelsEndSum[ri] += defenderState.CurrentModelCount;
                     roundTotalAttWounds[ri] += result.AttackerWoundsDealt;
                     roundTotalDefWounds[ri] += result.DefenderWoundsDealt;
                     roundTotalAttCR[ri] += result.AttackerCombatRes;
                     roundTotalDefCR[ri] += result.DefenderCombatRes;
 
                     int diff = result.AttackerCombatRes - result.DefenderCombatRes;
-                    if (diff > 0) roundAttWins[ri]++;
-                    else if (diff < 0) roundDefWins[ri]++;
+                    if (result.Winner == RoundWinner.Attacker) roundAttWins[ri]++;
+                    else if (result.Winner == RoundWinner.Defender) roundDefWins[ri]++;
                     else roundDraws[ri]++;
 
                     roundSumAttBreakdown[ri, 0] += result.AttackerBreakdown.Wounds;
@@ -268,26 +264,23 @@ public class CombatEngine
                     roundAttWoundDist[ri][result.AttackerWoundsDealt] = roundAttWoundDist[ri].GetValueOrDefault(result.AttackerWoundsDealt) + 1;
                     roundDefWoundDist[ri][result.DefenderWoundsDealt] = roundDefWoundDist[ri].GetValueOrDefault(result.DefenderWoundsDealt) + 1;
 
-                    // Record outcome on first qualifying event (but don't stop)
-                    if (!outcomeDecided)
-                    {
-                        bool attDead = attackerState.CurrentModelCount <= 0;
-                        bool defDead = defenderState.CurrentModelCount <= 0;
+                    // A wipeout decides the outcome
+                    bool attDead = attackerState.CurrentModelCount <= 0;
+                    bool defDead = defenderState.CurrentModelCount <= 0;
 
-                        if (attDead && defDead) { outcome = CombatOutcome.BothWipedOut; outcomeDecided = true; roundOfOutcome = round; }
-                        else if (attDead) { outcome = CombatOutcome.AttackerWipedOut; outcomeDecided = true; roundOfOutcome = round; }
-                        else if (defDead) { outcome = CombatOutcome.DefenderWipedOut; outcomeDecided = true; roundOfOutcome = round; }
-                    }
+                    if (attDead && defDead) { outcome = CombatOutcome.BothWipedOut; outcomeDecided = true; roundOfOutcome = round; }
+                    else if (attDead) { outcome = CombatOutcome.AttackerWipedOut; outcomeDecided = true; roundOfOutcome = round; }
+                    else if (defDead) { outcome = CombatOutcome.DefenderWipedOut; outcomeDecided = true; roundOfOutcome = round; }
 
-                    // Break test — always resolved for stats, even after outcome is decided.
-                    // Only both-sides-alive iterations take break tests.
-                    if (attackerState.CurrentModelCount > 0 && defenderState.CurrentModelCount > 0)
+                    // Break test: only when both sides are still standing.
+                    if (!attDead && !defDead)
                     {
                         int crDiff = result.AttackerCombatRes - result.DefenderCombatRes;
                         if (crDiff != 0)
                         {
                             bool attackerLost = crDiff < 0;
-                            var loserState = attackerLost ? ref attackerState : ref defenderState;
+                            // A ref, so Unstable wounds reach the state the next round starts from.
+                            ref var loserState = ref (attackerLost ? ref attackerState : ref defenderState);
                             var loserUnit = attackerLost ? attacker : defender;
                             var winnerUnit = attackerLost ? defender : attacker;
                             var winnerState = attackerLost ? ref defenderState : ref attackerState;
@@ -318,24 +311,21 @@ public class CombatEngine
                                     if (attackerLost) roundAttFled[ri]++;
                                     else roundDefFled[ri]++;
 
-                                    if (!outcomeDecided)
+                                    var loserRules = loserUnit.EffectiveSpecialRules;
+                                    var winnerRules = (attackerLost ? defender : attacker).EffectiveSpecialRules;
+                                    bool fleerSwift = loserRules.Swiftstride;
+                                    bool pursuerSwift = winnerRules.Swiftstride;
+
+                                    var fleeResult = FleeAndPursueResolver.Resolve(fleerSwift, pursuerSwift, rng);
+
+                                    outcome = (attackerLost, fleeResult) switch
                                     {
-                                        var loserRules = loserUnit.EffectiveSpecialRules;
-                                        var winnerRules = (attackerLost ? defender : attacker).EffectiveSpecialRules;
-                                        bool fleerSwift = loserRules.Swiftstride;
-                                        bool pursuerSwift = winnerRules.Swiftstride;
-
-                                        var fleeResult = FleeAndPursueResolver.Resolve(fleerSwift, pursuerSwift, rng);
-
-                                        outcome = (attackerLost, fleeResult) switch
-                                        {
-                                            (true, FleeResult.Caught) => CombatOutcome.AttackerBrokeCaught,
-                                            (true, _) => CombatOutcome.AttackerBrokeEscaped,
-                                            (false, FleeResult.Caught) => CombatOutcome.DefenderBrokeCaught,
-                                            _ => CombatOutcome.DefenderBrokeEscaped
-                                        };
-                                        outcomeDecided = true; roundOfOutcome = round;
-                                    }
+                                        (true, FleeResult.Caught) => CombatOutcome.AttackerBrokeCaught,
+                                        (true, _) => CombatOutcome.AttackerBrokeEscaped,
+                                        (false, FleeResult.Caught) => CombatOutcome.DefenderBrokeCaught,
+                                        _ => CombatOutcome.DefenderBrokeEscaped
+                                    };
+                                    outcomeDecided = true; roundOfOutcome = round;
                                     break;
                                 }
 
@@ -347,7 +337,7 @@ public class CombatEngine
                                             loserState.TotalRemainingHP);
                                         loserState.ApplyCasualties(cappedUnstable);
 
-                                        if (!outcomeDecided && loserState.CurrentModelCount <= 0)
+                                        if (loserState.CurrentModelCount <= 0)
                                         {
                                             outcome = attackerLost
                                                 ? CombatOutcome.AttackerWipedOut
@@ -359,6 +349,10 @@ public class CombatEngine
                             }
                         }
                     }
+
+                    // Models left after the break test, Unstable wounds included: the next round starts with these.
+                    roundAttModelsEndSum[ri] += attackerState.CurrentModelCount;
+                    roundDefModelsEndSum[ri] += defenderState.CurrentModelCount;
                 }
 
                 totalRoundsPlayed += roundOfOutcome;
@@ -374,47 +368,48 @@ public class CombatEngine
         sw.Stop();
         double n = iterations;
 
-        // Build per-round summaries — every round always has n iterations.
+        // Build per-round summaries, averaged over the iterations that fought each round.
         var roundSummaries = new List<RoundSummary>(maxRounds);
         for (int r = 0; r < maxRounds; r++)
         {
+            int reached = roundOngoing[r];
             roundSummaries.Add(new RoundSummary
             {
                 Round = r + 1,
-                IterationsReached = iterations,
-                PctStillFighting = Math.Round(roundOngoing[r] / n * 100, 1),
-                AvgAttackerModelsStart = Math.Round(roundAttModelsStartSum[r] / n, 2),
-                AvgDefenderModelsStart = Math.Round(roundDefModelsStartSum[r] / n, 2),
-                AvgAttackerModelsRemaining = Math.Round(roundAttModelsEndSum[r] / n, 2),
-                AvgDefenderModelsRemaining = Math.Round(roundDefModelsEndSum[r] / n, 2),
-                AttackerTestedPct = Math.Round(roundAttTested[r] / n * 100, 1),
-                AttackerFledPct = Math.Round(roundAttFled[r] / n * 100, 1),
-                DefenderTestedPct = Math.Round(roundDefTested[r] / n * 100, 1),
-                DefenderFledPct = Math.Round(roundDefFled[r] / n * 100, 1),
-                AttackerWinPct = Math.Round(roundAttWins[r] / n * 100, 1),
-                DefenderWinPct = Math.Round(roundDefWins[r] / n * 100, 1),
-                DrawPct = Math.Round(roundDraws[r] / n * 100, 1),
-                AvgAttackerWounds = Math.Round(roundTotalAttWounds[r] / n, 2),
-                AvgDefenderWounds = Math.Round(roundTotalDefWounds[r] / n, 2),
-                AvgAttackerCombatRes = Math.Round(roundTotalAttCR[r] / n, 2),
-                AvgDefenderCombatRes = Math.Round(roundTotalDefCR[r] / n, 2),
+                IterationsReached = reached,
+                PctStillFighting = Math.Round(reached / n * 100, 1),
+                AvgAttackerModelsStart = Average(roundAttModelsStartSum[r], reached),
+                AvgDefenderModelsStart = Average(roundDefModelsStartSum[r], reached),
+                AvgAttackerModelsRemaining = Average(roundAttModelsEndSum[r], reached),
+                AvgDefenderModelsRemaining = Average(roundDefModelsEndSum[r], reached),
+                AttackerTestedPct = Percent(roundAttTested[r], reached),
+                AttackerFledPct = Percent(roundAttFled[r], reached),
+                DefenderTestedPct = Percent(roundDefTested[r], reached),
+                DefenderFledPct = Percent(roundDefFled[r], reached),
+                AttackerWinPct = Percent(roundAttWins[r], reached),
+                DefenderWinPct = Percent(roundDefWins[r], reached),
+                DrawPct = Percent(roundDraws[r], reached),
+                AvgAttackerWounds = Average(roundTotalAttWounds[r], reached),
+                AvgDefenderWounds = Average(roundTotalDefWounds[r], reached),
+                AvgAttackerCombatRes = Average(roundTotalAttCR[r], reached),
+                AvgDefenderCombatRes = Average(roundTotalDefCR[r], reached),
                 AvgAttackerBreakdown = new CombatResBreakdown
                 {
-                    Wounds = Math.Round(roundSumAttBreakdown[r, 0] / n, 2),
-                    RankBonus = Math.Round(roundSumAttBreakdown[r, 1] / n, 2),
-                    StandardBearer = Math.Round(roundSumAttBreakdown[r, 2] / n, 2),
-                    ChargeBonus = Math.Round(roundSumAttBreakdown[r, 3] / n, 2),
-                    FearBonus = Math.Round(roundSumAttBreakdown[r, 4] / n, 2),
-                    MusicianBonus = Math.Round(roundSumAttBreakdown[r, 5] / n, 2)
+                    Wounds = Average(roundSumAttBreakdown[r, 0], reached),
+                    RankBonus = Average(roundSumAttBreakdown[r, 1], reached),
+                    StandardBearer = Average(roundSumAttBreakdown[r, 2], reached),
+                    ChargeBonus = Average(roundSumAttBreakdown[r, 3], reached),
+                    FearBonus = Average(roundSumAttBreakdown[r, 4], reached),
+                    MusicianBonus = Average(roundSumAttBreakdown[r, 5], reached)
                 },
                 AvgDefenderBreakdown = new CombatResBreakdown
                 {
-                    Wounds = Math.Round(roundSumDefBreakdown[r, 0] / n, 2),
-                    RankBonus = Math.Round(roundSumDefBreakdown[r, 1] / n, 2),
-                    StandardBearer = Math.Round(roundSumDefBreakdown[r, 2] / n, 2),
-                    ChargeBonus = Math.Round(roundSumDefBreakdown[r, 3] / n, 2),
-                    FearBonus = Math.Round(roundSumDefBreakdown[r, 4] / n, 2),
-                    MusicianBonus = Math.Round(roundSumDefBreakdown[r, 5] / n, 2)
+                    Wounds = Average(roundSumDefBreakdown[r, 0], reached),
+                    RankBonus = Average(roundSumDefBreakdown[r, 1], reached),
+                    StandardBearer = Average(roundSumDefBreakdown[r, 2], reached),
+                    ChargeBonus = Average(roundSumDefBreakdown[r, 3], reached),
+                    FearBonus = Average(roundSumDefBreakdown[r, 4], reached),
+                    MusicianBonus = Average(roundSumDefBreakdown[r, 5], reached)
                 },
                 Distribution = roundCRDist[r]
                     .OrderBy(kv => kv.Key)
@@ -422,7 +417,7 @@ public class CombatEngine
                     {
                         CombatResDifference = kv.Key,
                         Count = kv.Value,
-                        Percentage = Math.Round(kv.Value / n * 100, 1)
+                        Percentage = Percent(kv.Value, reached)
                     })
                     .ToList(),
                 AttackerWoundDistribution = roundAttWoundDist[r]
@@ -431,7 +426,7 @@ public class CombatEngine
                     {
                         Wounds = kv.Key,
                         Count = kv.Value,
-                        Percentage = Math.Round(kv.Value / n * 100, 1)
+                        Percentage = Percent(kv.Value, reached)
                     })
                     .ToList(),
                 DefenderWoundDistribution = roundDefWoundDist[r]
@@ -440,7 +435,7 @@ public class CombatEngine
                     {
                         Wounds = kv.Key,
                         Count = kv.Value,
-                        Percentage = Math.Round(kv.Value / n * 100, 1)
+                        Percentage = Percent(kv.Value, reached)
                     })
                     .ToList()
             });
@@ -461,4 +456,12 @@ public class CombatEngine
             RoundSummaries = roundSummaries
         };
     }
+
+    // A per-round average over the iterations that fought the round; zero for a round none reached.
+    private static double Average(double sum, int reached) =>
+        reached > 0 ? Math.Round(sum / reached, 2) : 0;
+
+    // A per-round percentage of the iterations that fought the round; zero for a round none reached.
+    private static double Percent(double count, int reached) =>
+        reached > 0 ? Math.Round(count / reached * 100, 1) : 0;
 }

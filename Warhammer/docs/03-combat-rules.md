@@ -59,8 +59,8 @@ A single round of close combat between two units proceeds as follows:
 - **Parry (X+)**: Ward save in close combat (front arc only, not if attacker S is +3 over model S)
 
 ### 7. Ward Saves / Regeneration
-- **Ward Save (X+)**: After armour save fails, roll ward save. NOT negated by Flaming or KB.
-- **Regeneration (X+)**: Grants a Ward Save. **Negated by** Flaming Attacks, Killing Blow (including Heroic KB), and Unstable wounds. If model has both Ward Save and Regeneration, use the better value (don't stack).
+- **Ward Save (X+)**: After armour save fails, roll ward save. NOT negated by Flaming or KB. A model's ward saves combine, never better than 4+ by combining (WAR's INVULNERABLE SAVES).
+- **Regeneration (X+)**: Grants a Ward Save. **Negated by** Flaming Attacks (not on Impact Hits or Stomps, which Flaming Attacks leave unaffected), Killing Blow (including Heroic KB), and Unstable wounds. If model has both Ward Save and Regeneration, use the better value (don't stack).
 - **Dodge (X+)**: Ward save against attacks to front arc. Cumulative with other Dodge. Cannot be used vs Magical Attacks that hit automatically, attacks with ASF, or if model has ASL.
 
 ### 8. Apply Wounds
@@ -107,14 +107,16 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 - Grants a Ward Save of the indicated value
 - **IS a Ward Save** — take best of Ward Save or Regeneration, don't stack (per `wap-rules.md`)
 - Cumulative with other Regeneration sources
-- **Negated by**: Flaming Attacks, Killing Blow (including Heroic KB), Unstable wounds
+- **Negated by**: Flaming Attacks (not on Impact Hits or Stomps, special attacks they leave unaffected), Killing Blow (including Heroic KB), Unstable wounds
 
 ### Ward Save (X+)
 - After-armour save
 - **NOT negated** by Flaming Attacks or Killing Blow (per `wap-rules.md`)
+- Combines with the model's other ward saves (Magical Wards in WAR), each adding 7 minus its value; combining never gives better than 4+, and a single listed ward keeps its value (WAR's INVULNERABLE SAVES)
 
 ### Hatred
 - Re-roll all failed To Hit in first round of close combat
+- Gained in a later round (Beastmen's Primal Fury), that round counts as the first (WAR's HATRED)
 - **Dual-source**: Re-roll every round, must always pursue
 - Must re-roll successful restraint from pursuit vs hated enemy
 
@@ -129,6 +131,7 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 - Wounds count as Flaming
 - **Negates Regeneration** saves
 - **Does NOT negate** Ward Saves (per `wap-rules.md`)
+- Special attacks (Impact Hits, Stomps) are unaffected: Regeneration saves them as normal (WAR's FLAMING ATTACKS)
 - Causes Fear in War Beasts, Cavalry, Chariots, Flammable creatures
 
 ### Armour Piercing (X)
@@ -160,14 +163,14 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 - Special rules from model's normal attacks do NOT apply to Impact Hits (unless specified)
 
 ### Stomp (X)
-- Additional X automatic hits, resolved at model's Strength
+- Additional X automatic hits for each model with the rule in the fighting rank, resolved at model's Strength
 - Always Strikes Last
 - Only against models with Line of Sight ≤ 1 (≤ 3 if stomper is a Monster)
 - Special rules from model's normal attacks do NOT apply to Stomps (unless specified)
 
 ### Multiple Wounds (X)
 - Each unsaved wound becomes X wounds
-- Model cannot take more wounds than remaining on profile
+- A model cannot suffer more wounds than it has on its profile: each unsaved wound is worked out on a model at its starting Wounds, at most what the unit has left (MULTI-WOUND MODELS)
 - Roll separately for each unsaved wound if X is a dice value
 
 ### Fight in Extra Ranks (X)
@@ -191,12 +194,10 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 
 ### Magical Attacks
 - All attacks from spells and magic items are magical
-- Relevant for Ethereal models (different Ward Save vs magical vs mundane)
+- Inflict a -1 penalty to Magical Wards in close combat; special attacks (Impact Hits, Stomps) are unaffected
 
 ### Ethereal
-- Ward Save (2+) against mundane attacks
-- Ward Save (5+) against magical attacks
-- Has Magical Attacks and Unstable
+- Has Magical Attacks, Magical Ward (3+) and Unstable (WAR's ETHEREAL); a magical attack saves on 4+
 
 ### Fear
 - +1 to Combat Resolution if unit contains Fear-causing models
@@ -354,7 +355,7 @@ From `core-rules-new.json armour`:
 
 These are derived from the rule descriptions above:
 
-1. **Flaming + Regeneration**: Flaming Attacks negate Regeneration saves. Ward Saves still apply.
+1. **Flaming + Regeneration**: Flaming Attacks negate Regeneration saves, except against Impact Hits and Stomps. Ward Saves still apply.
 2. **Killing Blow + Ward Save**: KB ignores armour and Regeneration. Ward Save taken as normal.
 3. **Killing Blow + non-eligible target**: Inflicts 1 wound ignoring armour and Regen (not instakill).
 4. **ASF vs ASF**: Compare Initiative normally.
