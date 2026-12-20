@@ -194,6 +194,8 @@ public class EffectiveStatsCalculatorTests
     [InlineData("Parry (5+), Regeneration (5+)", 3, "Flaming Attacks", 5)]
     [InlineData("Parry (5+), Dodge (5+)", 3, null, 4)]
     [InlineData("Parry (5+), Dodge (5+)", 3, "Always Strikes First", 5)]
+    [InlineData("Elven Grace, Dodge (6+)", 3, null, 5)]  // ELVEN GRACE: "the Dodge (6+) special rule", stacking with the model's own
+    [InlineData("Elven Grace, Dodge (6+)", 3, "Always Strikes First", 7)]
     public void TheInvulnerableSave_IsTheUsableSavesCombined(string saves, int opponentS, string? opponentRules, int ward)
     {
         var unit = new UnitConfiguration(TestHelpers.MakeUnit(s: 3, specialRules: saves)) { ModelCount = 10, Frontage = 5 };

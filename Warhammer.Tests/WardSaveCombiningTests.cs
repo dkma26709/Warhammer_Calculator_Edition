@@ -90,27 +90,73 @@ public class WardSaveCombiningTests
         Assert.Equal(5, ParsedSpecialRules.Parse("Mark of Tzeentch, Blessing of the Lady").MagicalWard);
     }
 
-    /// <summary>
-    /// Regeneration is a ward by the house reading but deliberately does not combine — best-of,
-    /// per feedback/warhammer. Pinned so the distinction stays a decision.
-    /// </summary>
+    // REGENERATION "is cumulative with other sources of Regeneration": a 5+ and a 6+ make a 4+.
     [Fact]
-    public void RegenerationStillTakesTheBestOfItsSources()
+    public void RegenerationSourcesCombine()
     {
         var merged = new ParsedSpecialRules { Regeneration = 5 }
             .Merge(new ParsedSpecialRules { Regeneration = 6 });
 
-        Assert.Equal(5, merged.Regeneration);
+        Assert.Equal(4, merged.Regeneration);
     }
 
+    // PARRY and DODGE are each "cumulative with other sources" of their kind: a 5+ and a 6+ make a 4+, a 6+ and a 6+ a 5+.
     [Fact]
-    public void ParryAndDodgeStillTakeTheBestOfTheirSources()
+    public void ParryAndDodgeSourcesCombine()
     {
         var merged = new ParsedSpecialRules { Parry = 6, Dodge = 5 }
             .Merge(new ParsedSpecialRules { Parry = 5, Dodge = 6 });
 
-        Assert.Equal(5, merged.Parry);
-        Assert.Equal(5, merged.Dodge);
+        Assert.Equal(4, merged.Parry);
+        Assert.Equal(4, merged.Dodge);
+
+        var sixes = new ParsedSpecialRules { Parry = 6, Dodge = 6 }
+            .Merge(new ParsedSpecialRules { Parry = 6, Dodge = 6 });
+
+        Assert.Equal(5, sixes.Parry);
+        Assert.Equal(5, sixes.Dodge);
+    }
+
+    // Combining sources of one kind never beats 4+, and a single better one stands: 5+ and 5+ make 4+, 4+ and 6+ stay 4+, 3+ and 6+ stay 3+.
+    [Theory]
+    [InlineData(5, 5, 4)]
+    [InlineData(4, 6, 4)]
+    [InlineData(3, 6, 3)]
+    public void SourcesOfOneKind_CombineNoBetterThanFour(int first, int second, int expected)
+    {
+        var merged = new ParsedSpecialRules { Regeneration = first, Parry = first, Dodge = first }
+            .Merge(new ParsedSpecialRules { Regeneration = second, Parry = second, Dodge = second });
+
+        Assert.Equal(expected, merged.Regeneration);
+        Assert.Equal(expected, merged.Parry);
+        Assert.Equal(expected, merged.Dodge);
+    }
+
+    // A second Parry, Regeneration or Dodge in one rule list combines with the first, as a second ward does; the defaults stay 4+ and 6+.
+    [Theory]
+    [InlineData("Parry (6+), Parry (6+)", null, 5, null)]
+    [InlineData("Parry (3+), Parry (6+)", null, 3, null)]
+    [InlineData("Regeneration (5+), Regeneration (6+)", 4, null, null)]
+    [InlineData("Regeneration, Regeneration (6+)", 4, null, null)]
+    [InlineData("Dodge (6+), Dodge (6+)", null, null, 5)]
+    [InlineData("Dodge, Dodge (5+)", null, null, 4)]
+    public void ASecondSourceInOneRuleList_Combines(string rules, int? regeneration, int? parry, int? dodge)
+    {
+        var parsed = ParsedSpecialRules.Parse(rules);
+
+        Assert.Equal((regeneration, parry, dodge), (parsed.Regeneration, parsed.Parry, parsed.Dodge));
+    }
+
+    // PARRY "is cumulative with other sources of Parry": the model's own 6+ and its shield's 6+ make a 5+.
+    [Fact]
+    public void AModelsOwnParryAndItsShieldsCombine()
+    {
+        UnitConfiguration Spearmen(string? rules) =>
+            new(TestHelpers.MakeUnit(name: "Spearmen", equipment: "Hand weapon, Shields", specialRules: rules));
+        var weapon = TestHelpers.Repo.GetWeapon(Spearmen(null).SelectedWeapon);
+
+        Assert.Equal(6, Spearmen(null).BaseParry(weapon));
+        Assert.Equal(5, Spearmen("Parry (6+)").BaseParry(weapon));
     }
 
     // ─── Invulnerable saves of different kinds (#101) ───────────────

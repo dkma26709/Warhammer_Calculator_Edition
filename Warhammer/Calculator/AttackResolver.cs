@@ -601,14 +601,15 @@ public class AttackResolver
 
     /// <summary>
     /// The target's Dodge against an attack, 7 where <see cref="CanDodge"/> bars it; with ELVEN GRACE's Dodge (6+)
-    /// where the attack does not strike before the target (<paramref name="afterTheTargetStrikes"/>).
+    /// where the attack does not strike before the target (<paramref name="afterTheTargetStrikes"/>), combined with
+    /// its own as DODGE "is cumulative with other sources of Dodge".
     /// </summary>
     internal static int DodgeAgainst(ParsedSpecialRules targetRules, bool attackStrikesFirst, bool afterTheTargetStrikes)
     {
         if (!CanDodge(targetRules, attackStrikesFirst)) return 7;
         int dodge = targetRules.Dodge ?? 7;
         // ELVEN GRACE: Dodge (6+) in close combat, "not against enemies that attack before the model".
-        return afterTheTargetStrikes && targetRules.ElvenGrace ? Math.Min(dodge, 6) : dodge;
+        return afterTheTargetStrikes && targetRules.ElvenGrace ? InvulnerableSave.Combine(dodge, 6) : dodge;
     }
 
     /// <summary>

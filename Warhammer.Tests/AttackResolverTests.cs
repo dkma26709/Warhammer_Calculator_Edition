@@ -1218,6 +1218,7 @@ public class AttackResolverTests
     [InlineData(null, "Parry (6+), Dodge (6+)", 0.667)]
     [InlineData(null, "Regeneration (5+), Ward save (6+)", 0.5)]
     [InlineData("Flaming Attacks", "Regeneration (5+), Ward save (6+)", 0.833)]
+    [InlineData(null, "Elven Grace, Dodge (6+)", 0.667)]   // ELVEN GRACE's Dodge (6+) stacks with the model's own: 5+
     public void Melee_CombinesTheUsableInvulnerableSaves(string? attackerRules, string saves, double kept)
     {
         var repo = TestHelpers.CreateRepository();

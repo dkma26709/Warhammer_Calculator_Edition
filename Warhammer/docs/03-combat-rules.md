@@ -56,12 +56,12 @@ A single round of close combat between two units proceeds as follows:
 - **Killing Blow wounds**: No armour save allowed
 - **Ignores Armour Saves**: No armour save allowed
 - **Lightning Attacks**: Ignores armour saves except Natural Armour
-- **Parry (X+)**: Invulnerable save in close combat (front arc only, not if attacker S is +3 over model S, nor for a mounted model), Deathblows included
+- **Parry (X+)**: Invulnerable save in close combat (front arc only, not if attacker S is +3 over model S, nor for a mounted model), Deathblows included. Cumulative with other sources of Parry (the model's own, its weapon's, a shield's): they stack, never better than 4+ by combining
 
 ### 7. Ward Saves / Regeneration
 - **Ward Save (X+)**: After armour save fails, roll ward save. NOT negated by Flaming or KB. A model's ward saves combine, never better than 4+ by combining (WAR's INVULNERABLE SAVES), and so do the usable invulnerable saves of different kinds (Ward, Regeneration, Parry, Dodge), a single better save standing.
 - **Regeneration (X+)**: Grants a Ward Save. **Negated by** Flaming Attacks (not on Impact Hits or Stomps, which Flaming Attacks leave unaffected, nor on a model with Immunity (Flaming Attacks)), Killing Blow (including Heroic KB), and Unstable wounds. If model has both Ward Save and Regeneration, they combine, never better than 4+ by combining (WAR's INVULNERABLE SAVES).
-- **Dodge (X+)**: Ward save against attacks to front arc, Impact Hits, Stomps, Tree Whack and Deathblows included. Cumulative with other Dodge. Cannot be used vs Magical Attacks that hit automatically, attacks with ASF, or if model has ASL.
+- **Dodge (X+)**: Ward save against attacks to front arc, Impact Hits, Stomps, Tree Whack and Deathblows included. Cumulative with other Dodge, Elven Grace's 6+ included: they stack, never better than 4+ by combining. Cannot be used vs Magical Attacks that hit automatically, attacks with ASF, or if model has ASL.
 
 ### 8. Apply Wounds
 - Each failed save = 1 wound (unless Multiple Wounds applies)
@@ -106,7 +106,7 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 ### Regeneration (X+)
 - Grants a Ward Save of the indicated value
 - **IS a Ward Save** — WAR: combines with a Ward Save and the other invulnerable saves, never better than 4+ by combining (INVULNERABLE SAVES); `wap-rules.md` took the best, without stacking
-- Cumulative with other Regeneration sources
+- Cumulative with other Regeneration sources: they stack, never better than 4+ by combining
 - **Negated by**: Flaming Attacks (not on Impact Hits or Stomps, special attacks they leave unaffected, nor on a model with Immunity (Flaming Attacks)), Killing Blow (including Heroic KB), Unstable wounds
 
 ### Ward Save (X+)

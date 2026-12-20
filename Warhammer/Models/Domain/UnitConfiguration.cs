@@ -581,7 +581,7 @@ public class UnitConfiguration
             .Concat(FactionAbilityModifiers)
             .Concat(Modifiers);
 
-    /// <summary>Aggregate of all modifiers — stat bonuses summed, booleans ORed, saves take best.</summary>
+    /// <summary>Aggregate of all modifiers — stat bonuses summed, booleans ORed, invulnerable saves combined.</summary>
     public UnitModifier AggregateModifier => UnitModifier.Aggregate(AllModifiers);
 
     private ParsedSpecialRules? _unitRules;
@@ -647,8 +647,9 @@ public class UnitConfiguration
     }
 
     /// <summary>
-    /// The best Parry the model has before any combat modifier: its own special rule, its
-    /// weapon's, and a shield or buckler when it fights with a hand weapon. Null when it has
+    /// The Parry the model has before any combat modifier: its own special rule, its weapon's, and a shield
+    /// or buckler's when it fights with a hand weapon, combined — PARRY "is cumulative with other sources of
+    /// Parry" — never better than 4+ by combining (<see cref="InvulnerableSave"/>). Null when it has
     /// none. The negations that depend on the attacker — a Strength gap, or a split profile —
     /// belong to the attack and are applied by <c>AttackResolver</c>, not here.
     /// </summary>
@@ -661,7 +662,7 @@ public class UnitConfiguration
         int? parry = EffectiveSpecialRules.Parry;
 
         if (selectedWeapon?.Rules.Parry is { } weaponParry)
-            parry = parry is { } own ? Math.Min(own, weaponParry) : weaponParry;
+            parry = parry is { } own ? InvulnerableSave.Combine(own, weaponParry) : weaponParry;
 
         if (SelectedWeapon == CloseCombatWeaponKey.HandWeapon)
         {
@@ -670,7 +671,7 @@ public class UnitConfiguration
                 if (ResolvedUnit.AvailableArmour.TryGetValue(armourKey, out var armour)
                     && armour.ParryValue is { } shieldParry)
                 {
-                    parry = parry is { } best ? Math.Min(best, shieldParry) : shieldParry;
+                    parry = parry is { } sofar ? InvulnerableSave.Combine(sofar, shieldParry) : shieldParry;
                 }
             }
         }

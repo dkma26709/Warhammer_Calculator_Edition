@@ -40,8 +40,10 @@
   Ethereal's 3+, Forest Spirit's 5+ and the Blessing of the Lady's 6+ (5+ with the Grail Vow).
   Invulnerable saves of different kinds combine too (`InvulnerableSave`, capped at 4+ by combining, a
   single better save standing): the Magical Ward, Regeneration, Parry and Dodge that are usable against
-  the attack, in melee, against Impact Hits, Stomps, Tree Whack and Deathblows; two sources of the same
-  Regeneration, Parry or Dodge take the better. Dodge is barred against Always Strikes First attacks and
+  the attack, in melee, against Impact Hits, Stomps, Tree Whack and Deathblows. Sources of one kind stack
+  as well, capped at 4+ by combining: two Regeneration, Parry or Dodge values, a model's own Parry with
+  its weapon's and its shield's, and Elven Grace's Dodge (6+) with the model's own Dodge. Dodge is barred
+  against Always Strikes First attacks and
   for a model subject to Always Strikes Last, and applies to Impact Hits, Stomps, Tree Whack and
   Deathblows. Elven Grace's Dodge (6+) is barred against an attacker that strikes before the model.
   Parry applies to Deathblows, not at the target's Strength +3 nor for a mounted target
