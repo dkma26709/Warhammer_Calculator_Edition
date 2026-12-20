@@ -56,12 +56,12 @@ A single round of close combat between two units proceeds as follows:
 - **Killing Blow wounds**: No armour save allowed
 - **Ignores Armour Saves**: No armour save allowed
 - **Lightning Attacks**: Ignores armour saves except Natural Armour
-- **Parry (X+)**: Ward save in close combat (front arc only, not if attacker S is +3 over model S)
+- **Parry (X+)**: Invulnerable save in close combat (front arc only, not if attacker S is +3 over model S, nor for a mounted model), Deathblows included
 
 ### 7. Ward Saves / Regeneration
-- **Ward Save (X+)**: After armour save fails, roll ward save. NOT negated by Flaming or KB. A model's ward saves combine, never better than 4+ by combining (WAR's INVULNERABLE SAVES).
-- **Regeneration (X+)**: Grants a Ward Save. **Negated by** Flaming Attacks (not on Impact Hits or Stomps, which Flaming Attacks leave unaffected), Killing Blow (including Heroic KB), and Unstable wounds. If model has both Ward Save and Regeneration, use the better value (don't stack).
-- **Dodge (X+)**: Ward save against attacks to front arc. Cumulative with other Dodge. Cannot be used vs Magical Attacks that hit automatically, attacks with ASF, or if model has ASL.
+- **Ward Save (X+)**: After armour save fails, roll ward save. NOT negated by Flaming or KB. A model's ward saves combine, never better than 4+ by combining (WAR's INVULNERABLE SAVES), and so do the usable invulnerable saves of different kinds (Ward, Regeneration, Parry, Dodge), a single better save standing.
+- **Regeneration (X+)**: Grants a Ward Save. **Negated by** Flaming Attacks (not on Impact Hits or Stomps, which Flaming Attacks leave unaffected, nor on a model with Immunity (Flaming Attacks)), Killing Blow (including Heroic KB), and Unstable wounds. If model has both Ward Save and Regeneration, they combine, never better than 4+ by combining (WAR's INVULNERABLE SAVES).
+- **Dodge (X+)**: Ward save against attacks to front arc, Impact Hits, Stomps, Tree Whack and Deathblows included. Cumulative with other Dodge. Cannot be used vs Magical Attacks that hit automatically, attacks with ASF, or if model has ASL.
 
 ### 8. Apply Wounds
 - Each failed save = 1 wound (unless Multiple Wounds applies)
@@ -105,9 +105,9 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 
 ### Regeneration (X+)
 - Grants a Ward Save of the indicated value
-- **IS a Ward Save** — take best of Ward Save or Regeneration, don't stack (per `wap-rules.md`)
+- **IS a Ward Save** — WAR: combines with a Ward Save and the other invulnerable saves, never better than 4+ by combining (INVULNERABLE SAVES); `wap-rules.md` took the best, without stacking
 - Cumulative with other Regeneration sources
-- **Negated by**: Flaming Attacks (not on Impact Hits or Stomps, special attacks they leave unaffected), Killing Blow (including Heroic KB), Unstable wounds
+- **Negated by**: Flaming Attacks (not on Impact Hits or Stomps, special attacks they leave unaffected, nor on a model with Immunity (Flaming Attacks)), Killing Blow (including Heroic KB), Unstable wounds
 
 ### Ward Save (X+)
 - After-armour save
@@ -542,19 +542,21 @@ function ResolveAttackGroup(group, rng):
         if effectiveStrength >= opponent.S + 3: parryValue = null  // too strong
         // mounted models can't parry (unless specified)
 
-    totalWardSave = BestOf(wardValue, regenValue, parryValue)
+    // INVULNERABLE SAVES: the usable saves combine, never better than 4+ by combining (InvulnerableSave.Combine)
+    totalWardSave = Combine(wardValue, regenValue, parryValue, dodgeValue)
 
-    // Killing Blow wounds: only Ward Save applies (not Regen, not Parry)
+    // Killing Blow wounds: no Regeneration, but the Ward, Parry and Dodge combined
+    kbSave = Combine(wardValue, parryValue, dodgeValue)
     kbWardedOff = 0
     for i in 1..killingBlows:
-        if wardValue != null and rng.D6() >= wardValue:
+        if kbSave <= 6 and rng.D6() >= kbSave:
             kbWardedOff += 1
 
     // Normal wounds: full ward/regen/parry
     // But: if Flaming, regen is negated
     effectiveWard = totalWardSave
     if rules.FlamingAttacks and regenValue != null:
-        effectiveWard = BestOf(wardValue, parryValue)  // regen excluded
+        effectiveWard = kbSave  // regen excluded, unless the target has Immunity (Flaming Attacks)
 
     normalWardedOff = 0
     for i in 1..unsavedNormal:

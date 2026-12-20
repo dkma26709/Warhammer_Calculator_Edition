@@ -786,11 +786,11 @@ public class AttackResolverTests
         Assert.Equal(passes, CharacteristicTest.Passes(roll, characteristic));
     }
 
-    private static AggregatedAttackResult TreeWhacks(UnitConfiguration target, int trials = Iterations)
+    private static AggregatedAttackResult TreeWhacks(UnitConfiguration target, int trials = Iterations, string whackerRules = "Tree Whack")
     {
         var repo = TestHelpers.CreateRepository();
         var resolver = new AttackResolver(repo);
-        var treeman = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monster", s: 6, a: 5, specialRules: "Tree Whack",
+        var treeman = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monster", s: 6, a: 5, specialRules: whackerRules,
             unitSize: "1")) { ModelCount = 1, Frontage = 1, UseTreeWhack = true };
         return TestHelpers.RunAttackTrials(trials, rng =>
         {
@@ -814,6 +814,31 @@ public class AttackResolverTests
     {
         var elves = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, w: 3, i: 10)) { ModelCount = 20, Frontage = 5 };
         TestHelpers.AssertRate(TreeWhacks(elves).AvgHits, 0.13, 0.21, "whacks landing against I10");
+    }
+
+    // DODGE covers attacks with no hit roll, like Tree Whack: Dodge (5+) saves a third of its wounds on W10 models, none against Always Strikes First.
+    [Fact]
+    public void TreeWhack_IsDodged_UnlessTheWhackerStrikesFirst()
+    {
+        UnitConfiguration Target(string? rules) =>
+            new(TestHelpers.MakeUnit(t: 3, w: 10, i: 1, specialRules: rules)) { ModelCount = 20, Frontage = 5 };
+
+        TestHelpers.AssertRate((double)TreeWhacks(Target("Dodge (5+)")).TotalUnsaved / TreeWhacks(Target(null)).TotalUnsaved,
+            0.59, 0.75, "Tree Whack wounds through Dodge (5+)");
+
+        const string firstStrike = "Tree Whack, Always Strikes First";
+        Assert.True(TreeWhacks(Target(null), whackerRules: firstStrike).TotalUnsaved > 0);
+        Assert.Equal(TreeWhacks(Target(null), whackerRules: firstStrike).TotalUnsaved,
+            TreeWhacks(Target("Dodge (5+)"), whackerRules: firstStrike).TotalUnsaved);
+    }
+
+    // CHARACTERISTIC TESTS: an Initiative bonus from an item counts towards the test; I1 +9 fails only on a 6.
+    [Fact]
+    public void TreeWhack_TestsAgainstTheInitiativeBonus()
+    {
+        var target = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, i: 1)) { ModelCount = 20, Frontage = 5 };
+        target.Modifiers.Add(new UnitModifier { Label = "Talisman", Source = "Manual", InitiativeBonus = 9 });
+        TestHelpers.AssertRate(TreeWhacks(target).AvgHits, 0.13, 0.21, "whacks landing against I1 +9");
     }
 
     // ─── Ethereal and Magical Wards (#91, #92) ─────────────────────
@@ -1169,5 +1194,110 @@ public class AttackResolverTests
 
         // 3 + 3 fails the riders' Ld 3, though within the steeds' Ld 8: no Frenzy (a pass on this double would give it), one Attack each.
         Assert.Equal(5 * 1, Strike(riders, 1, new ScriptedDice(6, 3, 3)).TotalHits);
+    }
+
+    // ─── Invulnerable saves of different kinds combine (#101) ──────
+
+    // INVULNERABLE SAVES combine: Parry (6+) and Dodge (6+) make a 5+, Regeneration (5+) and a ward (6+) a 4+; Flaming Attacks leave the ward's 6+ alone.
+    [Theory]
+    [InlineData(null, "Parry (6+), Dodge (6+)", 0.667)]
+    [InlineData(null, "Regeneration (5+), Ward save (6+)", 0.5)]
+    [InlineData("Flaming Attacks", "Regeneration (5+), Ward save (6+)", 0.833)]
+    public void Melee_CombinesTheUsableInvulnerableSaves(string? attackerRules, string saves, double kept)
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { CombatRound = 1 };
+
+        long Unsaved(string? defenderRules) => TestHelpers.RunAttackTrials(Iterations, rng =>
+        {
+            var att = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 4, a: 2, specialRules: attackerRules)) { ModelCount = 10, Frontage = 5 };
+            var def = new UnitConfiguration(TestHelpers.MakeUnit(s: 3, t: 3, specialRules: defenderRules)) { ModelCount = 20, Frontage = 5 };
+            var weapon = repo.GetWeapon(att.SelectedWeapon) ?? repo.GetHandWeapon();
+            int parry = resolver.ComputeDefenderParry(def, att, weapon, weapon.Rules, context, isAttackerSide: true);
+            return resolver.ResolveAttacks(att, def, weapon, context, false, true, weapon.Rules, parry, rng,
+                resolver.ComputeBaseArmour(def));
+        }).TotalUnsaved;
+
+        TestHelpers.AssertRate((double)Unsaved(saves) / Unsaved(null), kept - 0.07, kept + 0.07,
+            $"wounds from \"{attackerRules}\" through \"{saves}\"");
+    }
+
+    // Impact Hits take Dodge and Regeneration combined: a 6+ and a 6+ make a 5+, two in three getting through.
+    [Fact]
+    public void ImpactHits_CombineDodgeAndRegeneration()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 };
+
+        long Impact(string? rules) => Enumerable.Range(0, Iterations).Sum(seed =>
+        {
+            var charger = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Cavalry", s: 5, specialRules: "Impact Hits (1)"))
+                { ModelCount = 5, Frontage = 5 };
+            var target = new UnitConfiguration(TestHelpers.MakeUnit(t: 3, specialRules: rules)) { ModelCount = 20, Frontage = 5 };
+            return (long)resolver.ResolveImpactHits(charger, target, context, new Random(seed), resolver.ComputeBaseArmour(target));
+        });
+
+        TestHelpers.AssertRate((double)Impact("Dodge (6+), Regeneration (6+)") / Impact(null), 0.60, 0.74,
+            "impact hits through Dodge (6+) and Regeneration (6+)");
+    }
+
+    // ─── A magic weapon makes its bearer's attacks Magical (#100) ──
+
+    // A WS10 S6 bearer of a magic weapon, with four attacks, against an Ethereal model's Magical Ward (3+) or none.
+    private static UnitConfiguration MagicWeaponBearer(string troopType, bool mounted)
+    {
+        bool character = troopType.Contains("Character");
+        var horse = new ProfileEntry { Name = "Warhorse", M = 8, WS = 10, S = 6, T = 3, W = 1, I = 3, A = 4 };
+        var bearer = new UnitConfiguration(TestHelpers.MakeUnit(troopType: troopType, ws: 10, s: 6, a: 4,
+            unitSize: character ? "1" : "10+", baseSize: mounted ? "25x50" : "25x25", mountProfile: mounted ? horse : null))
+            { ModelCount = character ? 1 : 10, Frontage = character ? 1 : 5 };
+        bearer.SelectedMagicItems.Add(new SelectedMagicItem { Name = "Sword of Might", Category = MagicItemCategories.MagicWeapon, PointsCost = 20 });
+        return bearer;
+    }
+
+    // MAGICAL ATTACKS: "All attacks made by spells and magic items are Magical Attacks": the character's ward is a 4+, its mount's and a unit's a 3+.
+    [Theory]
+    [InlineData("Infantry (Character)", false, false, 0.5)]
+    [InlineData("Cavalry (Character)", true, false, 0.5)]    // the rider's attacks
+    [InlineData("Cavalry (Character)", true, true, 0.333)]   // the mount's attacks: magic items apply to the rider
+    [InlineData("Infantry", false, false, 0.333)]            // a unit's magic weapon is its champion's
+    public void AMagicWeapon_MakesACharactersOwnAttacksMagical(string troopType, bool mounted, bool mountAttacks, double kept)
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { CombatRound = 1 };
+
+        long Unsaved(string? defenderRules) => TestHelpers.RunAttackTrials(Iterations, rng =>
+        {
+            var def = new UnitConfiguration(TestHelpers.MakeUnit(ws: 1, t: 3, specialRules: defenderRules)) { ModelCount = 20, Frontage = 5 };
+            return RunSingle(repo, resolver, MagicWeaponBearer(troopType, mounted), def, context, rng, isMountAttack: mountAttacks);
+        }).TotalUnsaved;
+
+        TestHelpers.AssertRate((double)Unsaved("Ethereal") / Unsaved(null), kept - 0.07, kept + 0.07,
+            $"wounds an Ethereal model fails to save from a {troopType}'s magic weapon (mount: {mountAttacks})");
+    }
+
+    // VAMPIRIC's to-wound penalty spares magical attacks: a character's magic weapon wounds a Vampiric model as any other.
+    [Fact]
+    public void AMagicWeapon_IgnoresTheVampiricPenalty()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var resolver = new AttackResolver(repo);
+        var context = new CombatContext { CombatRound = 1 };
+        var vampiric = new UnitConfiguration(TestHelpers.MakeUnit(t: 6, specialRules: "Vampiric")) { ModelCount = 20, Frontage = 5 };
+        var mortal = new UnitConfiguration(TestHelpers.MakeUnit(t: 6)) { ModelCount = 20, Frontage = 5 };
+        var bearer = MagicWeaponBearer("Infantry (Character)", mounted: false);
+
+        for (int seed = 0; seed < 200; seed++)
+            Assert.Equal(RunSingle(repo, resolver, bearer, mortal, context, new Random(seed)).TotalWoundsInflicted,
+                RunSingle(repo, resolver, bearer, vampiric, context, new Random(seed)).TotalWoundsInflicted);
+
+        // The control: without the weapon, S6 against T6 wounds on a 4+, a 5+ against the Vampiric model.
+        bearer.SelectedMagicItems.Clear();
+        long Wounds(UnitConfiguration target) => TestHelpers.RunAttackTrials(Iterations, rng =>
+            RunSingle(repo, resolver, bearer, target, context, rng)).TotalWounds;
+        TestHelpers.AssertGreaterByRatio(Wounds(mortal), Wounds(vampiric), 1.3, "a mundane attack suffers the Vampiric penalty");
     }
 }

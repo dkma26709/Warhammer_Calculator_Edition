@@ -185,6 +185,24 @@ public class EffectiveStatsCalculatorTests
         Assert.Equal(ward, Calculator.Compute(dryads, opponent, ChargeState.Neither, isAttackerSide: true).WardSave);
     }
 
+    // INVULNERABLE SAVES of different kinds combine, each usable as the engine has it: a 5+ and a 5+ make a 4+; Parry is
+    // off at the opponent's Strength +3, Regeneration against Flaming Attacks, and Dodge against Always Strikes First.
+    [Theory]
+    [InlineData("Regeneration (5+), Magical Ward (6+)", 3, null, 4)]
+    [InlineData("Parry (5+), Regeneration (5+)", 3, null, 4)]
+    [InlineData("Parry (5+), Regeneration (5+)", 6, null, 5)]
+    [InlineData("Parry (5+), Regeneration (5+)", 3, "Flaming Attacks", 5)]
+    [InlineData("Parry (5+), Dodge (5+)", 3, null, 4)]
+    [InlineData("Parry (5+), Dodge (5+)", 3, "Always Strikes First", 5)]
+    public void TheInvulnerableSave_IsTheUsableSavesCombined(string saves, int opponentS, string? opponentRules, int ward)
+    {
+        var unit = new UnitConfiguration(TestHelpers.MakeUnit(s: 3, specialRules: saves)) { ModelCount = 10, Frontage = 5 };
+        var opponent = new UnitConfiguration(TestHelpers.MakeUnit(s: opponentS, specialRules: opponentRules))
+            { ModelCount = 10, Frontage = 5 };
+
+        Assert.Equal(ward, Calculator.Compute(unit, opponent, ChargeState.Neither, isAttackerSide: true).WardSave);
+    }
+
     [Fact]
     public async Task OnlyTheChargingSide_ReportsCharging()
     {

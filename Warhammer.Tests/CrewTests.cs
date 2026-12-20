@@ -34,6 +34,16 @@ public class CrewTests
         Assert.Equal(8, chariot.Leadership);
     }
 
+    // CHARACTERISTIC TESTS take the highest value: the Charioteer's I5 with an Initiative bonus, as it strikes with it.
+    [Fact]
+    public async Task ATiranocChariot_TestsInitiativeOnItsCharioteerWithTheBonus()
+    {
+        var chariot = await Config(FactionKey.HighElves, "Tiranoc Chariot");
+        chariot.Modifiers.Add(new UnitModifier { Label = "Spell", Source = "Spell", InitiativeBonus = 1 });
+
+        Assert.Equal(6, chariot.InitiativeForTests);
+    }
+
     [Fact]
     public async Task ATiranocChariot_MakesItsCharioteersAttacksOnly()
     {

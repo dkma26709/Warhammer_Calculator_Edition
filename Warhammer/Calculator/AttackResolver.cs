@@ -80,9 +80,41 @@ public class AttackResolver
         var weaponRules = isRider ? cachedWeaponRules : null;
         var profile = isMountAttack ? attacker.MountProfile! : attacker.FighterProfile;
 
+        // ── Strike order ───────────────────────────────────────────
+        // The Initiative the group strikes at: a rider's by RiderInitiative (a Swordmaster keeps its profile's), a mount's own.
+        int effectiveAttackerI = cachedAttackerI >= 0
+            ? cachedAttackerI
+            : isRider && weaponRules != null
+                ? CombatResolver.RiderInitiative(attacker, weaponRules, isCharging, isBeingCharged, context.CombatRound)
+                : profile.I ?? 1;
+        int effectiveDefenderI = cachedEffectiveDefenderI >= 0
+            ? cachedEffectiveDefenderI
+            : ComputeEffectiveI(defender, context, !isAttackerSide);
+
+        // WAR's Cavalry notes: Hatred and Always Strikes First are the rider's alone, Always Strikes Last the whole model's.
+        bool attackASF = ownRules.AlwaysStrikesFirst;
+        bool attackASL = isMountAttack
+            ? attackerRules.AlwaysStrikesLast || ownRules.AlwaysStrikesLast
+            : attackerRules.AlwaysStrikesLast;
+        // The two cancel out.
+        bool strikesFirst = attackASF && !attackASL;
+        bool strikesLast = attackASL && !attackASF;
+
+        // The defender's Dodge against this group, by strike order: its melee attacks and its Tree Whack alike.
+        int dodgeValue = defenderRules.Dodge ?? 7;
+
+        // ELVEN GRACE: Dodge (6+), "not against enemies that attack before the model": by strike order; blows struck together are not before.
+        if (defenderRules.ElvenGrace
+            && CombatResolver.StrikePriority(effectiveAttackerI, attackASF, attackASL)
+                <= CombatResolver.StrikePriority(effectiveDefenderI, defenderRules.AlwaysStrikesFirst, defenderRules.AlwaysStrikesLast))
+            dodgeValue = Math.Min(dodgeValue, 6);
+
+        if (!CanDodge(defenderRules, strikesFirst))
+            dodgeValue = 7;
+
         // ── Tree Whack (replaces normal attacks) ──────────────────
         if (attacker.UseTreeWhack && ownRules.TreeWhack)
-            return ResolveTreeWhacks(attacker, defender, defenderRules, ref targetCursor, rng);
+            return ResolveTreeWhacks(attacker, defender, defenderRules, dodgeValue, ref targetCursor, rng);
 
         // ── Primal Fury (Beastmen) ────────────────────────────────
         // PRIMAL FURY: a Leadership test at the start of every round; passed, Hatred, and on a double Frenzy too.
@@ -121,25 +153,6 @@ public class AttackResolver
         if (defenderRules.Minus1ToBeHit)
             toHitNeeded = Math.Min(toHitNeeded + 1, 6);
 
-        // The Initiative the group strikes at: a rider's by RiderInitiative (a Swordmaster keeps its profile's), a mount's own.
-        int effectiveAttackerI = cachedAttackerI >= 0
-            ? cachedAttackerI
-            : isRider && weaponRules != null
-                ? CombatResolver.RiderInitiative(attacker, weaponRules, isCharging, isBeingCharged, context.CombatRound)
-                : profile.I ?? 1;
-        int effectiveDefenderI = cachedEffectiveDefenderI >= 0
-            ? cachedEffectiveDefenderI
-            : ComputeEffectiveI(defender, context, !isAttackerSide);
-
-        // WAR's Cavalry notes: Hatred and Always Strikes First are the rider's alone, Always Strikes Last the whole model's.
-        bool attackASF = ownRules.AlwaysStrikesFirst;
-        bool attackASL = isMountAttack
-            ? attackerRules.AlwaysStrikesLast || ownRules.AlwaysStrikesLast
-            : attackerRules.AlwaysStrikesLast;
-        // The two cancel out.
-        bool strikesFirst = attackASF && !attackASL;
-        bool strikesLast = attackASL && !attackASF;
-
         string? opponentFaction = context.GetOpponentFactionKey(isAttackerSide);
         bool hatredApplies = ownRules.Hatred
             && FactionRaces.HatredApplies(ownRules.HatredTarget, opponentFaction);
@@ -149,7 +162,9 @@ public class AttackResolver
         bool rerollHits = strikesLast && effectiveAttackerI < effectiveDefenderI;
 
         // Ethereal is the whole model's, so its mount's attacks are magical too (attackerRules is the unit's for a mount).
-        bool magicalAttack = ownRules.HasMagicalAttacks || (isMountAttack && attackerRules.Ethereal);
+        // A character's magic weapon is the rider's alone: magic items apply to the rider (WAR's Cavalry notes).
+        bool magicalAttack = ownRules.HasMagicalAttacks || (isMountAttack && attackerRules.Ethereal)
+            || (isRider && attacker.MagicWeaponMakesAttacksMagical);
 
         // ── Tier 3 roll modifiers (to-hit) ──────────────────────────
         if (aggMod?.FixedToHit is { } fixedHit)
@@ -207,30 +222,20 @@ public class AttackResolver
             ap, strengthMod, ignoresArmour, lightningAttacks, rng, defBaseArmour);
 
         // ── Invulnerable saves ─────────────────────────────────────
+        // INVULNERABLE SAVES: the usable ones combine, never better than 4+ by combining (dodgeValue is by strike order, above).
         int wardValue = MagicalWardAgainst(defenderRules, magicalAttack);
         int regenValue = defenderRules.Regeneration ?? 7;
         int parryValue = cachedDefenderParry;
         bool flamingNegatesRegen = ownRules.FlamingAttacks && !defenderRules.ImmunityFlamingAttacks;
 
-        int dodgeValue = defenderRules.Dodge ?? 7;
-
-        // ELVEN GRACE: Dodge (6+), "not against enemies that attack before the model": by strike order; blows struck together are not before.
-        if (defenderRules.ElvenGrace
-            && CombatResolver.StrikePriority(effectiveAttackerI, attackASF, attackASL)
-                <= CombatResolver.StrikePriority(effectiveDefenderI, defenderRules.AlwaysStrikesFirst, defenderRules.AlwaysStrikesLast))
-            dodgeValue = Math.Min(dodgeValue, 6);
-
-        if (!CanDodge(defenderRules, strikesFirst))
-            dodgeValue = 7;
-
         // KILLING BLOW: no armour or Regeneration save, but the other invulnerable saves as normal.
-        int nonRegenSave = Math.Min(Math.Min(wardValue, parryValue), dodgeValue);
+        int nonRegenSave = InvulnerableSave.Combine(wardValue, parryValue, dodgeValue);
         int kbUnsaved = RollWardSaves(killingBlows, nonRegenSave, rng);
         int nonEligKBUnsaved = RollWardSaves(nonEligibleKBWounds, nonRegenSave, rng);
 
         int effectiveWard = flamingNegatesRegen
             ? nonRegenSave
-            : Math.Min(nonRegenSave, regenValue);
+            : InvulnerableSave.Combine(nonRegenSave, regenValue);
         int normalUnsaved = RollWardSaves(unsavedNormal, effectiveWard, rng);
 
         // ── Wound allocation ───────────────────────────────────────
@@ -320,7 +325,26 @@ public class AttackResolver
             attacker, defender, attackerWeapon, attackerWeaponRules, profile,
             false, isCharging, isBeingCharged, context.CombatRound);
 
-        return ResolveDefenderParry(defender, effectiveStrength, false);
+        return ComputeDefenderParry(defender, effectiveStrength);
+    }
+
+    /// <summary>
+    /// PARRY against a close combat attack at <paramref name="attackerStrength"/>: none against attacks "made at +3
+    /// Strength over the model's own Strength value", nor for a mounted model.
+    /// </summary>
+    public int ComputeDefenderParry(UnitConfiguration defender, int attackerStrength)
+    {
+        // Own rule, weapon, and shield/buckler with a hand weapon — folded together by
+        // UnitConfiguration so the roster sheet prints the figure this rolls against.
+        var defenderWeapon = defender.GetSelectedResolvedWeapon()
+            ?? _repo.GetWeapon(defender.SelectedWeapon);
+        int parryValue = defender.BaseParry(defenderWeapon) ?? 7;
+
+        int defenderS = defender.FighterProfile.S ?? 3;
+        if (attackerStrength >= defenderS + 3 || defender.HasMount)
+            parryValue = 7;
+
+        return parryValue;
     }
 
     /// <summary>Compute base armour modifier for a unit from resolved armour data.</summary>
@@ -563,21 +587,6 @@ public class AttackResolver
         return unsaved;
     }
 
-    private int ResolveDefenderParry(UnitConfiguration defender, int attackerStrength, bool isMountAttack)
-    {
-        // Own rule, weapon, and shield/buckler with a hand weapon — folded together by
-        // UnitConfiguration so the roster sheet prints the figure this rolls against.
-        var defenderWeapon = defender.GetSelectedResolvedWeapon()
-            ?? _repo.GetWeapon(defender.SelectedWeapon);
-        int parryValue = defender.BaseParry(defenderWeapon) ?? 7;
-
-        int defenderS = defender.FighterProfile.S ?? 3;
-        if (attackerStrength >= defenderS + 3 || defender.HasMount)
-            parryValue = 7;
-
-        return parryValue;
-    }
-
     /// <summary>
     /// MAGICAL ATTACKS: "a -1 penalty to Magical Wards" — a 3+ saves on a 4+, a 6+ not at all.
     /// The ward of <paramref name="targetRules"/> against an attack, magical or not.
@@ -596,23 +605,27 @@ public class AttackResolver
         !attackStrikesFirst && !(targetRules.AlwaysStrikesLast && !targetRules.AlwaysStrikesFirst);
 
     /// <summary>
-    /// The save against Impact Hits or a Stomp: the best of the Magical Ward, not lowered (Magical Attacks
-    /// leave special attacks unaffected), Dodge, and Regeneration unless the attack is Flaming. No Parry: they hit automatically.
+    /// The target's Dodge against an attack, 7 where <see cref="CanDodge"/> bars it; with ELVEN GRACE's Dodge (6+)
+    /// where the attack does not strike before the target (<paramref name="afterTheTargetStrikes"/>).
+    /// </summary>
+    internal static int DodgeAgainst(ParsedSpecialRules targetRules, bool attackStrikesFirst, bool afterTheTargetStrikes)
+    {
+        if (!CanDodge(targetRules, attackStrikesFirst)) return 7;
+        int dodge = targetRules.Dodge ?? 7;
+        // ELVEN GRACE: Dodge (6+) in close combat, "not against enemies that attack before the model".
+        return afterTheTargetStrikes && targetRules.ElvenGrace ? Math.Min(dodge, 6) : dodge;
+    }
+
+    /// <summary>
+    /// The save against Impact Hits or a Stomp: the Magical Ward, not lowered (Magical Attacks leave special attacks
+    /// unaffected), Dodge, and Regeneration unless the attack is Flaming, combined (<see cref="InvulnerableSave"/>). No Parry: they hit automatically.
     /// Elven Grace's Dodge (6+) counts only where the target has struck first (<paramref name="afterTheTargetStrikes"/>): a Stomp, which strikes last, not Impact Hits.
     /// </summary>
     internal static int SpecialAttackSave(ParsedSpecialRules targetRules, bool flaming, bool afterTheTargetStrikes)
     {
-        int save = targetRules.MagicalWard ?? 7;
-        if (CanDodge(targetRules, attackStrikesFirst: false))
-        {
-            save = Math.Min(save, targetRules.Dodge ?? 7);
-            // ELVEN GRACE: Dodge (6+) in close combat, "not against enemies that attack before the model".
-            if (afterTheTargetStrikes && targetRules.ElvenGrace)
-                save = Math.Min(save, 6);
-        }
-        if (!flaming)
-            save = Math.Min(save, targetRules.Regeneration ?? 7);
-        return save;
+        int regeneration = flaming ? 7 : targetRules.Regeneration ?? 7;
+        return InvulnerableSave.Combine(targetRules.MagicalWard ?? 7,
+            DodgeAgainst(targetRules, attackStrikesFirst: false, afterTheTargetStrikes), regeneration);
     }
 
     /// <summary>
@@ -664,18 +677,17 @@ public class AttackResolver
     /// <summary>
     /// Tree Whack: each front-rank model nominates an enemy model, which takes an Initiative test and,
     /// failing it, suffers D6 wounds: at most its Wounds, or what <paramref name="targetCursor"/> has left.
+    /// Saved by the Magical Ward, Regeneration and <paramref name="dodge"/> combined; no Parry, as it rolls no hit.
     /// </summary>
     private static AttackResult ResolveTreeWhacks(
         UnitConfiguration attacker, UnitConfiguration defender,
-        ParsedSpecialRules defenderRules, ref CombatUnitState targetCursor, Random rng)
+        ParsedSpecialRules defenderRules, int dodge, ref CombatUnitState targetCursor, Random rng)
     {
         int models = attacker.ModelsInFrontRank;
         // CHARACTERISTIC TESTS: against the highest of the model's values, its rider's or its mount's.
-        int? defenderI = defender.PrimaryProfile.I;
-        if (defender.MountProfile?.I is int mountI && mountI > (defenderI ?? 0))
-            defenderI = mountI;
+        int? defenderI = defender.InitiativeForTests;
         // A special attack, which MAGICAL ATTACKS leaves unaffected: the ward is not lowered.
-        int effectiveWard = Math.Min(defenderRules.MagicalWard ?? 7, defenderRules.Regeneration ?? 7);
+        int effectiveWard = InvulnerableSave.Combine(defenderRules.MagicalWard ?? 7, defenderRules.Regeneration ?? 7, dodge);
 
         int totalWounds = 0;
         int totalHits = 0;

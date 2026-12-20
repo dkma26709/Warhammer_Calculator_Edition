@@ -207,6 +207,8 @@ public class SaurusGauntletTests
                 if (unit.Name == saurusUnit.Name && fk == FactionKey.Lizardmen) continue;
                 if (unit.Name == blackOrcUnit.Name && fk == FactionKey.OrcsAndGoblins) continue;
                 if (unit.Name == chaosWarriorUnit.Name && fk == FactionKey.WarriorsOfChaos) continue;
+                // Sized by points below: an entry with no cost (the Dogs of War Paychest) is no fighting unit.
+                if (unit.BaseModelCost <= 0) continue;
                 opponents.Add((unit, fk));
             }
         }

@@ -978,8 +978,68 @@ public class UnitConfiguration
     /// <summary>Best T for combat (max of rider/mount for split profiles), including modifier bonuses.</summary>
     public int BestT => SplitProfileMax(p => p.T, 3) + (AggregateModifier.ToughnessBonus ?? 0);
 
-    /// <summary>A model's Wounds: the higher of rider and mount for split profiles (a missing W counts as 1).</summary>
-    public int BestW => SplitProfileMax(p => p.W, 1);
+    /// <summary>
+    /// A model's Wounds: the rider's with the modifiers' Wounds bonus, or the mount's where higher for split profiles
+    /// (a missing W counts as 1). Items apply to the rider, so the bonus never raises the mount's. At least 1: a penalty
+    /// cannot field a model that is already slain.
+    /// </summary>
+    public int BestW
+    {
+        get
+        {
+            int rider = (PrimaryProfile.W ?? 1) + (AggregateModifier.WoundsBonus ?? 0);
+            return Math.Max(1, HasMount ? Math.Max(rider, MountProfile!.W ?? 1) : rider);
+        }
+    }
+
+    /// <summary>
+    /// CHARACTERISTIC TESTS: the Initiative a model tests against, the highest of its values, its fighter's (the crew's
+    /// where it fights in the body's place) with its Initiative bonus, or the other profile's; null where it has none,
+    /// which always fails. A weapon's bonus is left out: a weapon's characteristic bonuses "cannot be used for characteristic tests".
+    /// </summary>
+    public int? InitiativeForTests
+    {
+        get
+        {
+            int? rider = FighterProfile.I is int i ? i + TestInitiativeBonus : null;
+            var other = CrewFightsAsRider ? PrimaryProfile : MountProfile;
+            if (other?.I is int otherI && otherI > (rider ?? 0))
+                return otherI;
+            return rider;
+        }
+    }
+
+    // The Initiative bonus a test may use: every modifier's but a magic weapon's.
+    private int TestInitiativeBonus
+    {
+        get
+        {
+            int bonus = 0;
+            foreach (var item in SelectedMagicItems)
+                if (item.Category != MagicItemCategories.MagicWeapon)
+                    bonus += item.Modifier.InitiativeBonus ?? 0;
+            foreach (var modifier in FactionAbilityModifiers.Concat(Modifiers))
+                bonus += modifier.InitiativeBonus ?? 0;
+            return bonus;
+        }
+    }
+
+    /// <summary>
+    /// MAGICAL ATTACKS: "All attacks made by spells and magic items are Magical Attacks", so a character's selected
+    /// magic weapon makes its own close combat attacks magical, not its mount's. Only a character's: in a unit the
+    /// weapon is its champion's, whom the engine does not field apart from the rank and file.
+    /// </summary>
+    public bool MagicWeaponMakesAttacksMagical
+    {
+        get
+        {
+            if (!TroopType.IsCharacter) return false;
+            foreach (var item in SelectedMagicItems)
+                if (item.Category == MagicItemCategories.MagicWeapon)
+                    return true;
+            return false;
+        }
+    }
 
     private int SplitProfileMax(Func<ProfileEntry, int?> stat, int fallback)
     {
@@ -1104,8 +1164,8 @@ public class UnitConfiguration
     }
 
     /// <summary>
-    /// One model's Unit Strength under its troop type: a value, or a factor on the larger
-    /// starting Wounds of rider and mount (a missing W counts as 1), plus one for a ridden model
+    /// One model's Unit Strength under its troop type: a value, or a factor on the model's
+    /// Wounds (<see cref="BestW"/>, a Wounds bonus included), plus one for a ridden model
     /// where the type adds its riders. Crew counts are not modelled, so a per-crew type counts
     /// one crew; nor are purchased crew and mounts, which a plus-crew type would add.
     /// </summary>

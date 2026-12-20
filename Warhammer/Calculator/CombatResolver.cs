@@ -297,13 +297,13 @@ public class CombatResolver
     }
 
     /// <summary>
-    /// The Initiative a unit's rider strikes at, its fighter's (<see cref="UnitConfiguration.FighterProfile"/>):
-    /// its weapon's modifiers apply, except to a Swordmaster, who keeps its profile Initiative.
+    /// The Initiative a unit's rider strikes at, its fighter's (<see cref="UnitConfiguration.FighterProfile"/>) with the
+    /// modifiers' Initiative bonus: its weapon's modifiers apply, except to a Swordmaster, who keeps its profile Initiative.
     /// </summary>
     public static int RiderInitiative(UnitConfiguration unit, ParsedWeaponRules weaponRules,
         bool isCharging, bool isBeingCharged, int combatRound)
     {
-        int baseI = unit.FighterProfile.I ?? 1;
+        int baseI = (unit.FighterProfile.I ?? 1) + (unit.AggregateModifier.InitiativeBonus ?? 0);
         return unit.FighterRules.Swordmaster
             ? baseI
             : weaponRules.ApplyToInitiative(baseI, isCharging, isBeingCharged, combatRound);
@@ -424,10 +424,16 @@ public class CombatResolver
         if (!toWoundNeeded.CanSucceed) return 0;
         int defBaseArmour = _attackResolver.ComputeBaseArmour(target);
 
-        int wardVal = AttackResolver.MagicalWardAgainst(targetRules, deathblowerRules.HasMagicalAttacks);
-        int regenVal = targetRules.Regeneration ?? 7;
-        bool flaming = deathblowerRules.FlamingAttacks;
-        int ward = flaming ? wardVal : Math.Min(wardVal, regenVal);
+        // DEATHBLOW: "a single Attack back", an ordinary close combat attack, so its invulnerable saves are melee's, combined.
+        bool magical = deathblowerRules.HasMagicalAttacks || deathblower.MagicWeaponMakesAttacksMagical;
+        int wardVal = AttackResolver.MagicalWardAgainst(targetRules, magical);
+        bool flamingNegatesRegen = deathblowerRules.FlamingAttacks && !targetRules.ImmunityFlamingAttacks;
+        int regenVal = flamingNegatesRegen ? 7 : targetRules.Regeneration ?? 7;
+        int parryVal = _attackResolver.ComputeDefenderParry(target, strength);
+        // Struck as the model is slain, never before the target: Elven Grace's Dodge (6+) applies, as against a Stomp.
+        bool strikesFirst = deathblowerRules.AlwaysStrikesFirst && !deathblowerRules.AlwaysStrikesLast;
+        int dodgeVal = AttackResolver.DodgeAgainst(targetRules, strikesFirst, afterTheTargetStrikes: true);
+        int ward = InvulnerableSave.Combine(wardVal, regenVal, parryVal, dodgeVal);
 
         int wounds = 0;
         for (int i = 0; i < slainCount; i++)

@@ -112,4 +112,43 @@ public class WardSaveCombiningTests
         Assert.Equal(5, merged.Parry);
         Assert.Equal(5, merged.Dodge);
     }
+
+    // ─── Invulnerable saves of different kinds (#101) ───────────────
+
+    // INVULNERABLE SAVES of any kind combine, never better than 4+ by combining; a single 2+ or 3+ stands. 7 is no save.
+    [Theory]
+    [InlineData(6, 5, 4)]   // Magical Ward (6+) and Forest Spirit (5+)
+    [InlineData(6, 6, 5)]   // Parry (6+) and Dodge (6+)
+    [InlineData(5, 6, 4)]   // Regeneration (5+) and Magical Ward (6+)
+    [InlineData(3, 5, 3)]   // Ethereal (3+) and Parry (5+): the single save
+    [InlineData(2, 6, 2)]
+    [InlineData(7, 5, 5)]   // no save and a 5+
+    [InlineData(7, 7, 7)]   // none
+    public void InvulnerableSaves_OfTwoKinds_Combine(int a, int b, int expected)
+    {
+        Assert.Equal(expected, InvulnerableSave.Combine(a, b));
+        Assert.Equal(expected, InvulnerableSave.Combine(b, a));
+    }
+
+    // The rulebook's own example, two 6+ saves and a 5+, and folding stays exact over three and four saves.
+    [Theory]
+    [InlineData(6, 6, 5, 7, 4)]
+    [InlineData(5, 6, 6, 7, 4)]
+    [InlineData(6, 6, 7, 7, 5)]
+    [InlineData(6, 6, 6, 7, 4)]
+    [InlineData(7, 7, 7, 7, 7)]
+    [InlineData(6, 6, 6, 3, 3)]
+    public void InvulnerableSaves_OfSeveralKinds_Combine(int a, int b, int c, int d, int expected)
+    {
+        Assert.Equal(expected, InvulnerableSave.Combine(a, b, c, d));
+        Assert.Equal(expected, InvulnerableSave.Combine(d, c, b, a));
+        if (d == 7) Assert.Equal(expected, InvulnerableSave.Combine(a, b, c));
+    }
+
+    // A model's wards combine by the same arithmetic as saves of different kinds.
+    [Fact]
+    public void WardsCombine_AsInvulnerableSavesDo()
+    {
+        Assert.Equal(InvulnerableSave.Combine(6, 5), ParsedSpecialRules.Parse("Forest Spirit, Magical Ward (6+)").MagicalWard);
+    }
 }

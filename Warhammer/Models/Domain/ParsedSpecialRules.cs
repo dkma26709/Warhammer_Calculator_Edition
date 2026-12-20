@@ -182,9 +182,9 @@ public record ParsedSpecialRules
             BlessingOfTheLady = BlessingOfTheLady || other.BlessingOfTheLady,
             GrailVow = GrailVow || other.GrailVow,
 
-            // Ward saves are the one save type that combines rather than taking the best —
-            // see CombineWard. Regeneration deliberately does not: it is a ward, but the
-            // house reading is best-of rather than combined.
+            // Ward saves are the one save type whose sources combine rather than taking the best —
+            // see CombineWard. Two sources of Regeneration, Parry or Dodge deliberately do not (the
+            // house reading); saves of different kinds combine where the engine rolls them (InvulnerableSave).
             WardSave = CombineWard(WardSave, other.WardSave),
 
             // Save-type: take best (lower is better)
@@ -672,37 +672,16 @@ public record ParsedSpecialRules
     }
 
     /// <summary>
-    /// Combine two ward saves, treating null as "no ward".
+    /// Combine two ward saves, treating null as "no ward", as INVULNERABLE SAVES combine (see
+    /// <see cref="InvulnerableSave.Combine(int, int)"/>): never better than 4+ by combining.
     /// </summary>
-    /// <remarks>
-    /// Wards "may be combined with other Ward saves as normal" — that is, like armour saves, each
-    /// contributing 7 minus its value — but "no model may have a Ward save better than 4+ by
-    /// combining multiple Ward saves regardless of source" (2.32 p38; 3.11 p38 says the same of
-    /// invulnerable saves). The books' own example: two 6+ wards and a 5+ give 4+.
-    /// <para>
-    /// A single ward keeps its listed value however good it is — "this does not stop single Ward
-    /// saves from being used, such as a model having a listed 2+ or 3+" — and the player "may
-    /// choose which Ward saves are used in any given situation", so the answer is the better of
-    /// the best single ward and the capped combination. Without that, adding a 6+ to a listed 2+
-    /// would make the model worse.
-    /// </para>
-    /// <para>
-    /// Folding pairwise loses track of how many sources contributed, but only once the result has
-    /// already reached the 4+ floor, where no further combining can improve it — so the fold gives
-    /// the same answer as combining every source at once.
-    /// </para>
-    /// </remarks>
     private static int? CombineWard(int? a, int? b)
     {
         if (a is null) return b;
         if (b is null) return a;
 
-        int combined = Math.Max(CombinedWardFloor, 7 - ((7 - a.Value) + (7 - b.Value)));
-        return Math.Min(Math.Min(a.Value, b.Value), combined);
+        return InvulnerableSave.Combine(a.Value, b.Value);
     }
-
-    /// <summary>Combining wards can never produce a save better than this.</summary>
-    private const int CombinedWardFloor = 4;
 
 
     /// <summary>

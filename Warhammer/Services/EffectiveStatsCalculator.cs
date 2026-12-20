@@ -131,13 +131,27 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
         int strengthMod = repo.GetArmourSaveModifier(opponentS);
         int armourSave = unit.EffectiveArmourSave(opponentS, opponentAP, strengthMod);
 
-        // Ward save (best of ward/regen/parry)
+        // The invulnerable save the engine rolls against the opponent's rider's ordinary wounds, each save as it limits itself.
         var unitRules = unit.EffectiveSpecialRules;
-        // The ward the engine rolls against this opponent: one worse against its Magical Attacks.
-        int wardValue = AttackResolver.MagicalWardAgainst(unitRules, opponent.FighterRules.HasMagicalAttacks);
-        int regenValue = unitRules.Regeneration ?? 7;
-        int parryValue = unitRules.Parry ?? 7;
-        int bestWard = Math.Min(Math.Min(wardValue, regenValue), parryValue);
+        var opponentRules = opponent.FighterRules;
+        // The ward: one worse against Magical Attacks.
+        int wardValue = AttackResolver.MagicalWardAgainst(unitRules,
+            opponentRules.HasMagicalAttacks || opponent.MagicWeaponMakesAttacksMagical);
+        // Regeneration: none against Flaming Attacks, unless immune to them.
+        int regenValue = opponentRules.FlamingAttacks && !unitRules.ImmunityFlamingAttacks ? 7 : unitRules.Regeneration ?? 7;
+        // Parry: the model's, its weapon's or its shield's, none at the opponent's Strength +3 or for a mounted model.
+        int parryValue = new AttackResolver(repo).ComputeDefenderParry(unit, opponentS);
+        // Dodge: Elven Grace's 6+ unless the opponent strikes before the unit, by the engine's strike order.
+        int opponentI = CombatResolver.RiderInitiative(
+            opponent, opponentWeapon.Rules, opponentIsCharging, opponentIsBeingCharged, context.CombatRound);
+        int opponentPriority = CombatResolver.StrikePriority(
+            opponentI, opponentRules.AlwaysStrikesFirst, opponentRules.AlwaysStrikesLast);
+        bool opponentStrikesFirst = opponentRules.AlwaysStrikesFirst && !opponentRules.AlwaysStrikesLast;
+        int dodgeValue = AttackResolver.DodgeAgainst(unitRules, opponentStrikesFirst,
+            afterTheTargetStrikes: opponentPriority <= CombatResolver.StrikePriority(
+                effectiveI, unitRules.AlwaysStrikesFirst, unitRules.AlwaysStrikesLast));
+        // INVULNERABLE SAVES of different kinds combine, never better than 4+ by combining.
+        int bestWard = InvulnerableSave.Combine(wardValue, regenValue, parryValue, dodgeValue);
 
         // The formula the engine rolls; a troop type's own impact hits arrive among its granted rules.
         string? impactHits = isCharging ? ImpactHitFormula.For(unit).Text : null;
