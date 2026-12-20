@@ -532,10 +532,11 @@ function ResolveAttackGroup(group, rng):
             unsavedNormal += 1
 
     // --- Ward Saves / Regeneration ---
-    // Determine best ward save (ward vs regen, take best)
+    // The invulnerable saves usable against the attack, combined below
     wardValue = opponent.SpecialRules.WardSave
     regenValue = opponent.SpecialRules.Regeneration
     parryValue = opponent.SpecialRules.Parry  // front arc only
+    dodgeValue = opponent.SpecialRules.Dodge  // none against Always Strikes First; Elven Grace's 6+ by strike order
 
     // Parry restrictions
     if parryValue != null:

@@ -86,18 +86,9 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
         int effectiveI = CombatResolver.RiderInitiative(
             unit, weapon.Rules, isCharging, isBeingCharged, context.CombatRound);
 
-        // Weapon Mighty Blow
-        int weaponMB = 0;
-        if (weapon.Rules.MightyBlow != null)
-        {
-            bool applyWeaponMB = ParsedWeaponRules.Holds(
-                weapon.Rules.MightyBlowCondition, isCharging, isBeingCharged, context.CombatRound);
-            if (applyWeaponMB)
-                weaponMB = weapon.Rules.MightyBlow.Value;
-        }
-
-        // Effective strength
-        int effectiveS = unit.EffectiveStrength(weapon, isCharging, context.CombatRound, weaponMB);
+        // Effective strength, as the engine strikes: a weapon's Mighty Blow when its condition holds, not against light targets where it says so
+        int effectiveS = AttackResolver.ComputeEffectiveStrength(unit, opponent, weapon, weapon.Rules,
+            unit.FighterProfile, isMountAttack: false, isCharging, isBeingCharged, context.CombatRound);
 
         // Total attacks
         int totalAttacks = unit.TotalAttacks(isCharging, context.CombatRound,
@@ -117,16 +108,8 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
         // both sides charging neither is the negation of the other.
         bool opponentIsCharging = context.IsCharging(!isAttackerSide);
         bool opponentIsBeingCharged = context.IsHoldingAgainstCharge(!isAttackerSide);
-        int opponentWeaponMB = 0;
-        if (opponentWeapon.Rules.MightyBlow != null)
-        {
-            bool applyOppMB = ParsedWeaponRules.Holds(opponentWeapon.Rules.MightyBlowCondition,
-                opponentIsCharging, opponentIsBeingCharged, context.CombatRound);
-            if (applyOppMB)
-                opponentWeaponMB = opponentWeapon.Rules.MightyBlow.Value;
-        }
-        int opponentS = opponent.EffectiveStrength(
-            opponentWeapon, opponentIsCharging, context.CombatRound, opponentWeaponMB);
+        int opponentS = AttackResolver.ComputeEffectiveStrength(opponent, unit, opponentWeapon, opponentWeapon.Rules,
+            opponent.FighterProfile, isMountAttack: false, opponentIsCharging, opponentIsBeingCharged, context.CombatRound);
         int opponentAP = opponent.FighterRules.ArmourPiercing ?? 0;
         int strengthMod = repo.GetArmourSaveModifier(opponentS);
         int armourSave = unit.EffectiveArmourSave(opponentS, opponentAP, strengthMod);

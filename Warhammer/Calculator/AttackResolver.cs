@@ -100,17 +100,11 @@ public class AttackResolver
         bool strikesFirst = attackASF && !attackASL;
         bool strikesLast = attackASL && !attackASF;
 
-        // The defender's Dodge against this group, by strike order: its melee attacks and its Tree Whack alike.
-        int dodgeValue = defenderRules.Dodge ?? 7;
-
-        // ELVEN GRACE: Dodge (6+), "not against enemies that attack before the model": by strike order; blows struck together are not before.
-        if (defenderRules.ElvenGrace
-            && CombatResolver.StrikePriority(effectiveAttackerI, attackASF, attackASL)
-                <= CombatResolver.StrikePriority(effectiveDefenderI, defenderRules.AlwaysStrikesFirst, defenderRules.AlwaysStrikesLast))
-            dodgeValue = Math.Min(dodgeValue, 6);
-
-        if (!CanDodge(defenderRules, strikesFirst))
-            dodgeValue = 7;
+        // The defender's Dodge against this group, its melee attacks and its Tree Whack alike. ELVEN GRACE: Dodge (6+),
+        // "not against enemies that attack before the model": by strike order; blows struck together are not before.
+        int dodgeValue = DodgeAgainst(defenderRules, strikesFirst,
+            afterTheTargetStrikes: CombatResolver.StrikePriority(effectiveAttackerI, attackASF, attackASL)
+                <= CombatResolver.StrikePriority(effectiveDefenderI, defenderRules.AlwaysStrikesFirst, defenderRules.AlwaysStrikesLast));
 
         // ── Tree Whack (replaces normal attacks) ──────────────────
         if (attacker.UseTreeWhack && ownRules.TreeWhack)
@@ -379,7 +373,8 @@ public class AttackResolver
             attacksOverride);
     }
 
-    private static int ComputeEffectiveStrength(
+    /// <summary>The Strength a group's attacks strike at against <paramref name="defender"/>, which the Matchup band states too.</summary>
+    internal static int ComputeEffectiveStrength(
         UnitConfiguration attacker, UnitConfiguration defender,
         Weapon weapon, ParsedWeaponRules? weaponRules,
         ProfileEntry profile, bool isMountAttack,

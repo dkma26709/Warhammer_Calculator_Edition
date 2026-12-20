@@ -304,8 +304,9 @@ public class CombatResolver
         bool isCharging, bool isBeingCharged, int combatRound)
     {
         int baseI = (unit.FighterProfile.I ?? 1) + (unit.AggregateModifier.InitiativeBonus ?? 0);
+        // At least I1, as the weapon's modifiers leave it: a penalty cannot take a Swordmaster below.
         return unit.FighterRules.Swordmaster
-            ? baseI
+            ? Math.Max(1, baseI)
             : weaponRules.ApplyToInitiative(baseI, isCharging, isBeingCharged, combatRound);
     }
 

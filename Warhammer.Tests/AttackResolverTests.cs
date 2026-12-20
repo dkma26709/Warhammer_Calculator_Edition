@@ -832,6 +832,21 @@ public class AttackResolverTests
             TreeWhacks(Target("Dodge (5+)"), whackerRules: firstStrike).TotalUnsaved);
     }
 
+    // ELVEN GRACE: Dodge (6+) against a Tree Whack, but "not against enemies that attack before the model": the I3 Treeman
+    // strikes before I1 elves, not before elves with Always Strikes First.
+    [Fact]
+    public void TreeWhack_IsDodgedByElvenGrace_OnlyWhereTheWhackerDoesNotStrikeFirst()
+    {
+        UnitConfiguration Target(string? rules) =>
+            new(TestHelpers.MakeUnit(t: 3, w: 10, i: 1, specialRules: rules)) { ModelCount = 20, Frontage = 5 };
+
+        Assert.True(TreeWhacks(Target(null)).TotalUnsaved > 0);
+        Assert.Equal(TreeWhacks(Target(null)).TotalUnsaved, TreeWhacks(Target("Elven Grace")).TotalUnsaved);
+        TestHelpers.AssertRate((double)TreeWhacks(Target("Elven Grace, Always Strikes First")).TotalUnsaved
+                / TreeWhacks(Target("Always Strikes First")).TotalUnsaved,
+            0.76, 0.91, "Tree Whack wounds through Elven Grace on elves striking first");
+    }
+
     // CHARACTERISTIC TESTS: an Initiative bonus from an item counts towards the test; I1 +9 fails only on a 6.
     [Fact]
     public void TreeWhack_TestsAgainstTheInitiativeBonus()

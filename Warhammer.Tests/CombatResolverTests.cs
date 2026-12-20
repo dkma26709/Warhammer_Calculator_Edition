@@ -839,7 +839,8 @@ public class CombatResolverTests
     // ─── Saves against a Deathblow (#99, #104) ─────────────────────
 
     // The wounds thirty WS10 Slayers with no attacks of their own deal: only Deathblows, one for each Slayer the I10 target slays first.
-    private static long DeathblowWounds(string? targetRules, int slayerS = 4, string slayerRules = "Deathblow", bool mounted = false)
+    private static long DeathblowWounds(string? targetRules, int slayerS = 4, string slayerRules = "Deathblow", bool mounted = false,
+        bool magicWeapon = false)
     {
         var resolver = new CombatResolver(TestHelpers.CreateRepository());
         var horse = new ProfileEntry { Name = "Warhorse", M = 8, WS = 3, S = 3, T = 3, W = 1, I = 3, A = 0 };
@@ -848,8 +849,11 @@ public class CombatResolverTests
             var target = new UnitConfiguration(TestHelpers.MakeUnit(troopType: mounted ? "Cavalry" : "Infantry", ws: 10, s: 3, t: 3,
                 i: 10, a: 3, specialRules: targetRules, baseSize: mounted ? "25x50" : "25x25", mountProfile: mounted ? horse : null))
                 { ModelCount = 10, Frontage = 5 };
-            var slayers = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: slayerS, t: 1, i: 1, a: 0,
-                specialRules: slayerRules, unitSize: "30+")) { ModelCount = 30, Frontage = 5 };
+            // With a magic weapon, thirty characters: MagicWeaponMakesAttacksMagical is a character's.
+            var slayers = new UnitConfiguration(TestHelpers.MakeUnit(troopType: magicWeapon ? "Infantry (Character)" : "Infantry",
+                ws: 10, s: slayerS, t: 1, i: 1, a: 0, specialRules: slayerRules, unitSize: "30+")) { ModelCount = 30, Frontage = 5 };
+            if (magicWeapon)
+                slayers.SelectedMagicItems.Add(new SelectedMagicItem { Name = "Rune Axe", Category = MagicItemCategories.MagicWeapon, PointsCost = 25 });
             return Resolve(resolver, target, slayers, new CombatContext { CombatRound = 1 }, rng);
         }).TotalDefenderWounds;
     }
@@ -885,7 +889,35 @@ public class CombatResolverTests
             0.40, 0.60, "Flaming Deathblow wounds through Regeneration (4+) with Immunity (Flaming Attacks)");
     }
 
+    // ELVEN GRACE's Dodge (6+) saves a sixth of the Deathblows: struck as the model is slain, never before the elves.
+    [Fact]
+    public void Deathblow_IsDodgedByElvenGrace()
+    {
+        TestHelpers.AssertRate((double)DeathblowWounds("Elven Grace") / DeathblowWounds(null), 0.76, 0.91, "Deathblow wounds through Elven Grace");
+    }
+
+    // MAGICAL ATTACKS: a character's magic weapon makes its Deathblow magical, so an Ethereal model's Magical Ward (3+) saves on a 4+.
+    [Theory]
+    [InlineData(false, 0.333)]
+    [InlineData(true, 0.5)]
+    public void AMagicWeapon_MakesTheDeathblowMagical(bool magicWeapon, double kept)
+    {
+        TestHelpers.AssertRate((double)DeathblowWounds("Ethereal", magicWeapon: magicWeapon) / DeathblowWounds(null, magicWeapon: magicWeapon),
+            kept - 0.07, kept + 0.07, $"Deathblow wounds through Ethereal (magic weapon: {magicWeapon})");
+    }
+
     // ─── Initiative bonuses (#105) ──────────────────────────────────
+
+    // A penalty never takes a Swordmaster below I1, as the weapon's modifiers never take anyone else.
+    [Fact]
+    public void RiderInitiative_IsAtLeastOne_ForASwordmasterToo()
+    {
+        var swordmasters = new UnitConfiguration(TestHelpers.MakeUnit(i: 5, specialRules: "Swordmaster")) { ModelCount = 10, Frontage = 5 };
+        swordmasters.Modifiers.Add(new UnitModifier { Label = "Curse", Source = "Manual", InitiativeBonus = -5 });
+
+        Assert.Equal(1, CombatResolver.RiderInitiative(swordmasters,
+            CombatResolver.ResolveWeapon(swordmasters, TestHelpers.Repo).Rules, false, false, 1));
+    }
 
     // The bonus is the fighter's, before its weapon's modifiers: a Swordmaster keeps its profile I5 plus the bonus, others the weapon's -2 on it.
     [Fact]
