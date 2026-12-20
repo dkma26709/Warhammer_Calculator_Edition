@@ -16,7 +16,7 @@
   compares complete ranks after the first, with Ogre Charge's and Lance Formation's charge bonuses
 - **Fleeing and pursuit**, 2D6 each, Swiftstride re-rolling 1s (`FleeAndPursueResolver`)
 - Killing Blow and Heroic Killing Blow with eligibility checks; saved by Magical Ward, Parry and
-  Dodge, never armour or Regeneration
+  Dodge combined, never armour or Regeneration
 - Multiple Wounds (fixed and dice-based), each wound worked out on a model at its starting Wounds, the
   unit keeping its spare wounds across the attacks of one initiative step
 - Impact Hits (the unit's own, its troop type's such as a Chariot's D6, or those the book scopes to
@@ -37,17 +37,30 @@
 - Weapon modifiers: Initiative, extra attacks, Mighty Blow, Fight in Extra Ranks, Parry
 - Mighty Blow and Armour Piercing are cumulative across sources, per both rulebooks
 - Ward saves combine (capped at 4+), the ones rules grant included: Daemonic's 5+, Hellbound's 6+,
-  Ethereal's 3+, Forest Spirit's 5+ and the Blessing of the Lady's 6+ (5+ with the Grail Vow);
-  Regeneration, Parry and Dodge take best-of. Dodge is barred against Always Strikes First attacks and
-  for a model subject to Always Strikes Last, and applies to Impact Hits and Stomps. Elven Grace's
-  Dodge (6+) is barred against an attacker that strikes before the model
+  Ethereal's 3+, Forest Spirit's 5+ and the Blessing of the Lady's 6+ (5+ with the Grail Vow).
+  Invulnerable saves of different kinds combine too (`InvulnerableSave`, capped at 4+ by combining, a
+  single better save standing): the Magical Ward, Regeneration, Parry and Dodge that are usable against
+  the attack, in melee, against Impact Hits, Stomps, Tree Whack and Deathblows. Sources of one kind stack
+  as well, capped at 4+ by combining: two Regeneration, Parry or Dodge values, a model's own Parry with
+  its weapon's and its shield's, and Elven Grace's Dodge (6+) with the model's own Dodge. Dodge is barred
+  against Always Strikes First attacks and
+  for a model subject to Always Strikes Last, and applies to Impact Hits, Stomps, Tree Whack and
+  Deathblows. Elven Grace's Dodge (6+) is barred against an attacker that strikes before the model.
+  Parry applies to Deathblows, not at the target's Strength +3 nor for a mounted target
 - Effective armour save: equipment + Natural Armour + intrinsic troop type save
 - Ethereal (Magical Ward (3+), Magical Attacks and Unstable); Daemonic and Hellbound give Magical
-  Attacks too. Magical Attacks make the Magical Ward one worse in close combat, not against Impact
-  Hits, Stomps or Tree Whack, and Flaming Attacks do not stop Regeneration against Impact Hits or Stomps
+  Attacks too, and so does a character's selected magic weapon, to its own attacks, not its mount's.
+  Magical Attacks make the Magical Ward one worse in close combat and on Deathblows, not against Impact
+  Hits, Stomps or Tree Whack, and Flaming Attacks do not stop Regeneration against Impact Hits or Stomps,
+  nor on a target with Immunity (Flaming Attacks)
+- Initiative and Wounds bonuses from items and modifiers: the Initiative bonus raises the rider's
+  striking Initiative (strike order, the Always Strikes First / Last re-rolls, Elven Grace) and its
+  Initiative tests, a magic weapon's excepted from tests; the Wounds bonus raises the rider's Wounds,
+  so the wound pool and Unit Strength per Wound follow
 - Combat Resolution: wounds + rank bonus + standard + charge + fear + musician; a side wiped out scores
   only its wounds and loses the round (WIPEOUT)
-- Wound pool capping: can't deal more wounds than models × W, the higher of rider's and mount's
+- Wound pool capping: can't deal more wounds than models × W, the higher of rider's (with its Wounds
+  bonus) and mount's
 - Some faction rules are parsed into effects (e.g. Predatory Fighter)
 
 ### UI
@@ -89,6 +102,9 @@
   one model whatever the crew count, and not its beasts'. Nor is an unridden monster's second
   profile, such as a War Hydra's or Hellcannon's handler
 - **Champion-only rules go nowhere** — the engine fields one profile for the rank and file
+- **A unit's magic weapon does not make its attacks Magical** — in a rank-and-file unit it is its
+  champion's, and with no attack group of the champion's own, making the whole unit's attacks magical
+  would overstate it; only a character's magic weapon does (`MagicWeaponMakesAttacksMagical`)
 - **Fanatics' and Mangler Squigs' random hits are not modelled** — with "*" in A and "–" in WS
   they make no ordinary attacks either
 

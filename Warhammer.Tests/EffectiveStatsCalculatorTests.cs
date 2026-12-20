@@ -185,6 +185,54 @@ public class EffectiveStatsCalculatorTests
         Assert.Equal(ward, Calculator.Compute(dryads, opponent, ChargeState.Neither, isAttackerSide: true).WardSave);
     }
 
+    // INVULNERABLE SAVES of different kinds combine, each usable as the engine has it: a 5+ and a 5+ make a 4+; Parry is
+    // off at the opponent's Strength +3, Regeneration against Flaming Attacks, and Dodge against Always Strikes First.
+    [Theory]
+    [InlineData("Regeneration (5+), Magical Ward (6+)", 3, null, 4)]
+    [InlineData("Parry (5+), Regeneration (5+)", 3, null, 4)]
+    [InlineData("Parry (5+), Regeneration (5+)", 6, null, 5)]
+    [InlineData("Parry (5+), Regeneration (5+)", 3, "Flaming Attacks", 5)]
+    [InlineData("Parry (5+), Dodge (5+)", 3, null, 4)]
+    [InlineData("Parry (5+), Dodge (5+)", 3, "Always Strikes First", 5)]
+    [InlineData("Elven Grace, Dodge (6+)", 3, null, 5)]  // ELVEN GRACE: "the Dodge (6+) special rule", stacking with the model's own
+    [InlineData("Elven Grace, Dodge (6+)", 3, "Always Strikes First", 7)]
+    public void TheInvulnerableSave_IsTheUsableSavesCombined(string saves, int opponentS, string? opponentRules, int ward)
+    {
+        var unit = new UnitConfiguration(TestHelpers.MakeUnit(s: 3, specialRules: saves)) { ModelCount = 10, Frontage = 5 };
+        var opponent = new UnitConfiguration(TestHelpers.MakeUnit(s: opponentS, specialRules: opponentRules))
+            { ModelCount = 10, Frontage = 5 };
+
+        Assert.Equal(ward, Calculator.Compute(unit, opponent, ChargeState.Neither, isAttackerSide: true).WardSave);
+    }
+
+    // MAGICAL ATTACKS: an Ethereal unit's Magical Ward (3+) is a 4+ against a character's magic weapon, a 3+ against a unit's.
+    [Theory]
+    [InlineData("Infantry (Character)", 4)]
+    [InlineData("Infantry", 3)]
+    public void TheWard_IsOneWorseAgainstACharactersMagicWeapon(string troopType, int ward)
+    {
+        var ghosts = new UnitConfiguration(TestHelpers.MakeUnit(specialRules: "Ethereal")) { ModelCount = 10, Frontage = 5 };
+        var bearer = new UnitConfiguration(TestHelpers.MakeUnit(troopType: troopType)) { ModelCount = 10, Frontage = 5 };
+        bearer.SelectedMagicItems.Add(new SelectedMagicItem { Name = "Blade", Category = MagicItemCategories.MagicWeapon, PointsCost = 20 });
+
+        Assert.Equal(ward, Calculator.Compute(ghosts, bearer, ChargeState.Neither, isAttackerSide: true).WardSave);
+    }
+
+    // PARRY is off at the opponent's Strength +3, by the Strength the engine strikes at: a spear's Mighty Blow (1) against a
+    // charge lifts S4 to S5 against S2 Monstrous Infantry, but "does not apply towards" Infantry, so S2 Infantry keep their Parry.
+    [Theory]
+    [InlineData("Infantry", 5)]
+    [InlineData("Monstrous Infantry", 7)]
+    public void TheParry_IsJudgedAtTheStrengthTheEngineStrikesAt(string troopType, int ward)
+    {
+        var chargers = new UnitConfiguration(TestHelpers.MakeUnit(troopType: troopType, s: 2, specialRules: "Parry (5+)"))
+            { ModelCount = 10, Frontage = 5 };
+        var spears = new UnitConfiguration(TestHelpers.MakeUnit(s: 4, equipment: "Spear"))
+            { ModelCount = 10, Frontage = 5, SelectedWeaponKey = "spear" };
+
+        Assert.Equal(ward, Calculator.Compute(chargers, spears, ChargeState.AttackerCharged, isAttackerSide: true).WardSave);
+    }
+
     [Fact]
     public async Task OnlyTheChargingSide_ReportsCharging()
     {

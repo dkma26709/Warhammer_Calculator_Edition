@@ -1,3 +1,4 @@
+using Warhammer.Calculator;
 using Warhammer.Models.Domain;
 using Warhammer.Models.Enums;
 using Warhammer.Models.Json;
@@ -512,6 +513,89 @@ public class UnitConfigurationTests
 
         Assert.Equal(6, ridden.BestW);
         Assert.Equal(3, onFoot.BestW);
+    }
+
+    // ─── Wounds and Initiative bonuses (#105) ────────────────────
+
+    private static UnitModifier Bonus(int? wounds = null, int? initiative = null) =>
+        new() { Label = "Item", Source = "Manual", WoundsBonus = wounds, InitiativeBonus = initiative };
+
+    // An item's +1 Wound raises the rider's W3 to 4; a split profile still takes the higher of rider and mount.
+    [Theory]
+    [InlineData(null, 4)]  // on foot
+    [InlineData(6, 6)]     // the rider's 4 below its mount's 6
+    [InlineData(2, 4)]     // the rider's 4 above its mount's 2
+    public void BestW_AddsTheWoundsBonusToTheRider(int? mountW, int expected)
+    {
+        var mount = mountW is int w ? new ProfileEntry { Name = "Dragon", M = 6, WS = 6, S = 7, T = 6, W = w, I = 3, A = 4 } : null;
+        var unit = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monster", w: 3, unitSize: "1",
+            mountProfile: mount, mount: mount?.Name)) { ModelCount = 1, Frontage = 1 };
+        unit.Modifiers.Add(Bonus(wounds: 1));
+
+        Assert.Equal(expected, unit.BestW);
+    }
+
+    // A Wounds penalty never fields a slain model: W1 less 1 or 2 is still W1, so the unit can lose models.
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(-2)]
+    public void BestW_IsAtLeastOne(int penalty)
+    {
+        var unit = new UnitConfiguration(TestHelpers.MakeUnit(w: 1)) { ModelCount = 10, Frontage = 5 };
+        unit.Modifiers.Add(Bonus(wounds: penalty));
+
+        Assert.Equal(1, unit.BestW);
+    }
+
+    // Unit Strength per Wound follows the raised Wounds: a W3 Monster's 2 per Wound is 6, and 8 at W4.
+    [Fact]
+    public void UnitStrengthPerModel_FollowsTheWoundsBonus()
+    {
+        var monster = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monster", w: 3, unitSize: "1")) { ModelCount = 1, Frontage = 1 };
+        Assert.Equal(6, monster.UnitStrengthPerModel);
+
+        monster.Modifiers.Add(Bonus(wounds: 1));
+        Assert.Equal(8, monster.UnitStrengthPerModel);
+    }
+
+    // CHARACTERISTIC TESTS take a talisman's Initiative bonus, but a weapon's bonuses "cannot be used for characteristic tests".
+    [Fact]
+    public void InitiativeForTests_TakesATalismansBonus_NotAMagicWeapons()
+    {
+        var unit = new UnitConfiguration(MakeUnit(name: "Captain", troopType: "Infantry (Character)", i: 3, unitSize: "1")) { ModelCount = 1, Frontage = 1 };
+        unit.SelectedMagicItems.Add(new SelectedMagicItem { Name = "Talisman", Category = MagicItemCategories.Talisman, PointsCost = 10, Modifier = Bonus(initiative: 1) });
+        unit.SelectedMagicItems.Add(new SelectedMagicItem { Name = "Blade", Category = MagicItemCategories.MagicWeapon, PointsCost = 10, Modifier = Bonus(initiative: 2) });
+        unit.Modifiers.Add(Bonus(initiative: 1));
+
+        Assert.Equal(5, unit.InitiativeForTests);
+        // It strikes with every bonus, the magic weapon's included.
+        Assert.Equal(7, CombatResolver.RiderInitiative(unit, CombatResolver.ResolveWeapon(unit, TestHelpers.Repo).Rules, false, false, 1));
+    }
+
+    // CHARACTERISTIC TESTS take the highest value, so a faster mount's Initiative stands over the rider's with its bonus.
+    [Fact]
+    public void InitiativeForTests_TakesTheHigherOfRiderAndMount()
+    {
+        var horse = new ProfileEntry { Name = "Warhorse", M = 8, WS = 3, S = 3, T = 3, W = 1, I = 5, A = 1 };
+        var knight = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Cavalry", i: 3, unitSize: "5+", baseSize: "25x50",
+            mountProfile: horse)) { ModelCount = 5, Frontage = 5 };
+        knight.Modifiers.Add(Bonus(initiative: 1));
+        Assert.Equal(5, knight.InitiativeForTests);
+
+        knight.Modifiers.Add(Bonus(initiative: 2));
+        Assert.Equal(6, knight.InitiativeForTests);
+    }
+
+    // MAGICAL ATTACKS: a selected magic weapon makes a character's attacks magical, not a rank-and-file unit's (its champion's).
+    [Theory]
+    [InlineData("Infantry (Character)", MagicItemCategories.MagicWeapon, true)]
+    [InlineData("Infantry (Character)", MagicItemCategories.Talisman, false)]
+    [InlineData("Infantry", MagicItemCategories.MagicWeapon, false)]
+    public void MagicWeaponMakesAttacksMagical_OnlyForACharactersMagicWeapon(string troopType, string category, bool magical)
+    {
+        var unit = new UnitConfiguration(MakeUnit(troopType: troopType));
+        unit.SelectedMagicItems.Add(new SelectedMagicItem { Name = "Item", Category = category, PointsCost = 10 });
+        Assert.Equal(magical, unit.MagicWeaponMakesAttacksMagical);
     }
 
     [Fact]

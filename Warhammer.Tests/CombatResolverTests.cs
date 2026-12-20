@@ -835,4 +835,123 @@ public class CombatResolverTests
         Assert.Equal(StompWounds("Monster", "Infantry", targetRules: "Regeneration (4+)"), flaming);
         TestHelpers.AssertRate((double)flaming / StompWounds("Monster", "Infantry"), 0.42, 0.58, "Stomp wounds through Regeneration (4+)");
     }
+
+    // ─── Saves against a Deathblow (#99, #104) ─────────────────────
+
+    // The wounds thirty WS10 Slayers with no attacks of their own deal: only Deathblows, one for each Slayer the I10 target slays first.
+    private static long DeathblowWounds(string? targetRules, int slayerS = 4, string slayerRules = "Deathblow", bool mounted = false,
+        bool magicWeapon = false)
+    {
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+        var horse = new ProfileEntry { Name = "Warhorse", M = 8, WS = 3, S = 3, T = 3, W = 1, I = 3, A = 0 };
+        return TestHelpers.RunRoundTrials(Iterations, rng =>
+        {
+            var target = new UnitConfiguration(TestHelpers.MakeUnit(troopType: mounted ? "Cavalry" : "Infantry", ws: 10, s: 3, t: 3,
+                i: 10, a: 3, specialRules: targetRules, baseSize: mounted ? "25x50" : "25x25", mountProfile: mounted ? horse : null))
+                { ModelCount = 10, Frontage = 5 };
+            // With a magic weapon, thirty characters: MagicWeaponMakesAttacksMagical is a character's.
+            var slayers = new UnitConfiguration(TestHelpers.MakeUnit(troopType: magicWeapon ? "Infantry (Character)" : "Infantry",
+                ws: 10, s: slayerS, t: 1, i: 1, a: 0, specialRules: slayerRules, unitSize: "30+")) { ModelCount = 30, Frontage = 5 };
+            if (magicWeapon)
+                slayers.SelectedMagicItems.Add(new SelectedMagicItem { Name = "Rune Axe", Category = MagicItemCategories.MagicWeapon, PointsCost = 25 });
+            return Resolve(resolver, target, slayers, new CombatContext { CombatRound = 1 }, rng);
+        }).TotalDefenderWounds;
+    }
+
+    // DEATHBLOW is "a single Attack back", an ordinary close combat attack: Dodge (5+) and Parry (5+) each save a third of it.
+    [Theory]
+    [InlineData("Dodge (5+)")]
+    [InlineData("Parry (5+)")]
+    public void Deathblow_IsDodgedAndParried(string save)
+    {
+        TestHelpers.AssertRate((double)DeathblowWounds(save) / DeathblowWounds(null), 0.58, 0.76, $"Deathblow wounds through {save}");
+    }
+
+    // PARRY is not "against attacks that are made at +3 Strength over the model's own", nor for a mounted model.
+    [Fact]
+    public void Deathblow_IsNotParried_AtThreeStrengthOverTheTargets_NorByAMountedModel()
+    {
+        Assert.True(DeathblowWounds(null, slayerS: 6) > 0);
+        Assert.Equal(DeathblowWounds(null, slayerS: 6), DeathblowWounds("Parry (5+)", slayerS: 6));
+        Assert.True(DeathblowWounds(null, mounted: true) > 0);
+        Assert.Equal(DeathblowWounds(null, mounted: true), DeathblowWounds("Parry (5+)", mounted: true));
+    }
+
+    // FLAMING ATTACKS deny Regeneration on a Deathblow, unless the target has Immunity (Flaming Attacks): then Regeneration (4+) saves half.
+    [Fact]
+    public void AFlamingDeathblow_IsRegenerated_OnlyByAModelImmuneToFlamingAttacks()
+    {
+        const string flaming = "Deathblow, Flaming Attacks";
+        Assert.Equal(DeathblowWounds(null, slayerRules: flaming), DeathblowWounds("Regeneration (4+)", slayerRules: flaming));
+        TestHelpers.AssertRate(
+            (double)DeathblowWounds("Regeneration (4+), Immunity (Flaming Attacks)", slayerRules: flaming)
+                / DeathblowWounds("Immunity (Flaming Attacks)", slayerRules: flaming),
+            0.40, 0.60, "Flaming Deathblow wounds through Regeneration (4+) with Immunity (Flaming Attacks)");
+    }
+
+    // ELVEN GRACE's Dodge (6+) saves a sixth of the Deathblows: struck as the model is slain, never before the elves.
+    [Fact]
+    public void Deathblow_IsDodgedByElvenGrace()
+    {
+        TestHelpers.AssertRate((double)DeathblowWounds("Elven Grace") / DeathblowWounds(null), 0.76, 0.91, "Deathblow wounds through Elven Grace");
+    }
+
+    // MAGICAL ATTACKS: a character's magic weapon makes its Deathblow magical, so an Ethereal model's Magical Ward (3+) saves on a 4+.
+    [Theory]
+    [InlineData(false, 0.333)]
+    [InlineData(true, 0.5)]
+    public void AMagicWeapon_MakesTheDeathblowMagical(bool magicWeapon, double kept)
+    {
+        TestHelpers.AssertRate((double)DeathblowWounds("Ethereal", magicWeapon: magicWeapon) / DeathblowWounds(null, magicWeapon: magicWeapon),
+            kept - 0.07, kept + 0.07, $"Deathblow wounds through Ethereal (magic weapon: {magicWeapon})");
+    }
+
+    // ─── Initiative bonuses (#105) ──────────────────────────────────
+
+    // A penalty never takes a Swordmaster below I1, as the weapon's modifiers never take anyone else.
+    [Fact]
+    public void RiderInitiative_IsAtLeastOne_ForASwordmasterToo()
+    {
+        var swordmasters = new UnitConfiguration(TestHelpers.MakeUnit(i: 5, specialRules: "Swordmaster")) { ModelCount = 10, Frontage = 5 };
+        swordmasters.Modifiers.Add(new UnitModifier { Label = "Curse", Source = "Manual", InitiativeBonus = -5 });
+
+        Assert.Equal(1, CombatResolver.RiderInitiative(swordmasters,
+            CombatResolver.ResolveWeapon(swordmasters, TestHelpers.Repo).Rules, false, false, 1));
+    }
+
+    // The bonus is the fighter's, before its weapon's modifiers: a Swordmaster keeps its profile I5 plus the bonus, others the weapon's -2 on it.
+    [Fact]
+    public void RiderInitiative_AddsTheInitiativeBonus_ASwordmastersToo()
+    {
+        UnitConfiguration Greatswords(string? rules)
+        {
+            var unit = new UnitConfiguration(TestHelpers.MakeUnit(i: 5, equipment: "Great weapon", specialRules: rules))
+                { ModelCount = 10, Frontage = 5, SelectedWeaponKey = "greatWeapon" };
+            unit.Modifiers.Add(new UnitModifier { Label = "Talisman", Source = "Manual", InitiativeBonus = 2 });
+            return unit;
+        }
+        var weaponRules = CombatResolver.ResolveWeapon(Greatswords(null), TestHelpers.Repo).Rules;
+
+        Assert.True(weaponRules.ApplyToInitiative(7, false, false, 1) < 7, "the great weapon should lower Initiative");
+        Assert.Equal(weaponRules.ApplyToInitiative(7, false, false, 1), CombatResolver.RiderInitiative(Greatswords(null), weaponRules, false, false, 1));
+        Assert.Equal(7, CombatResolver.RiderInitiative(Greatswords("Swordmaster"), weaponRules, false, false, 1));
+    }
+
+    // An I3 unit with +2 Initiative strikes before I4, and the enemy's re-roll comparisons see its I5.
+    [Fact]
+    public void AnInitiativeBonus_MovesTheUnitUpTheStrikeOrder()
+    {
+        var resolver = new CombatResolver(TestHelpers.CreateRepository());
+        var context = new CombatContext { CombatRound = 1 };
+        var attacker = new UnitConfiguration(TestHelpers.MakeUnit(i: 3)) { ModelCount = 10, Frontage = 5 };
+        var defender = new UnitConfiguration(TestHelpers.MakeUnit(i: 4)) { ModelCount = 10, Frontage = 5 };
+
+        Assert.False(resolver.PrepareAttackGroups(attacker, defender, context)[0].IsAttackerSide);
+
+        attacker.Modifiers.Add(new UnitModifier { Label = "Talisman", Source = "Manual", InitiativeBonus = 2 });
+        var groups = resolver.PrepareAttackGroups(attacker, defender, context);
+        Assert.True(groups[0].IsAttackerSide);
+        Assert.Equal(5, groups[0].Initiative);
+        Assert.Equal(5, groups.Single(g => !g.IsAttackerSide).CachedEffectiveDefenderI);
+    }
 }

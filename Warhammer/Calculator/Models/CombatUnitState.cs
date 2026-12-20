@@ -57,10 +57,10 @@ public struct CombatUnitState
         return modelsKilled;
     }
 
-    /// <summary>Total remaining wound points across all models.</summary>
+    /// <summary>Total remaining wound points across all models, at most <see cref="int.MaxValue"/>.</summary>
     public readonly int TotalRemainingHP =>
         CurrentModelCount > 0
-            ? (CurrentModelCount - 1) * WoundsPerModel + WoundsOnPartialModel
+            ? (int)Math.Min(int.MaxValue, (long)(CurrentModelCount - 1) * WoundsPerModel + WoundsOnPartialModel)
             : 0;
 
     /// <summary>
