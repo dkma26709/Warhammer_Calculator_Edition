@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using Warhammer.Models.Domain;
 using Warhammer.Models.Enums;
 using Warhammer.Models.Json;
@@ -51,40 +50,75 @@ public class GameDataRepository : IGameDataRepository
         await _coreRules.EnsureLoadedAsync();
         ResolveWeapons();
         ResolveArmour();
-        await ResolveTroopTypesAsync();
+        ResolveTroopTypes();
         await ResolveFactionsAsync();
     }
 
+    private InvalidOperationException CoreRulesError(string what, Exception? inner = null) =>
+        new($"core-rules.json for '{_system.CurrentSystem}': {what}.", inner);
+
     /// <summary>
-    /// Load the active system's Troop Types figures. Must run before any unit is resolved —
-    /// <see cref="TroopTypeInfo"/> carries no defaults of its own, deliberately, so that a
-    /// missing file or row fails here rather than silently handing out another system's rules.
+    /// Read the active system's Troop Types chapter. Must run before any unit is resolved —
+    /// <see cref="TroopTypeInfo"/> carries no defaults of its own, deliberately, so that a type
+    /// the file lacks, or one the engine has no member for, fails here rather than silently
+    /// handing out another type's rules.
     /// </summary>
-    private async Task ResolveTroopTypesAsync()
+    private void ResolveTroopTypes()
     {
         if (_troopTypes != null) return;
 
-        var data = await _factionData.GetTroopTypesAsync();
+        var types = _coreRules.Data.TroopTypes?.Types ?? [];
         var resolved = new Dictionary<BaseTroopType, TroopTypeRules>();
+
+        foreach (var entry in types)
+        {
+            if (!BaseTroopTypeExtensions.TryFromTypeName(entry.Name, out var type))
+                throw CoreRulesError($"troop type '{entry.Name}' has no BaseTroopType");
+
+            // A bare number is the whole model's, or the rider's; null is no section, so none.
+            var support = entry.SupportingAttacks;
+            int rider = support?.Value ?? support?.Rider ?? 0;
+            int mount = support?.Mount ?? 0;
+            int nonSplit = support?.Value ?? support?.WithoutSplitProfile ?? 0;
+
+            var sight = entry.LineOfSight
+                ?? throw CoreRulesError($"troop type '{entry.Name}' has no line-of-sight");
+
+            resolved[type] = new TroopTypeRules(
+                entry.Ranks,
+                rider,
+                mount,
+                nonSplit,
+                entry.SplitProfile,
+                ParsedSpecialRules.Parse(string.Join(", ", entry.SpecialRules)),
+                ResolveUnitStrength(entry),
+                sight.Value,
+                sight.Ridden ?? sight.Value);
+        }
 
         foreach (var type in Enum.GetValues<BaseTroopType>())
         {
-            if (!data.Types.TryGetValue(type.ToJsonKey(), out var entry))
-                throw new InvalidOperationException(
-                    $"troop-types.json for '{_system.CurrentSystem}' is missing '{type.ToJsonKey()}'.");
-
-            resolved[type] = new TroopTypeRules(
-                entry.MinRankWidth,
-                entry.SupportingAttacks,
-                entry.MountSupportingAttacks,
-                entry.NonSplitSupportingAttacks,
-                entry.ImpactHits,
-                entry.UnitStrength,
-                entry.SplitProfile,
-                entry.Swiftstride);
+            if (!resolved.ContainsKey(type))
+                throw CoreRulesError($"troop-types has no '{type.ToTypeName()}'");
         }
 
         _troopTypes = resolved;
+    }
+
+    private UnitStrengthRule ResolveUnitStrength(TroopTypeData entry)
+    {
+        var strength = entry.UnitStrength
+            ?? throw CoreRulesError($"troop type '{entry.Name}' has no unit-strength");
+
+        var (kind, factor) = (strength.Value, strength.PerWound, strength.PerCrew) switch
+        {
+            ({ } value, null, null) => (UnitStrengthKind.Value, value),
+            (null, { } perWound, null) => (UnitStrengthKind.PerWound, perWound),
+            (null, null, { } perCrew) => (UnitStrengthKind.PerCrew, perCrew),
+            _ => throw CoreRulesError(
+                $"troop type '{entry.Name}' unit-strength needs exactly one of value, per-wound and per-crew"),
+        };
+        return new UnitStrengthRule(kind, factor, strength.PlusRiders, strength.PlusCrew);
     }
 
     /// <summary>The active system's figures for a troop type.</summary>
@@ -109,50 +143,84 @@ public class GameDataRepository : IGameDataRepository
         _factions = factions;
     }
 
+    /// <summary>
+    /// The close combat weapons, by name. A name with no <see cref="CloseCombatWeaponKey"/> is
+    /// skipped; missile weapons are not resolved, since shooting is not simulated.
+    /// </summary>
     private void ResolveWeapons()
     {
         if (_weapons != null) return;
-        _weapons = new Dictionary<CloseCombatWeaponKey, Weapon>();
+        var weapons = new Dictionary<CloseCombatWeaponKey, Weapon>();
 
-        foreach (var (jsonKey, entry) in _coreRules.Data.Weapons.CloseCombat)
+        foreach (var entry in _coreRules.Data.Weapons?.CloseCombat.Items ?? [])
         {
-            if (CloseCombatWeaponKeyExtensions.TryFromJsonKey(jsonKey, out var key))
+            if (CloseCombatWeaponKeyExtensions.TryFromName(entry.Name, out var key))
             {
-                _weapons[key] = new Weapon
+                weapons[key] = new Weapon
                 {
                     Key = key,
                     Name = entry.Name,
-                    Strength = WeaponStrength.Parse(entry.Strength),
-                    Rules = ParsedWeaponRules.Parse(entry.SpecialRules, entry.Notes),
+                    Strength = ResolveStrength(entry),
+                    Rules = ResolveWeaponRules(entry),
                 };
             }
+        }
+
+        // Only once all are read, so a retried load never passes over a half-filled table.
+        _weapons = weapons;
+    }
+
+    /// <summary>The weapon's rules; one it cannot read fails the load, naming the weapon.</summary>
+    private ParsedWeaponRules ResolveWeaponRules(WeaponItemData entry)
+    {
+        try
+        {
+            return ParsedWeaponRules.Parse(
+                entry.SpecialRules, entry.Marks, CoreRulesService.FlattenText(entry.Notes));
+        }
+        catch (FormatException e)
+        {
+            throw CoreRulesError($"weapon '{entry.Name}': {e.Message}", e);
         }
     }
 
+    /// <summary>A fixed Strength, or "As user" plus n, written <c>{"user": n}</c>.</summary>
+    private WeaponStrength ResolveStrength(WeaponItemData entry) => entry.Strength switch
+    {
+        { Value: { } value } => new WeaponStrength.Fixed(value),
+        { User: 0 } => new WeaponStrength.AsUser(),
+        { User: { } plus } => new WeaponStrength.Modifier(plus),
+        _ => throw CoreRulesError($"weapon '{entry.Name}' has no strength"),
+    };
+
+    /// <summary>
+    /// The armour, by name. Its standalone save is the save chart's for its modifier, as the
+    /// page prints "+1/6+". A name with no <see cref="ArmourKey"/> is skipped.
+    /// </summary>
     private void ResolveArmour()
     {
         if (_armour != null) return;
-        _armour = new Dictionary<ArmourKey, Armour>();
+        var armour = new Dictionary<ArmourKey, Armour>();
 
-        foreach (var (jsonKey, entry) in _coreRules.Data.Armour)
+        foreach (var entry in _coreRules.Data.Weapons?.Armour.Items ?? [])
         {
-            if (ArmourKeyExtensions.TryFromJsonKey(jsonKey, out var key))
+            if (ArmourKeyExtensions.TryFromName(entry.Name, out var key))
             {
-                var (combatMod, combatSave) = Models.Domain.Armour.ParseSaveField(entry.CombatSave);
-                var (missileMod, missileSave) = Models.Domain.Armour.ParseSaveField(entry.MissileSave);
-
-                _armour[key] = new Armour
+                armour[key] = new Armour
                 {
                     Key = key,
                     Name = entry.Name,
-                    CombatSaveModifier = combatMod,
-                    CombatStandaloneSave = combatSave,
-                    MissileSaveModifier = missileMod,
-                    MissileStandaloneSave = missileSave,
-                    ParryValue = Models.Domain.Armour.ParseParryValue(entry.SpecialRules),
+                    CombatSaveModifier = entry.Combat,
+                    CombatStandaloneSave = _coreRules.GetArmourSave(entry.Combat),
+                    MissileSaveModifier = entry.Missile,
+                    MissileStandaloneSave = _coreRules.GetArmourSave(entry.Missile),
+                    ParryValue = Models.Domain.Armour.ParseParryValue(string.Join(", ", entry.SpecialRules)),
                 };
             }
         }
+
+        // As for the weapons: only once all are read.
+        _armour = armour;
     }
 
     // ─── Factions ────────────────────────────────────────────────
@@ -191,18 +259,49 @@ public class GameDataRepository : IGameDataRepository
         return await _factionData.GetFactionExtrasAsync(faction.ToJsonKey());
     }
 
+    /// <summary>
+    /// The rulebook's magic items, from core-rules.json's <c>magic-items</c>, in its order and
+    /// shaped as a faction's are: the name in normal case, the cost as text.
+    /// </summary>
     public async Task<IReadOnlyList<MagicItemEntry>> GetCommonMagicItemsAsync()
     {
         if (_commonMagicItems != null)
             return _commonMagicItems;
 
-        var http = _factionData.GetHttpClient();
-        var items = await http.GetFromJsonAsync<List<MagicItemEntry>>(
-            _system.DataPath("common-magic-items.json"),
-            new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-        _commonMagicItems = items ?? [];
+        await _coreRules.EnsureLoadedAsync();
+        var items = new List<MagicItemEntry>();
+        foreach (var section in _coreRules.Data.MagicItems?.Sections ?? [])
+        {
+            if (!ItemCategories.TryGetValue(section.Category, out var category))
+                throw CoreRulesError($"magic-items section '{section.Category}' has no item category");
+
+            foreach (var item in section.Items)
+            {
+                items.Add(new MagicItemEntry
+                {
+                    Name = CoreRulesService.ItemName(item.Name),
+                    Points = CoreRulesService.CostText(item.Cost),
+                    Category = category,
+                    Description = CoreRulesService.FlattenText(item.Body),
+                    Restriction = item.Only,
+                });
+            }
+        }
+
+        _commonMagicItems = items;
         return _commonMagicItems;
     }
+
+    /// <summary>A magic-items section's category as the builder's item category.</summary>
+    private static readonly Dictionary<string, string> ItemCategories = new()
+    {
+        ["weapon"] = "magic_weapon",
+        ["armour"] = "magic_armour",
+        ["talisman"] = "talisman",
+        ["arcane"] = "arcane_item",
+        ["enchanted"] = "enchanted_item",
+        ["standard"] = "magic_standard",
+    };
 
     // ─── Weapons & Armour ────────────────────────────────────────
 
@@ -233,35 +332,49 @@ public class GameDataRepository : IGameDataRepository
 
     // ─── Composition ─────────────────────────────────────────────
 
+    /// <summary>
+    /// The army composition limits from core-rules.json's <c>composition</c>, whole percentages
+    /// as fractions. Every limit the engine reads is required; WAR has no Lords or Heroes caps.
+    /// </summary>
     public async Task<CompositionRules> GetCompositionRulesAsync()
     {
         if (_composition != null) return _composition;
 
-        var data = await _factionData.GetCompositionAsync();
+        await _coreRules.EnsureLoadedAsync();
+        var data = _coreRules.Data.Composition ?? throw CoreRulesError("there is no composition");
 
-        // A category absent from the file has no limit of that kind. Core/Special/Rare are
-        // required because every system so far constrains them; Lords/Heroes are not, since
-        // wap-v3 merges them into one Characters section.
-        double? Max(string category) =>
-            data.Categories.TryGetValue(category, out var entry) ? entry.MaxPercent : null;
-        double? Min(string category) =>
-            data.Categories.TryGetValue(category, out var entry) ? entry.MinPercent : null;
+        double Percent(int? value, string what) =>
+            (value ?? throw CoreRulesError($"composition.{what} is missing")) / 100.0;
 
-        double Require(double? value, string what) => value
-            ?? throw new InvalidOperationException(
-                $"composition.json for '{_system.CurrentSystem}' is missing {what}.");
+        var duplicates = data.Duplicates ?? throw CoreRulesError("composition.duplicates is missing");
+        if (duplicates.Band < 1)
+            throw CoreRulesError("composition.duplicates.band must be 1 or more");
 
         _composition = new CompositionRules
         {
-            LordsMaxPercent = Max("lords"),
-            HeroesMaxPercent = Max("heroes"),
-            CharactersCombinedMaxPercent = data.CharactersCombinedMaxPercent,
-            SingleUnitMaxPercent = data.SingleUnitMaxPercent,
-            CoreMinPercent = Require(Min("core"), "categories.core.minPercent"),
-            SpecialMaxPercent = Require(Max("special"), "categories.special.maxPercent"),
-            RareMaxPercent = Require(Max("rare"), "categories.rare.maxPercent"),
+            CharactersCombinedMaxPercent = Percent(data.Characters?.Max, "characters.max"),
+            SingleUnitMaxPercent = Percent(data.CostLimit?.Max, "cost-limit.max"),
+            CoreMinPercent = Percent(data.Core?.Min, "core.min"),
+            SpecialMaxPercent = Percent(data.Special?.Max, "special.max"),
+            RareMaxPercent = Percent(data.Rare?.Max, "rare.max"),
+            DuplicateBand = duplicates.Band,
+            SpecialDuplicates = DuplicateRule(duplicates.Special, "special"),
+            RareDuplicates = DuplicateRule(duplicates.Rare, "rare"),
         };
         return _composition;
+    }
+
+    /// <summary>A duplicates column: <c>base</c> plus a coefficient on <c>bands</c>, and its floor.</summary>
+    private DuplicateLimitRule DuplicateRule(DuplicateColumnData? column, string key)
+    {
+        var formula = column?.Formula ?? throw CoreRulesError($"composition.duplicates.{key}.formula is missing");
+        foreach (var name in formula.Keys)
+        {
+            if (name is not ("base" or "bands"))
+                throw CoreRulesError($"composition.duplicates.{key}.formula names '{name}', not base or bands");
+        }
+        return new DuplicateLimitRule(
+            formula.GetValueOrDefault("base"), formula.GetValueOrDefault("bands"), column.AtLeast);
     }
 
     // ─── Unit Resolution ─────────────────────────────────────────
@@ -271,38 +384,12 @@ public class GameDataRepository : IGameDataRepository
         if (!UnitCategoryExtensions.TryFromJsonKey(entry.Category, out var category))
             return null;
 
-        var (primaryProfile, mountProfile) = UnitConfiguration.ResolveProfiles(entry);
+        var (primaryProfile, secondProfile) = UnitConfiguration.ResolveProfiles(entry);
         var troopType = TroopTypeInfo.Parse(entry.TroopType, GetTroopTypeRules);
-        var parsed = ParsedSpecialRules.ParseScoped(entry.SpecialRules);
+        var mountRole = UnitConfiguration.ResolveMountRole(entry, primaryProfile, troopType, secondProfile);
 
-        // A rule the book scopes to one model — "Mighty Blow (2) (War Boars only)" — belongs to
-        // whichever profile that name picks out. Only two profiles are modelled as fighters, the
-        // rider and its mount, so a scope naming a handler, a chariot's beasts or a third crew
-        // profile lands nowhere and is deliberately not applied: the engine fields no model for it
-        // to arm. Applying such a rule unit-wide is what used to happen, and it armed every model
-        // in the unit with a single champion's or mount's rule.
-        bool mountFights = mountProfile != null && troopType.HasSplitProfile;
-
-        // Match against EVERY profile, not just the two that fight. A unit of Slaves lists
-        // "Murderous Prowess (Slave Master only)" and has profiles Slave and Slave Master; offered
-        // only the Slave, the scope half-matches it on the shared word and arms all twenty slaves
-        // with their champion's rule. Offered both, it picks the Slave Master — a profile the
-        // engine fields no fighter for, so the rule correctly goes nowhere.
-        var profileNames = entry.Profiles?.Select(p => p.Name).ToList() ?? [];
-        var specialRules = parsed.UnitWide;
-        var mountRules = new ParsedSpecialRules();
-        foreach (var scoped in parsed.Scoped)
-        {
-            var index = ModelScope.BestMatch(scoped.Scope, profileNames);
-            if (index is null)
-                continue;
-
-            var named = profileNames[index.Value];
-            if (named == primaryProfile.Name)
-                specialRules = specialRules.Merge(scoped.Rules);
-            else if (mountFights && named == mountProfile!.Name)
-                mountRules = mountRules.Merge(scoped.Rules);
-        }
+        // A rule the book scopes to one model arms only that model, never the whole unit.
+        var (specialRules, mountRules) = UnitConfiguration.ScopeRules(entry, primaryProfile, secondProfile, mountRole);
 
         var (weaponKeys, armourKeys) = ResolveEquipmentKeys(entry.Equipment);
         var weapons = ResolveWeaponList(weaponKeys);
@@ -319,12 +406,12 @@ public class GameDataRepository : IGameDataRepository
         };
 
         Model? mount = null;
-        if (mountFights)
+        if (mountRole != MountRole.None)
         {
             mount = new Model
             {
-                Name = mountProfile!.Name,
-                Stats = mountProfile,
+                Name = secondProfile!.Name,
+                Stats = secondProfile,
                 TroopType = troopType,
                 SpecialRules = mountRules,
                 Weapons = [],
@@ -342,6 +429,8 @@ public class GameDataRepository : IGameDataRepository
             Category = category,
             BaseModel = baseModel,
             Mount = mount,
+            MountRole = mountRole,
+            SecondProfile = secondProfile,
             BaseWidthMm = UnitConfiguration.ParseBaseWidthMm(entry.BaseSize),
             Options = entry.Options ?? [],
             MinUnitSize = troopType.IsCharacter ? 1 : UnitConfiguration.ParseMinUnitSize(entry.UnitSize),

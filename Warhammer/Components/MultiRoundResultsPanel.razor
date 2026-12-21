@@ -63,6 +63,7 @@
                     <thead>
                         <tr>
                             <th>Rnd</th>
+                            <th class="text-end" title="Fights still going in this round; the other columns average over these">Fighting</th>
                             <th class="text-end text-attacker">@AttackerName left</th>
                             <th class="text-end text-defender">@DefenderName left</th>
                             <th class="text-end text-attacker">Avg wounds</th>
@@ -74,23 +75,35 @@
                     <tbody>
                         @foreach (var round in Result.RoundSummaries)
                         {
-                            <tr>
-                                <td>@round.Round</td>
-                                <td class="text-end text-attacker">@($"{round.AvgAttackerModelsRemaining:F1}")</td>
-                                <td class="text-end text-defender">@($"{round.AvgDefenderModelsRemaining:F1}")</td>
-                                <td class="text-end text-attacker">@($"{round.AvgAttackerWounds:F1}")</td>
-                                <td class="text-end text-defender">@($"{round.AvgDefenderWounds:F1}")</td>
-                                <td class="text-end text-attacker">@(round.AttackerFledPct > 0 ? $"{round.AttackerFledPct:F1}%" : "—")</td>
-                                <td class="text-end text-defender">@(round.DefenderFledPct > 0 ? $"{round.DefenderFledPct:F1}%" : "—")</td>
-                            </tr>
+                            @if (round.IterationsReached == 0)
+                            {
+                                <tr class="text-body-secondary">
+                                    <td>@round.Round</td>
+                                    <td class="text-end">0%</td>
+                                    <td colspan="6">No fight lasted this long</td>
+                                </tr>
+                            }
+                            else
+                            {
+                                <tr>
+                                    <td>@round.Round</td>
+                                    <td class="text-end">@FormatShare(round)</td>
+                                    <td class="text-end text-attacker">@($"{round.AvgAttackerModelsRemaining:F1}")</td>
+                                    <td class="text-end text-defender">@($"{round.AvgDefenderModelsRemaining:F1}")</td>
+                                    <td class="text-end text-attacker">@($"{round.AvgAttackerWounds:F1}")</td>
+                                    <td class="text-end text-defender">@($"{round.AvgDefenderWounds:F1}")</td>
+                                    <td class="text-end text-attacker">@(round.AttackerFledPct > 0 ? $"{round.AttackerFledPct:F1}%" : "—")</td>
+                                    <td class="text-end text-defender">@(round.DefenderFledPct > 0 ? $"{round.DefenderFledPct:F1}%" : "—")</td>
+                                </tr>
+                            }
                         }
                     </tbody>
                 </table>
             </div>
         }
 
-        @* Section D: Individual Round Details *@
-        @foreach (var round in Result.RoundSummaries)
+        @* Section D: Individual Round Details, for the rounds some fight reached; each averages over those fights *@
+        @foreach (var round in Result.RoundSummaries.Where(r => r.IterationsReached > 0))
         {
             <div class="mb-4">
                 <div class="d-flex align-items-center mb-2 cursor-pointer"
@@ -98,7 +111,7 @@
                     <h6 class="small mb-0 me-2">
                         Round @round.Round
                         <span class="text-body-secondary fw-normal">
-                            (@round.IterationsReached.ToString("N0") iterations)
+                            (@round.IterationsReached.ToString("N0") fights still going · @FormatShare(round))
                         </span>
                     </h6>
                     <span class="small text-body-secondary">@(IsRoundExpanded(round.Round) ? "▼" : "▶")</span>
@@ -360,6 +373,10 @@
         if (maxPct <= 0) return 1;
         return Math.Max(1, (int)(percentage / maxPct * maxHeight));
     }
+
+    // The share of all fights still going in a round; one some fights reached but that rounds to 0 reads "<1%".
+    private static string FormatShare(RoundSummary round) =>
+        round.IterationsReached > 0 && round.PctStillFighting < 0.5 ? "<1%" : $"{round.PctStillFighting:F0}%";
 
     private static string FormatElapsed(long ms) =>
         ms < 1000 ? $"{ms}ms" : $"{ms / 1000.0:F1}s";

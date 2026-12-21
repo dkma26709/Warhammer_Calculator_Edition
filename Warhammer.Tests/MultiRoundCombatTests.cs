@@ -1,6 +1,7 @@
 using Warhammer.Calculator;
 using Warhammer.Calculator.Models;
 using Warhammer.Models.Domain;
+using Warhammer.Models.Json;
 
 namespace Warhammer.Tests;
 
@@ -168,6 +169,172 @@ public class MultiRoundCombatTests
             $"Round 1 stats should be similar: single={singleAvg}, multi={multiAvg}");
     }
 
+    // An iteration stops after the round that decides it, and each round's figures average over the
+    // iterations that fought it: here the defender breaks in round one, so no round adds up to more than all.
+    [Fact]
+    public void MultiRound_StopsOnceTheOutcomeIsDecided()
+    {
+        var engine = new CombatEngine(TestHelpers.CreateRepository());
+        var attacker = new UnitConfiguration(TestHelpers.MakeUnit(ws: 5, s: 5, i: 5, a: 2, unitSize: "20+"))
+            { ModelCount = 20, Frontage = 5 };
+        var defender = new UnitConfiguration(TestHelpers.MakeUnit(ws: 2, s: 3, t: 3, i: 2, a: 1, ld: 5, unitSize: "20+"))
+            { ModelCount = 20, Frontage = 5 };
+
+        var result = engine.SimulateMultiRound(attacker, defender, new CombatContext { CombatRound = 1 },
+            maxRounds: 6, iterations: 4_000, seed: 1);
+        var rounds = result.RoundSummaries;
+
+        Assert.Equal(4_000, rounds[0].IterationsReached);
+        Assert.Equal(100, rounds[0].PctStillFighting);
+        double fledOverall = 0;
+        for (int r = 0; r < rounds.Count; r++)
+        {
+            Assert.InRange(rounds[r].DefenderFledPct, 0, 100);
+            Assert.Equal(Math.Round(rounds[r].IterationsReached / 4_000.0 * 100, 1), rounds[r].PctStillFighting);
+            if (r > 0) Assert.True(rounds[r].IterationsReached <= rounds[r - 1].IterationsReached);
+            fledOverall += rounds[r].DefenderFledPct * rounds[r].PctStillFighting / 100;
+        }
+        Assert.True(fledOverall <= 100.5, $"the defender fled in {fledOverall:F1}% of fights over all rounds");
+
+        // Every fight is over long before round six, which reports nothing.
+        var last = rounds[^1];
+        Assert.Equal(0, last.IterationsReached);
+        Assert.Equal(0, last.PctStillFighting);
+        Assert.Equal(0, last.AvgAttackerWounds);
+        Assert.Equal(0, last.AvgDefenderModelsStart);
+        Assert.Equal(0, last.DefenderFledPct);
+        Assert.Empty(last.Distribution);
+        Assert.True(result.AvgRoundsPlayed < 6);
+    }
+
+    // UNSTABLE: the wounds for losing a round stay lost, so the next round starts with that many fewer models.
+    // A0 on both sides: four ranks (+3) and a standard (+1) beat one rank by 4 every round, and Ethereal is Unstable.
+    [Theory]
+    [InlineData("Unstable")]
+    [InlineData("Ethereal")]
+    public void UnstableWounds_CarryIntoTheNextRound(string rules)
+    {
+        var engine = new CombatEngine(TestHelpers.CreateRepository());
+        var attacker = new UnitConfiguration(TestHelpers.MakeUnit(a: 0, unitSize: "20+"))
+            { ModelCount = 20, Frontage = 5, HasStandardBearer = true };
+        var unstable = new UnitConfiguration(TestHelpers.MakeUnit(a: 0, specialRules: rules, unitSize: "10+"))
+            { ModelCount = 10, Frontage = 10 };
+
+        var result = engine.SimulateMultiRound(attacker, unstable, new CombatContext { CombatRound = 1 },
+            maxRounds: 6, iterations: 200, seed: 1);
+        var rounds = result.RoundSummaries;
+
+        Assert.Equal(4, rounds[0].AvgAttackerCombatRes);
+        Assert.Equal(0, rounds[0].AvgDefenderCombatRes);
+        // A round's models left count its Unstable wounds, and are what the next round starts with.
+        Assert.Equal(6, rounds[0].AvgDefenderModelsRemaining);
+        Assert.Equal(6, rounds[1].AvgDefenderModelsStart);
+        Assert.Equal(2, rounds[1].AvgDefenderModelsRemaining);
+        Assert.Equal(2, rounds[2].AvgDefenderModelsStart);
+        Assert.Equal(0, rounds[2].AvgDefenderModelsRemaining);
+        for (int r = 0; r + 1 < rounds.Count && rounds[r + 1].IterationsReached == rounds[r].IterationsReached; r++)
+        {
+            Assert.Equal(rounds[r].AvgAttackerModelsRemaining, rounds[r + 1].AvgAttackerModelsStart);
+            Assert.Equal(rounds[r].AvgDefenderModelsRemaining, rounds[r + 1].AvgDefenderModelsStart);
+        }
+        // The third loss takes the last two: wiped out by Unstable wounds, the fight ends there.
+        Assert.Equal(100, result.OutcomePcts.GetValueOrDefault(CombatOutcome.DefenderWipedOut));
+        Assert.Equal(3, result.AvgRoundsPlayed);
+        Assert.Equal(0, rounds[3].IterationsReached);
+    }
+
+    // WIPEOUT: a unit slain to the last model loses the round, whatever it scored before it fell.
+    [Fact]
+    public void Simulate_AWipedOutSideNeverWinsTheRound()
+    {
+        var engine = new CombatEngine(TestHelpers.CreateRepository());
+        // Five that strike first and hard, then die to the thirty they charged.
+        var chargers = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 10, t: 1, i: 10, a: 4,
+            specialRules: "Fear", unitSize: "5+")) { ModelCount = 5, Frontage = 5, HasStandardBearer = true, HasMusician = true };
+        var horde = new UnitConfiguration(TestHelpers.MakeUnit(ws: 10, s: 10, t: 3, i: 1, a: 3, unitSize: "30+"))
+            { ModelCount = 30, Frontage = 5 };
+        var context = new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 };
+
+        var single = engine.Simulate(chargers, horde, context, iterations: 4_000, seed: 3);
+        var multi = engine.SimulateMultiRound(chargers, horde, context, maxRounds: 1, iterations: 4_000, seed: 3);
+
+        // The CR difference stays the raw score, ahead for the chargers in many rounds they did not survive.
+        double aheadOnScore = single.Distribution.Where(d => d.CombatResDifference > 0).Sum(d => d.Percentage);
+        double wipedOut = multi.OutcomePcts.GetValueOrDefault(CombatOutcome.AttackerWipedOut);
+        Assert.True(wipedOut > 60, $"the chargers were wiped out in only {wipedOut}% of fights");
+        Assert.True(single.AttackerWinPct <= 100 - wipedOut + 2,
+            $"the chargers won {single.AttackerWinPct}% of rounds but were wiped out in {wipedOut}%");
+        Assert.True(aheadOnScore > single.AttackerWinPct + 5,
+            $"ahead on score in {aheadOnScore}% against {single.AttackerWinPct}% won: the premise does not hold");
+        Assert.Equal(single.AttackerWinPct, multi.RoundSummaries[0].AttackerWinPct, 3.0);
+    }
+
+    // OGRE CHARGE: charging Ogres count one more rank, so the Infantry they beat lose their Steadfast.
+    [Fact]
+    public void Steadfast_ChargingOgres_DenyTheDefeatedInfantryTheirSteadfast()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var engine = new CombatEngine(repo);
+
+        // A0 on both sides and S1 impact hits that cannot wound T10, so the result is 4 to 2 with or without Ogre Charge.
+        UnitConfiguration Bulls(string? rules) =>
+            new(TestHelpers.MakeUnit(troopType: "Monstrous Infantry", s: 1, a: 0, specialRules: rules,
+                unitSize: "3+", baseSize: "40x40")) { ModelCount = 6, Frontage = 3, HasStandardBearer = true };
+        UnitConfiguration Infantry() =>
+            new(TestHelpers.MakeUnit(t: 10, a: 0, ld: 7, unitSize: "15+")) { ModelCount = 15, Frontage = 5 };
+        var charge = new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 };
+
+        var withOgreCharge = engine.SimulateMultiRound(Bulls("Ogre Charge"), Infantry(), charge,
+            maxRounds: 1, iterations: 2_000, seed: 1).RoundSummaries[0];
+        var without = engine.SimulateMultiRound(Bulls(null), Infantry(), charge,
+            maxRounds: 1, iterations: 2_000, seed: 1).RoundSummaries[0];
+
+        Assert.Equal(0, withOgreCharge.AvgAttackerWounds);
+        Assert.Equal(4, withOgreCharge.AvgAttackerCombatRes);
+        Assert.Equal(2, withOgreCharge.AvgDefenderCombatRes);
+        Assert.Equal(4, without.AvgAttackerCombatRes);
+        Assert.Equal(100, withOgreCharge.DefenderTestedPct);
+        Assert.Equal(100, without.DefenderTestedPct);
+        // 2 ranks after the first against the Ogres' 1 + 1: Ld 7 - 2, fleeing on 26 in 36.
+        TestHelpers.AssertRate(withOgreCharge.DefenderFledPct, 65, 80, "Not Steadfast against charging Ogres");
+        // Against 1 without Ogre Charge: Steadfast on Ld 7, fleeing on 15 in 36.
+        TestHelpers.AssertRate(without.DefenderFledPct, 35, 49, "Steadfast without Ogre Charge");
+    }
+
+    // THE LANCE FORMATION: charging knights that lose count their own ranks after the first double.
+    [Fact]
+    public void Steadfast_ChargingLance_DoublesItsRanksWhenItLoses()
+    {
+        var repo = TestHelpers.CreateRepository();
+        var engine = new CombatEngine(repo);
+
+        // A0 riders on A0 horses against A0 Infantry: only ranks, standard and charge decide.
+        var horse = new ProfileEntry { Name = "Warhorse", M = 8, WS = 3, S = 3, T = 3, W = 1, I = 3, A = 0 };
+        UnitConfiguration Knights() =>
+            new(TestHelpers.MakeUnit(troopType: "Cavalry", a: 0, ld: 7, specialRules: "Lance Formation",
+                unitSize: "3+", baseSize: "25x50", mountProfile: horse)) { ModelCount = 9, Frontage = 3 };
+        UnitConfiguration Infantry() =>
+            new(TestHelpers.MakeUnit(a: 0, unitSize: "20+")) { ModelCount = 20, Frontage = 5, HasStandardBearer = true };
+
+        var charging = engine.SimulateMultiRound(Knights(), Infantry(),
+            new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 },
+            maxRounds: 1, iterations: 2_000, seed: 1).RoundSummaries[0];
+        var notCharging = engine.SimulateMultiRound(Knights(), Infantry(),
+            new CombatContext { Charge = ChargeState.Neither, CombatRound = 1 },
+            maxRounds: 1, iterations: 2_000, seed: 1).RoundSummaries[0];
+
+        // Charging: ranks +2 (three ranks three wide, capped at +2) and charge +1 = 3, against ranks +3 and standard +1 = 4.
+        Assert.Equal(3, charging.AvgAttackerCombatRes);
+        Assert.Equal(4, charging.AvgDefenderCombatRes);
+        Assert.Equal(100, charging.AttackerTestedPct);
+        // 2 after the first, doubled to 4, beat the Infantry's 3: Steadfast on Ld 7, fleeing on 15 in 36.
+        TestHelpers.AssertRate(charging.AttackerFledPct, 35, 49, "Steadfast charging in Lance Formation");
+
+        // Not charging: 2 against 4, and 2 after the first do not beat 3: Ld 7 - 2, fleeing on 26 in 36.
+        Assert.Equal(2, notCharging.AvgAttackerCombatRes);
+        Assert.Equal(100, notCharging.AttackerTestedPct);
+        TestHelpers.AssertRate(notCharging.AttackerFledPct, 65, 80, "Not Steadfast without the charge");
+    }
 }
 
 /// <summary>

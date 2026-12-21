@@ -42,8 +42,9 @@ public class GauntletVerdictTests
         // A deeper run draws more dice per iteration, so the shared RNG lands elsewhere and the
         // figures differ by sampling noise — but only by that. The guard at the end of this
         // test shows how far the cap-bound reading moves across the same pair of caps.
+        // Two rounds, not three: the skeletons' Unstable wounds now carry over, so three rounds already end most fights.
         var shortRun = new GauntletMatchup(skeletons.ResolvedUnit, skeletons, "vampire-counts", null,
-            engine.SimulateMultiRound(saurus, skeletons, Context, maxRounds: 3, iterations: 8000, seed: 5));
+            engine.SimulateMultiRound(saurus, skeletons, Context, maxRounds: 2, iterations: 8000, seed: 5));
         var longRun = new GauntletMatchup(skeletons.ResolvedUnit, skeletons, "vampire-counts", null,
             engine.SimulateMultiRound(saurus, skeletons, Context, maxRounds: 8, iterations: 8000, seed: 5));
 
@@ -70,11 +71,12 @@ public class GauntletVerdictTests
     public async Task AGrindThatOutrunsTheCapStillReadsAsAWin()
     {
         // 25 Saurus against 40 Unstable skeletons: ahead on combat resolution in every round,
-        // but too many bodies to clear inside three, so the cap expires mid-grind.
+        // but too many bodies to clear inside two (Unstable wounds carrying over end most fights in three),
+        // so the cap expires mid-grind.
         var (saurus, skeletons) = await Matchup();
         var engine = new CombatEngine(TestHelpers.Repo);
 
-        var result = engine.SimulateMultiRound(saurus, skeletons, Context, maxRounds: 3, iterations: 4000, seed: 5);
+        var result = engine.SimulateMultiRound(saurus, skeletons, Context, maxRounds: 2, iterations: 4000, seed: 5);
         var matchup = new GauntletMatchup(skeletons.ResolvedUnit, skeletons, "vampire-counts", null, result);
 
         Assert.True(matchup.CombatResMargin > 3,

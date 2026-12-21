@@ -114,15 +114,16 @@ public class ArmyRosterBuilder
         cfg.ModelCount <= 1 ? "1 model" : $"{cfg.ModelCount} models";
 
     /// <summary>
-    /// The rider's line, then the mount's. Printed whenever the book gives the entry a second
-    /// profile, including the troop types that don't fight as a split profile — the sheet is
-    /// there to save looking the mount up, whether or not it gets its own attacks.
+    /// The priced profile's line, then the second profile's. Printed whenever the book gives the
+    /// entry a second profile, including one that does not fight: a War Hydra's handler, the
+    /// Frostheart Phoenix, or a champion such as the Dark Elf Slaves' Slavemaster — the sheet is
+    /// there to save looking it up, whether or not it gets its own attacks.
     /// </summary>
     private static IReadOnlyList<RosterProfile> Profiles(UnitConfiguration cfg)
     {
         var profiles = new List<RosterProfile> { Profile(cfg.PrimaryProfile, cfg.ResolvedUnit.Name) };
-        if (cfg.MountProfile != null)
-            profiles.Add(Profile(cfg.MountProfile, cfg.ResolvedUnit.Mount?.Name ?? "Mount"));
+        if (cfg.SecondProfile != null)
+            profiles.Add(Profile(cfg.SecondProfile, cfg.ResolvedUnit.Mount?.Name ?? "Mount"));
         return profiles;
     }
 
@@ -148,7 +149,7 @@ public class ArmyRosterBuilder
         saves.Add(modifier > 0 ? $"Armour {7 - modifier}+" : "Armour —");
 
         var rules = cfg.EffectiveSpecialRules;
-        if (rules.WardSave is { } ward) saves.Add($"Ward {ward}+");
+        if (rules.MagicalWard is { } ward) saves.Add($"Ward {ward}+");
         if (rules.Regeneration is { } regeneration) saves.Add($"Regeneration {regeneration}+");
 
         // Parry and Dodge are save-type rules like the two above; the engine folds Dodge into
@@ -313,12 +314,16 @@ public class ArmyRosterBuilder
 
     /// <summary>
     /// The book's rules for the entry, by name — the whole SPECIAL RULES line, including the
-    /// ones the book scopes to a single model, which the unit-wide name list keeps. The mount's
-    /// set is concatenated for completeness and contributes nothing today:
-    /// <see cref="ParsedSpecialRules.ParseScoped"/> clears the name list on every scoped set.
+    /// ones the book scopes to a single model, which the unit-wide name list keeps — and those
+    /// its troop type grants every model, a Chariot's Impact Hits (D6) or a Monster's Terror and
+    /// Stomp (D6), unless the entry states its own (<see cref="UnitConfiguration.UnitRules"/>).
+    /// Not <see cref="UnitConfiguration.EffectiveSpecialRules"/>: what a magic item or upgrade
+    /// grants is printed on that item's own line. The mount's set is concatenated for
+    /// completeness and contributes nothing today: <see cref="ParsedSpecialRules.ParseScoped"/>
+    /// clears the name list on every scoped set.
     /// </summary>
     private static IReadOnlyList<string> SpecialRules(UnitConfiguration cfg) =>
-        Unique([.. cfg.SpecialRules.AllRuleNames, .. cfg.MountSpecialRules.AllRuleNames]);
+        Unique([.. cfg.UnitRules.AllRuleNames, .. cfg.MountSpecialRules.AllRuleNames]);
 
     private static IReadOnlyList<string> Notes(UnitConfiguration cfg)
     {

@@ -1,20 +1,21 @@
 # syntax=docker/dockerfile:1
 
 # The WAR army data (units, costs, items, lores) is not in the repo: it is
-# exported from warhammer-armies-revamped at the commit in tools/war-data/pin by
-# tools/war-data/fetch.py, the same script local builds and CI use.
+# converted from warhammer-armies-revamped's army books at the commit in
+# tools/war-data/pin by tools/war-data/fetch.py, the same script local builds
+# and CI use.
 
 # ---- WAR data: run fetch.py at the pin --------------------------------------
-# The script downloads the upstream tarball and a checksum-verified typst
-# itself. This layer reruns whenever tools/war-data/ (the pin or the script)
-# changes. The output is platform-independent JSON, so this stage runs on the
-# build machine's own architecture.
+# The script downloads the upstream tarball itself and needs nothing beyond
+# the Python standard library. This layer reruns whenever tools/war-data/ (the
+# pin, the script or the converter) changes. The output is platform-independent
+# JSON, so this stage runs on the build machine's own architecture.
 FROM --platform=$BUILDPLATFORM python:3.13-slim AS war-data
 WORKDIR /src
 COPY tools/war-data/ tools/war-data/
 RUN python tools/war-data/fetch.py
 
-# ---- Build: add the export, test, publish the Blazor WebAssembly app ---------
+# ---- Build: add the WAR data, test, publish the Blazor WebAssembly app -------
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
@@ -27,8 +28,8 @@ RUN dotnet restore Warhammer.Tests/Warhammer.Tests.csproj -p:Configuration=Relea
 
 COPY Warhammer/ Warhammer/
 COPY Warhammer.Tests/ Warhammer.Tests/
-# The export joins core-rules.json and troop-types.json, this repo's own files;
-# the build's data guard (Warhammer.csproj) checks its stamp against the pin.
+# The conversion is the whole of data/war/, core-rules.json included; the
+# build's data guard (Warhammer.csproj) checks its stamp against the pin.
 COPY tools/war-data/pin tools/war-data/pin
 COPY --from=war-data /src/Warhammer/wwwroot/data/war/ Warhammer/wwwroot/data/war/
 COPY --from=war-data /src/tools/war-data/.exported tools/war-data/.exported
@@ -48,7 +49,7 @@ RUN dotnet publish Warhammer/Warhammer.csproj -c Release --no-restore -o /app/pu
 FROM nginx:stable-alpine
 
 # The data is the pin's: the org.opencontainers.image.revision label docker.yml
-# sets names the commit whose tools/war-data/pin it was exported at.
+# sets names the commit whose tools/war-data/pin it was converted at.
 LABEL org.opencontainers.image.title="Warhammer Calculator Edition"
 
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf

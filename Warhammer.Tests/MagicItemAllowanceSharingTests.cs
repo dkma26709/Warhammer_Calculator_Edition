@@ -72,7 +72,7 @@ public class MagicItemAllowanceSharingTests
     private static List<ValidationIssue> AllowanceIssues(UnitConfiguration unit) =>
         new ArmyListValidator()
             .Validate(new ArmyList { Faction = unit.ResolvedUnit.Faction, PointsTarget = 2000, Units = [unit] },
-                TestCompositionRules.WapV2)
+                TestCompositionRules.War)
             .Where(i => i.Code is "MAGIC_ITEMS_OVER_BUDGET" or "MAGIC_ITEMS_NOT_ALLOWED")
             .ToList();
 

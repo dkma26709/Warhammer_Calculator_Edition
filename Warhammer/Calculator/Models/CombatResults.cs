@@ -43,6 +43,17 @@ public struct RoundResult
     public int DefenderCombatRes;
     public MutableBreakdown AttackerBreakdown;
     public MutableBreakdown DefenderBreakdown;
+
+    /// <summary>Who won the round: a side wiped out loses (WIPEOUT), else the higher combat result.</summary>
+    public RoundWinner Winner;
+}
+
+/// <summary>The winner of a round of combat.</summary>
+public enum RoundWinner
+{
+    Draw,
+    Attacker,
+    Defender
 }
 
 public struct MutableBreakdown

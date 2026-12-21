@@ -697,58 +697,35 @@ public class ArmyListValidatorTests
     {
         private readonly Warhammer.Services.ArmyListValidator _inner = new();
 
-        public List<ValidationIssue> Validate(ArmyList l) => _inner.Validate(l, TestCompositionRules.WapV2);
+        public List<ValidationIssue> Validate(ArmyList l) => _inner.Validate(l, TestCompositionRules.WithLordsAndHeroes);
         public List<ValidationIssue> Validate(ArmyList l, CompositionRules rules) => _inner.Validate(l, rules);
     }
 }
 
 /// <summary>
-/// Percentages mirroring the shipped composition.json files, so validator tests don't need
-/// an HTTP round trip. Kept in step with <c>wwwroot/data/{system}/composition.json</c> by
-/// <see cref="CompositionDataTests"/>.
+/// Composition rules built by hand, so validator tests don't need an HTTP round trip.
+/// <see cref="War"/> is kept in step with WAR's core-rules.json by
+/// <see cref="WarCompositionTests"/>.
 /// </summary>
 internal static class TestCompositionRules
 {
-    public static readonly CompositionRules WapV2 = new()
+    /// <summary>WAR: one Characters section, so no Lords or Heroes caps.</summary>
+    public static readonly CompositionRules War = new()
     {
-        LordsMaxPercent = 0.25,
-        HeroesMaxPercent = 0.25,
         CharactersCombinedMaxPercent = 0.35,
         SingleUnitMaxPercent = 0.25,
         CoreMinPercent = 0.25,
         SpecialMaxPercent = 0.50,
         RareMaxPercent = 0.25,
+        DuplicateBand = 1000,
+        SpecialDuplicates = new DuplicateLimitRule(Base: 1, PerBand: 1),
+        RareDuplicates = new DuplicateLimitRule(Base: -1, PerBand: 1, AtLeast: 1),
     };
 
-    /// <summary>v3 merges Lords and Heroes, so it declares no per-section character caps.</summary>
-    public static readonly CompositionRules WapV3 = WapV2 with
+    /// <summary>WAR's limits with 25% Lords and Heroes caps besides, the shape wap-v2 had.</summary>
+    public static readonly CompositionRules WithLordsAndHeroes = War with
     {
-        LordsMaxPercent = null,
-        HeroesMaxPercent = null,
+        LordsMaxPercent = 0.25,
+        HeroesMaxPercent = 0.25,
     };
-}
-
-public class ArmyCompositionRulesTests
-{
-    [Theory]
-    [InlineData(500, 1, 1)]
-    [InlineData(999, 1, 1)]
-    [InlineData(1000, 2, 1)]
-    [InlineData(1999, 2, 1)]
-    [InlineData(2000, 3, 1)]
-    [InlineData(2500, 3, 1)]
-    [InlineData(2999, 3, 1)]
-    [InlineData(3000, 4, 2)]
-    [InlineData(3999, 4, 2)]
-    [InlineData(4000, 5, 3)]
-    [InlineData(4999, 5, 3)]
-    [InlineData(5000, 6, 4)]
-    [InlineData(6000, 7, 5)]
-    [InlineData(10_000, 11, 9)]
-    public void DuplicateLimits_MatchBracketTable(int points, int expectedSpecial, int expectedRare)
-    {
-        var (special, rare) = ArmyCompositionRules.DuplicateLimits(points);
-        Assert.Equal(expectedSpecial, special);
-        Assert.Equal(expectedRare, rare);
-    }
 }

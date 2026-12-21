@@ -7,7 +7,7 @@
 #   docker compose -f docker-compose.yml pull
 #   docker compose -f docker-compose.yml up -d
 #
-# The image exports the WAR army data from warhammer-armies-revamped at the
+# The image converts the WAR army data from warhammer-armies-revamped at the
 # commit in tools/war-data/pin. To run the app on other upstream data, skip
 # Docker and run it from the source:
 #   python tools/war-data/fetch.py --ref <branch, tag or full commit SHA>

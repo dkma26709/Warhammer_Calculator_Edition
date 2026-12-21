@@ -313,8 +313,11 @@ public class UnitConfiguration
     // Computed stats (depend on weapon choice, opponent, charge state)
     public int EffectiveStrength(WeaponEntry? weapon, bool isCharging);
     public int EffectiveArmourSave(int attackerStrength, int attackerAP);
-    public int Ranks { get; }                   // ModelCount / Frontage
-    public int RankBonus { get; }               // min(Ranks - 1, 3), if frontage >= min width
+    public int Ranks { get; }                   // ModelCount / Frontage: full rows, for supporting attacks
+    public int CompleteRanks(int models);       // full rows + a rear rank of >= min width, if the type forms ranks and frontage >= min width
+    public int RankBonus { get; }               // min(CompleteRanks(ModelCount) - 1, 3)
+    public int RankBonusFor(bool charging);     // RankBonus, at most 2 for a unit that charged
+    public int SteadfastRanks(int models, bool charging, bool testing); // complete ranks after the first, + Ogre Charge / Lance Formation
     public int ModelsInBaseContact(UnitConfiguration opponent);
     public int TotalAttacks(UnitConfiguration opponent, bool isCharging);
 }
@@ -324,9 +327,9 @@ public class UnitConfiguration
 ```csharp
 public enum BaseTroopType
 {
-    Infantry, LargeInfantry, MonstrousInfantry,
+    Infantry, MonstrousInfantry,
     Cavalry, MonstrousCavalry,
-    WarBeasts, MonstrousBeasts,
+    WarBeasts, MonstrousBeasts, MonstrousCreature,
     Swarms, Monster, Chariot, WarMachine, Shrine
 }
 

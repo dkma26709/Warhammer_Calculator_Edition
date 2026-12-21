@@ -32,7 +32,7 @@ public class ArmyListSerializerTests
         public Task<IReadOnlyList<MagicItemEntry>> GetCommonMagicItemsAsync() =>
             Task.FromResult(CommonItems);
         public Task<CompositionRules> GetCompositionRulesAsync() =>
-            Task.FromResult(TestCompositionRules.WapV2);
+            Task.FromResult(TestCompositionRules.War);
         public Weapon? GetWeapon(CloseCombatWeaponKey key) => null;
         public Weapon GetHandWeapon() => throw new NotImplementedException();
         public Armour? GetArmour(ArmourKey key) => null;
@@ -41,11 +41,11 @@ public class ArmyListSerializerTests
         public int GetArmourSaveModifier(int strength) => 0;
     }
 
-    /// <summary>A system service pinned to wap-v2, the system these lists and stubs were written for.</summary>
-    private static GameSystemService WapV2System()
+    /// <summary>A system service pinned to WAR, the only system enabled.</summary>
+    private static GameSystemService WarSystem()
     {
         var service = new GameSystemService();
-        service.Initialize(GameSystems.WapV2);
+        service.Initialize(GameSystems.War);
         return service;
     }
 
@@ -61,7 +61,7 @@ public class ArmyListSerializerTests
             Units = { new UnitConfiguration(unit) { ModelCount = 25 } },
         };
 
-        var serializer = new ArmyListSerializer(new StubRepo(unit), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(unit), WarSystem());
         var json = serializer.Serialize(list);
 
         Assert.Contains("wap-army-list/v1", json);
@@ -78,7 +78,7 @@ public class ArmyListSerializerTests
         var unit = TestHelpers.MakeUnit(name: "Warriors", points: 8);
         var list = new ArmyList { Faction = FactionKey.Dwarfs, PointsTarget = 2000 };
 
-        var json = new ArmyListSerializer(new StubRepo(unit), WapV2System()).Serialize(list);
+        var json = new ArmyListSerializer(new StubRepo(unit), WarSystem()).Serialize(list);
 
         Assert.DoesNotContain("composition", json);
     }
@@ -101,7 +101,7 @@ public class ArmyListSerializerTests
             },
         };
 
-        var serializer = new ArmyListSerializer(new StubRepo(unit), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(unit), WarSystem());
         var json = serializer.Serialize(list);
 
         // The unit must survive as a name, not an enum ordinal.
@@ -137,7 +137,7 @@ public class ArmyListSerializerTests
             Units = { original },
         };
 
-        var serializer = new ArmyListSerializer(new StubRepo(unit), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(unit), WarSystem());
         var json = serializer.Serialize(list);
         var result = await serializer.DeserializeAsync(json);
 
@@ -157,7 +157,7 @@ public class ArmyListSerializerTests
             Units = { new UnitConfiguration(unit) },
         };
 
-        var json = new ArmyListSerializer(new StubRepo(unit), WapV2System()).Serialize(list);
+        var json = new ArmyListSerializer(new StubRepo(unit), WarSystem()).Serialize(list);
 
         Assert.DoesNotContain("selectedMultiUpgrades", json);
     }
@@ -218,7 +218,7 @@ public class ArmyListSerializerTests
         }
         """;
 
-        var serializer = new ArmyListSerializer(new StubRepo(unit), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(unit), WarSystem());
         var result = await serializer.DeserializeAsync(json);
 
         Assert.True(result.Success);
@@ -239,7 +239,7 @@ public class ArmyListSerializerTests
         var json = """
         {
           "schema": "wap-army-list/v1",
-          "system": "wap-v2",
+          "system": "war",
           "faction": "dwarfs",
           "pointsTarget": 2000,
           "name": "Legacy List",
@@ -247,7 +247,7 @@ public class ArmyListSerializerTests
         }
         """;
 
-        var serializer = new ArmyListSerializer(new StubRepo(unit), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(unit), WarSystem());
         var result = await serializer.DeserializeAsync(json);
 
         Assert.True(result.Success);
@@ -279,7 +279,7 @@ public class ArmyListSerializerTests
             Units = { original },
         };
 
-        var serializer = new ArmyListSerializer(new StubRepo(unit), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(unit), WarSystem());
         var json = serializer.Serialize(list);
         var result = await serializer.DeserializeAsync(json);
 
@@ -304,7 +304,7 @@ public class ArmyListSerializerTests
     [Fact]
     public async Task DeserializeAsync_InvalidJson_ReturnsError()
     {
-        var serializer = new ArmyListSerializer(new StubRepo(), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(), WarSystem());
         var result = await serializer.DeserializeAsync("{ this is not json");
 
         Assert.False(result.Success);
@@ -314,7 +314,7 @@ public class ArmyListSerializerTests
     [Fact]
     public async Task DeserializeAsync_UnknownFaction_ReturnsError()
     {
-        var serializer = new ArmyListSerializer(new StubRepo(), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(), WarSystem());
         var json = """{"schema":"wap-army-list/v1","faction":"not-a-faction","pointsTarget":2000,"name":"x","units":[]}""";
 
         var result = await serializer.DeserializeAsync(json);
@@ -327,7 +327,7 @@ public class ArmyListSerializerTests
     public async Task DeserializeAsync_FactionNotInCurrentSystem_ReturnsError()
     {
         var repo = new StubRepo { Factions = [FactionKey.Dwarfs] };
-        var serializer = new ArmyListSerializer(repo, WapV2System());
+        var serializer = new ArmyListSerializer(repo, WarSystem());
         var json = """{"schema":"wap-army-list/v1","faction":"kislev","pointsTarget":2000,"name":"x","units":[]}""";
 
         var result = await serializer.DeserializeAsync(json);
@@ -340,7 +340,7 @@ public class ArmyListSerializerTests
     public async Task DeserializeAsync_UnknownUnit_WarnsAndSkips()
     {
         var warriors = TestHelpers.MakeUnit(name: "Warriors", points: 8);
-        var serializer = new ArmyListSerializer(new StubRepo(warriors), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(warriors), WarSystem());
         var json = """
         {
           "schema": "wap-army-list/v1",
@@ -366,7 +366,7 @@ public class ArmyListSerializerTests
     public async Task DeserializeAsync_SchemaMismatch_WarnsButContinues()
     {
         var warriors = TestHelpers.MakeUnit(name: "Warriors", points: 8);
-        var serializer = new ArmyListSerializer(new StubRepo(warriors), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(warriors), WarSystem());
         var json = """
         {"schema":"wap-army-list/v0","faction":"dwarfs","pointsTarget":1000,"name":"Old","units":[]}
         """;
@@ -388,23 +388,10 @@ public class ArmyListSerializerTests
             Units = { new UnitConfiguration(unit) },
         };
 
-        var serializer = new ArmyListSerializer(new StubRepo(unit), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(unit), WarSystem());
         var json = serializer.Serialize(list);
 
-        Assert.Contains("\"system\": \"wap-v2\"", json);
-    }
-
-    [Fact]
-    public async Task DeserializeAsync_MissingSystemField_TreatedAsWapV2()
-    {
-        // Exports from before multi-system support have no "system" property.
-        var serializer = new ArmyListSerializer(new StubRepo(), WapV2System());
-        var json = """{"schema":"wap-army-list/v1","faction":"dwarfs","pointsTarget":2000,"name":"Legacy","units":[]}""";
-
-        var result = await serializer.DeserializeAsync(json);
-
-        Assert.True(result.Success);
-        Assert.DoesNotContain(result.Warnings, w => w.Contains("system"));
+        Assert.Contains("\"system\": \"war\"", json);
     }
 
     [Fact]
@@ -425,7 +412,7 @@ public class ArmyListSerializerTests
     [Fact]
     public async Task DeserializeAsync_DifferentSystem_WarnsButContinues()
     {
-        var serializer = new ArmyListSerializer(new StubRepo(), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(), WarSystem());
         var json = """{"schema":"wap-army-list/v1","system":"old-world","faction":"dwarfs","pointsTarget":2000,"name":"X","units":[]}""";
 
         var result = await serializer.DeserializeAsync(json);
@@ -453,10 +440,11 @@ public class ArmyListSerializerTests
                 },
             },
         };
-        var serializer = new ArmyListSerializer(repo, WapV2System());
+        var serializer = new ArmyListSerializer(repo, WarSystem());
         var json = """
         {
           "schema": "wap-army-list/v1",
+          "system": "war",
           "faction": "dwarfs",
           "pointsTarget": 2000,
           "name": "Legacy",
@@ -482,10 +470,11 @@ public class ArmyListSerializerTests
     public async Task DeserializeAsync_FactionUpgrades_UnknownName_ImportsAtZeroCost()
     {
         var warriors = TestHelpers.MakeUnit(name: "Warriors", points: 8);
-        var serializer = new ArmyListSerializer(new StubRepo(warriors), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(warriors), WarSystem());
         var json = """
         {
           "schema": "wap-army-list/v1",
+          "system": "war",
           "faction": "dwarfs",
           "pointsTarget": 2000,
           "name": "Legacy",
@@ -529,7 +518,7 @@ public class ArmyListSerializerTests
                 },
             },
         };
-        var serializer = new ArmyListSerializer(repo, WapV2System());
+        var serializer = new ArmyListSerializer(repo, WarSystem());
         var json = """
         {
           "schema": "wap-army-list/v1",
@@ -576,13 +565,14 @@ public class ArmyListSerializerTests
                 },
             },
         };
-        return new ArmyListSerializer(repo, WapV2System());
+        return new ArmyListSerializer(repo, WarSystem());
     }
 
     /// <summary>A list saving <paramref name="picks"/> (by default First and Second) on the stub unit.</summary>
     private static string ListWithUpgrades(string category, params string[] picks) => $$"""
         {
           "schema": "wap-army-list/v1",
+          "system": "war",
           "faction": "the-empire",
           "pointsTarget": 2000,
           "name": "Picks",
@@ -649,7 +639,7 @@ public class ArmyListSerializerTests
                 ],
             },
         },
-    }, WapV2System());
+    }, WarSystem());
 
     private static string ThaneWithRunes(params string[] names)
     {
@@ -657,6 +647,7 @@ public class ArmyListSerializerTests
         return $$"""
             {
               "schema": "wap-army-list/v1",
+              "system": "war",
               "faction": "dwarfs",
               "pointsTarget": 2000,
               "name": "Runes",
@@ -813,7 +804,7 @@ public class ArmyListSerializerTests
             Units = { config },
         };
 
-        var json = new ArmyListSerializer(new StubRepo(unit), WapV2System()).Serialize(list);
+        var json = new ArmyListSerializer(new StubRepo(unit), WarSystem()).Serialize(list);
 
         Assert.Contains("\"Blessed Spawning Of Chotec\"", json);
         Assert.DoesNotContain("pointsCost", json);
@@ -835,7 +826,7 @@ public class ArmyListSerializerTests
             Units = { config },
         };
 
-        var serializer = new ArmyListSerializer(new StubRepo(unit), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(unit), WarSystem());
         var json = serializer.Serialize(list);
         Assert.Contains("Aldric the Bold", json);
 
@@ -855,7 +846,7 @@ public class ArmyListSerializerTests
             Units = { new UnitConfiguration(unit) { Loadout = { CustomName = "   " } } },
         };
 
-        var serializer = new ArmyListSerializer(new StubRepo(unit), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(unit), WarSystem());
         var json = serializer.Serialize(list);
 
         Assert.DoesNotContain("customName", json);
@@ -885,7 +876,7 @@ public class ArmyListSerializerTests
             Units = { config },
         };
 
-        var serializer = new ArmyListSerializer(new StubRepo(warriors), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(warriors), WarSystem());
         var json = serializer.Serialize(list);
 
         Assert.Contains("Razor Standard", json);
@@ -910,7 +901,7 @@ public class ArmyListSerializerTests
                     ],
                 },
             },
-        }, WapV2System());
+        }, WarSystem());
 
         var result = await serializer.DeserializeAsync(
             ThaneWithRunes("RUNE OF FURY", "MASTER RUNE OF SMITING", "RUNE OF FURY"));
@@ -939,7 +930,7 @@ public class ArmyListSerializerTests
                     ],
                 },
             },
-        }, WapV2System());
+        }, WarSystem());
 
         var result = await serializer.DeserializeAsync(ThaneWithRunes("Rune Of Fury", "RUNE OF FURY", "Rune of Fury"));
 
@@ -960,7 +951,7 @@ public class ArmyListSerializerTests
         {
             Extras = new FactionExtrasData { MagicItems = [.. faction] },
             CommonItems = common ?? [],
-        }, WapV2System());
+        }, WarSystem());
 
     /// <summary>A list saving <paramref name="items"/> and <paramref name="banner"/> on the stub unit, exported as the Builder does.</summary>
     private static string ListWithItems(SelectedMagicItem[] items, SelectedMagicItem? banner = null)
@@ -968,7 +959,7 @@ public class ArmyListSerializerTests
         var config = new UnitConfiguration(ItemBearer) { Loadout = { SelectedBanner = banner } };
         config.SelectedMagicItems.AddRange(items);
         var list = new ArmyList { Faction = FactionKey.Dwarfs, PointsTarget = 2000, Units = { config } };
-        return new ArmyListSerializer(new StubRepo(ItemBearer), WapV2System()).Serialize(list);
+        return new ArmyListSerializer(new StubRepo(ItemBearer), WarSystem()).Serialize(list);
     }
 
     [Fact]
@@ -1103,7 +1094,7 @@ public class ArmyListSerializerTests
             Units = { new UnitConfiguration(rare) { ModelCount = 1 } },
         };
 
-        var serializer = new ArmyListSerializer(new StubRepo(mount, rare), WapV2System());
+        var serializer = new ArmyListSerializer(new StubRepo(mount, rare), WarSystem());
         var result = await serializer.DeserializeAsync(serializer.Serialize(list));
 
         Assert.True(result.Success);
@@ -1116,8 +1107,6 @@ public class ArmyListSerializerTests
     /// faction whose roster repeats a name cannot fault the Builder's autosave restore.
     /// </summary>
     [Theory]
-    [InlineData(GameSystems.WapV2)]
-    [InlineData(GameSystems.WapV3)]
     [InlineData(GameSystems.War)]
     public async Task DeserializeAsync_EveryFactionInEverySystem_ImportsEveryUnit(string system)
     {

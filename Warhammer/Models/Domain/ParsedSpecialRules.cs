@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace Warhammer.Models.Domain;
@@ -92,12 +93,34 @@ public record ParsedSpecialRules
     public bool Impale { get; init; }
     public bool BlessingOfTheLady { get; init; }
 
+    /// <summary>Bretonnia's Grail Vow: Magical Attacks, Immunity (Psychology) and, by the Blessing of the Lady, a Magical Ward (5+).</summary>
+    public bool GrailVow { get; init; }
+
+    // Computed, so a modifier that sets only Ethereal gets its effects too; kept out of saved lists.
+
+    /// <summary>MAGICAL ATTACKS, stated or from ETHEREAL.</summary>
+    [JsonIgnore]
+    public bool HasMagicalAttacks => MagicalAttacks || Ethereal;
+
+    /// <summary>UNSTABLE, stated or from ETHEREAL.</summary>
+    [JsonIgnore]
+    public bool IsUnstable => Unstable || Ethereal;
+
+    /// <summary>
+    /// The model's Magical Ward (in WAR every <see cref="WardSave"/> is one): that, ETHEREAL's Magical Ward (3+),
+    /// Forest Spirit's Magical Ward (5+) and the Blessing of the Lady's 6+, which the Grail Vow raises to 5+
+    /// ("Models with the Grail Vow always have a Magical Ward (5+)"), combined (see <see cref="CombineSaves"/>); null if none.
+    /// </summary>
+    [JsonIgnore]
+    public int? MagicalWard => CombineSaves(CombineSaves(CombineSaves(WardSave, Ethereal ? 3 : null),
+        ForestSpirit ? 5 : null), GrailVow ? 5 : BlessingOfTheLady ? 6 : null);
+
     public List<string> AllRuleNames { get; init; } = [];
 
     /// <summary>
     /// Merge another set of special rules into this one.
-    /// Booleans OR, save-type values take best (lowest), bonus-type values take best (highest),
-    /// strings prefer non-null (this wins ties), AllRuleNames concatenate.
+    /// Booleans OR, invulnerable saves combine (capped at 4+ by combining), Natural Armour takes best (lowest), bonus-type values take best (highest),
+    /// strings prefer non-null (this wins ties), AllRuleNames concatenate with each name once.
     /// </summary>
     public ParsedSpecialRules Merge(ParsedSpecialRules other)
     {
@@ -157,16 +180,15 @@ public record ParsedSpecialRules
             RerollSuccessfulWoundsAgainst = RerollSuccessfulWoundsAgainst || other.RerollSuccessfulWoundsAgainst,
             Impale = Impale || other.Impale,
             BlessingOfTheLady = BlessingOfTheLady || other.BlessingOfTheLady,
+            GrailVow = GrailVow || other.GrailVow,
 
-            // Ward saves are the one save type that combines rather than taking the best —
-            // see CombineWard. Regeneration deliberately does not: it is a ward, but the
-            // house reading is best-of rather than combined.
-            WardSave = CombineWard(WardSave, other.WardSave),
+            // Invulnerable saves: two sources of one kind combine (CombineSaves), as PARRY, DODGE and REGENERATION say: "This is cumulative with other sources of …".
+            WardSave = CombineSaves(WardSave, other.WardSave),
+            Regeneration = CombineSaves(Regeneration, other.Regeneration),
+            Parry = CombineSaves(Parry, other.Parry),
+            Dodge = CombineSaves(Dodge, other.Dodge),
 
             // Save-type: take best (lower is better)
-            Regeneration = MinNullable(Regeneration, other.Regeneration),
-            Parry = MinNullable(Parry, other.Parry),
-            Dodge = MinNullable(Dodge, other.Dodge),
             NaturalArmour = MinNullable(NaturalArmour, other.NaturalArmour),
 
             // Two bonus-type rules say outright that they add. Both books use the same sentence
@@ -190,9 +212,45 @@ public record ParsedSpecialRules
             StompRoll = StompRoll ?? other.StompRoll,
             RandomAttacksRoll = RandomAttacksRoll ?? other.RandomAttacksRoll,
 
-            // Lists: concatenate
-            AllRuleNames = [.. AllRuleNames, .. other.AllRuleNames],
+            // Lists: concatenate, each name once — a troop type's rule its entry also lists, say
+            AllRuleNames = DistinctNames(AllRuleNames, other.AllRuleNames),
         };
+    }
+
+    /// <summary>
+    /// A unit's own rules, this set, with those its troop type grants every model merged in. As
+    /// <see cref="Merge"/>, except that a granted rule this set already states under the same name
+    /// (ignoring the bracketed value and case) is left out of <see cref="AllRuleNames"/>: a Rhinox
+    /// Chariot's own Impact Hits (D3) replaces its Chariot type's Impact Hits (D6), and lists alone.
+    /// The values need no such care: Merge lets this set's roll win, and a fixed count beats a roll.
+    /// </summary>
+    /// <remarks>
+    /// Kept apart from Merge, whose name list must keep two rules that differ only in their
+    /// value — a magic item's Immunity (Poisoned Attacks) beside the unit's Immunity (Fear).
+    /// </remarks>
+    public ParsedSpecialRules WithGranted(ParsedSpecialRules granted)
+    {
+        var stated = AllRuleNames.Select(StatedRuleName).OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var notStated = granted.AllRuleNames.Where(n => !stated.Contains(ExtractNameAndParam(n).Name)).ToList();
+        return Merge(granted with { AllRuleNames = notStated });
+    }
+
+    /// <summary>
+    /// A listed rule's name without its value, or null for a rule the book scopes to one model:
+    /// "Terror (Rider only)" does not state the Terror its type grants every model.
+    /// </summary>
+    private static string? StatedRuleName(string displayName)
+    {
+        var (name, param) = ExtractNameAndParam(displayName);
+        return param != null && IsScopeQualifier(param) ? null : name;
+    }
+
+    /// <summary>Both lists in order, a name already met (ignoring case) left out.</summary>
+    private static List<string> DistinctNames(List<string> first, List<string> second)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return first.Concat(second).Where(seen.Add).ToList();
     }
 
     private static int? MinNullable(int? a, int? b) =>
@@ -301,9 +359,9 @@ public record ParsedSpecialRules
                 "mighty blow" => result with { MightyBlow = ParseIntParam(param) ?? 1 },
                 "multiple wounds" => result with { MultipleWounds = ParseIntParam(param), MultipleWoundsRoll = ParseDiceParam(param) },
                 "natural armour" => result with { NaturalArmour = ParseSaveParam(param) },
-                "parry" => result with { Parry = ParseSaveParam(param) },
+                "parry" => result with { Parry = CombineSaves(result.Parry, ParseSaveParam(param)) },
                 "poisoned attacks" => result with { PoisonedAttacks = true },
-                "regeneration" => result with { Regeneration = ParseSaveParam(param) ?? 4 },
+                "regeneration" => result with { Regeneration = CombineSaves(result.Regeneration, ParseSaveParam(param) ?? 4) },
                 // wap-v3 renamed Ward Save to Magical Ward: "Models with this rule gain an
                 // invulnerable save as indicated in the brackets" (3.11 p63). The two saves are
                 // the same rule renamed — 2.32 p38 "WARD SAVES" and 3.11 p38 "INVULNERABLE
@@ -311,7 +369,7 @@ public record ParsedSpecialRules
                 // being modified by the attack's Strength. No wap-v3 unit's rule list uses the
                 // v2 spelling at all, so without this name every v3 ward save was dropped: the
                 // data went from 0 units with a parseable ward save to 28.
-                "ward save" or "magical ward" => result with { WardSave = ParseSaveParam(param) },
+                "ward save" or "magical ward" => result with { WardSave = CombineSaves(result.WardSave, ParseSaveParam(param)) },
                 "stomp" => result with { Stomp = ParseIntParam(param), StompRoll = ParseDiceParam(param) },
                 "stubborn" => result with { Stubborn = true },
                 "unbreakable" => result with { Unbreakable = true },
@@ -333,7 +391,7 @@ public record ParsedSpecialRules
                 "ancestral grudge" => result with { Hatred = true, HatredTarget = param ?? "Orcs, Goblins, Trolls, Skaven" },
                 "valour of ages" => result,
                 "fear elves" => result with { FearElves = true },
-                "dodge" => result with { Dodge = ParseSaveParam(param) ?? 6 },
+                "dodge" => result with { Dodge = CombineSaves(result.Dodge, ParseSaveParam(param) ?? 6) },
                 "elven grace" => result with { ElvenGrace = true },
                 "deathblow" => result with { Deathblow = true },
                 "swiftstride" => result with { Swiftstride = true },
@@ -367,18 +425,24 @@ public record ParsedSpecialRules
                 "daemon of khorne" => result with { Hatred = true },
                 "daemon of slaanesh" => result with { AlwaysStrikesFirst = true, ArmourPiercing = Math.Max(result.ArmourPiercing ?? 0, 1) },
                 "daemon of nurgle" => result with { Minus1ToBeHit = true },
-                "daemon of tzeentch" => result with { WardSave = CombineWard(result.WardSave, 6) },
-                "daemonic" => result with { WardSave = CombineWard(result.WardSave, 5) },
+                "daemon of tzeentch" => result with { WardSave = CombineSaves(result.WardSave, 6) },
+                // DAEMONIC: Magical Attacks and Magical Ward (5+) in every army; Fear and Unbreakable differ by army, so are left out.
+                "daemonic" => result with { MagicalAttacks = true, WardSave = CombineSaves(result.WardSave, 5) },
+                // HELLBOUND: "the Fear, Magical Attacks and Magical Ward (6+) special rules".
+                "hellbound" => result with { Fear = true, MagicalAttacks = true, WardSave = CombineSaves(result.WardSave, 6) },
 
                 // Chaos marks
                 "mark of khorne" => result with { Frenzy = true },
                 "mark of nurgle" => result with { Minus1WSToAttackers = true },
                 "mark of slaanesh" => result with { RerollSuccessfulWoundsAgainst = true },
-                "mark of tzeentch" => result with { WardSave = CombineWard(result.WardSave, 6) },
+                "mark of tzeentch" => result with { WardSave = CombineSaves(result.WardSave, 6) },
 
                 // Faction-wide defensive rules
                 "the red thirst" => result with { Frenzy = true },
-                "blessing of the lady" => result with { BlessingOfTheLady = true, WardSave = CombineWard(result.WardSave, 6) },
+                // Its Magical Ward (6+), 5+ with the Grail Vow, is counted in MagicalWard.
+                "blessing of the lady" => result with { BlessingOfTheLady = true },
+                // THE GRAIL VOW: "the Immunity (Psychology) and Magical Attacks special rules".
+                "the grail vow" or "grail vow" => ParseImmunity(result with { GrailVow = true, MagicalAttacks = true }, "Psychology"),
 
                 // Immunity variants
                 "immunity" => ParseImmunity(result, param),
@@ -606,37 +670,17 @@ public record ParsedSpecialRules
     }
 
     /// <summary>
-    /// Combine two ward saves, treating null as "no ward".
+    /// Combine two sources of one kind of invulnerable save — wards, Regeneration, Parry or Dodge — treating null
+    /// as none, as INVULNERABLE SAVES combine (see <see cref="InvulnerableSave.Combine(int, int)"/>): never better
+    /// than 4+ by combining, a single better save standing.
     /// </summary>
-    /// <remarks>
-    /// Wards "may be combined with other Ward saves as normal" — that is, like armour saves, each
-    /// contributing 7 minus its value — but "no model may have a Ward save better than 4+ by
-    /// combining multiple Ward saves regardless of source" (2.32 p38; 3.11 p38 says the same of
-    /// invulnerable saves). The books' own example: two 6+ wards and a 5+ give 4+.
-    /// <para>
-    /// A single ward keeps its listed value however good it is — "this does not stop single Ward
-    /// saves from being used, such as a model having a listed 2+ or 3+" — and the player "may
-    /// choose which Ward saves are used in any given situation", so the answer is the better of
-    /// the best single ward and the capped combination. Without that, adding a 6+ to a listed 2+
-    /// would make the model worse.
-    /// </para>
-    /// <para>
-    /// Folding pairwise loses track of how many sources contributed, but only once the result has
-    /// already reached the 4+ floor, where no further combining can improve it — so the fold gives
-    /// the same answer as combining every source at once.
-    /// </para>
-    /// </remarks>
-    private static int? CombineWard(int? a, int? b)
+    private static int? CombineSaves(int? a, int? b)
     {
         if (a is null) return b;
         if (b is null) return a;
 
-        int combined = Math.Max(CombinedWardFloor, 7 - ((7 - a.Value) + (7 - b.Value)));
-        return Math.Min(Math.Min(a.Value, b.Value), combined);
+        return InvulnerableSave.Combine(a.Value, b.Value);
     }
-
-    /// <summary>Combining wards can never produce a save better than this.</summary>
-    private const int CombinedWardFloor = 4;
 
 
     /// <summary>

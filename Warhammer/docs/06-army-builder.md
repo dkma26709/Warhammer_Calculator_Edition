@@ -85,19 +85,23 @@ public record ValidationIssue(
     string Message,
     UnitConfiguration? RelatedUnit = null);
 
-public static class ArmyCompositionRules
+// Loaded per system from core-rules.json's composition section; percentages as fractions.
+public sealed record CompositionRules
 {
-    public const double LordsMaxPercent = 0.25;
-    public const double HeroesMaxPercent = 0.25;
-    public const double CharactersCombinedMaxPercent = 0.35;
-    public const double CoreMinPercent = 0.25;
-    public const double SpecialMaxPercent = 0.50;
-    public const double RareMaxPercent = 0.25;
+    public double? LordsMaxPercent { get; init; }      // null: the system has no such cap (WAR)
+    public double? HeroesMaxPercent { get; init; }
+    public required double CharactersCombinedMaxPercent { get; init; }   // WAR: 0.35
+    public double? SingleUnitMaxPercent { get; init; }                   // WAR: 0.25
+    public required double CoreMinPercent { get; init; }                 // WAR: 0.25
+    public required double SpecialMaxPercent { get; init; }              // WAR: 0.50
+    public required double RareMaxPercent { get; init; }                 // WAR: 0.25
 
-    // Duplicates allowed per Special/Rare unit type, keyed by points bracket.
-    // (pts, specialDupes, rareDupes): 0-999 → 1/1, 1000-1999 → 2/1, 2000-2999 → 3/1,
-    // 3000-3999 → 4/2, 4000-4999 → 5/3, then +1 each per +1000.
-    public static (int SpecialDupes, int RareDupes) DuplicateLimits(int pointsTarget);
+    // The Duplicate Choices chart, as formulas on the points bands. WAR: 1000-point bands,
+    // Special 1 + bands, Rare bands - 1 but at least 1.
+    public (int Special, int Rare) DuplicateLimits(int pointsTarget);
+
+    // The limits in force for a list: its CompositionOverrides where set, these elsewhere.
+    public EffectiveLimits Resolve(CompositionOverrides overrides, int pointsTarget);
 }
 
 public class ArmyListValidator
@@ -140,7 +144,7 @@ Import: file upload → validate schema → replace active list.
 ## Phases
 
 ### Phase 1 — Foundation (no UI)
-- `ArmyList`, `ValidationIssue`, `ArmyCompositionRules` types
+- `ArmyList`, `ValidationIssue`, `CompositionRules` types
 - `ArmyListValidator` service covering all percentage rules + general requirement
 - xUnit tests covering each rule in isolation and a "clean list" happy path
 
