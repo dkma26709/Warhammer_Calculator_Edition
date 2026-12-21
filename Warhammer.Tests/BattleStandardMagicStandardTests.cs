@@ -91,13 +91,4 @@ public class BattleStandardMagicStandardTests
             unflagged);
         Assert.Equal(32, eligible.Count(u => u.BattleStandardMagicStandard));
     }
-
-    [Fact]
-    public async Task WapV3_NoUnitHasTheFlag()
-    {
-        var units = await UnitsOf(GameSystems.WapV3);
-
-        Assert.Contains(units, u => u.RawEntry.Notes?.Contains("no points limit in addition") == true);
-        Assert.DoesNotContain(units, u => u.BattleStandardMagicStandard);
-    }
 }

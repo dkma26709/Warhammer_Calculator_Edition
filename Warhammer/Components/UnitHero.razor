@@ -27,20 +27,21 @@
                 <caption class="visually-hidden">@Unit.Name profile</caption>
                 <thead>
                     <tr>
-                        @if (HasMount) { <th scope="col"><span class="visually-hidden">Model</span></th> }
+                        @if (HasSecondProfile) { <th scope="col"><span class="visually-hidden">Model</span></th> }
                         @foreach (var stat in StatNames) { <th scope="col">@stat</th> }
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
-                        @if (HasMount) { <th scope="row" class="wr-statline-name">@Config.PrimaryProfile.Name</th> }
+                        @if (HasSecondProfile) { <th scope="row" class="wr-statline-name">@Config.PrimaryProfile.Name</th> }
                         @foreach (var value in Values(Config.PrimaryProfile)) { <td>@value</td> }
                     </tr>
-                    @if (Config.MountProfile is { } mount)
+                    @* The second profile whether or not it fights: a mount, a crew, or a handler. *@
+                    @if (Config.SecondProfile is { } second)
                     {
                         <tr>
-                            <th scope="row" class="wr-statline-name">@mount.Name</th>
-                            @foreach (var value in Values(mount)) { <td>@value</td> }
+                            <th scope="row" class="wr-statline-name">@second.Name</th>
+                            @foreach (var value in Values(second)) { <td>@value</td> }
                         </tr>
                     }
                 </tbody>
@@ -76,7 +77,7 @@
     private static readonly string[] StatNames = ["M", "WS", "BS", "S", "T", "W", "I", "A", "Ld"];
 
     private bool IsDefender => Side == "defender";
-    private bool HasMount => Config?.MountProfile != null;
+    private bool HasSecondProfile => Config?.SecondProfile != null;
 
     private string Eyebrow
     {

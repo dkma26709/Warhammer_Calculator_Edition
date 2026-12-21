@@ -68,14 +68,14 @@ public class CollectionStoreTests
     }
 
     [Fact]
-    public async Task EachSystem_HasItsOwnCollection()
+    public async Task Save_WritesUnderTheActiveSystemsKey()
     {
         FakeLocalStorage storage = new();
+
         await CreateStore(GameSystems.War, storage).SaveAsync("war models");
 
-        string? otherSystem = await CreateStore(GameSystems.WapV2, storage).LoadAsync();
-
-        Assert.Null(otherSystem);
+        string key = Assert.Single(storage.Items.Keys);
+        Assert.Equal(ArmyListStorage.CollectionKey(GameSystems.War), key);
     }
 
     [Fact]

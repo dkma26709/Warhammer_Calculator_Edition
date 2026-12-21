@@ -69,8 +69,9 @@
             </div>
         }
         <div class="wr-legend">
-            <span class="text-defender">←<span class="wr-swatch bg-defender" aria-hidden="true"></span>@DefenderName win · @($"{Result.DefenderWinPct:F1}")%</span>
-            <span class="text-attacker">@AttackerName win · @($"{Result.AttackerWinPct:F1}")%<span class="wr-swatch bg-attacker" aria-hidden="true"></span>→</span>
+            @* The chart's own halves: a side wiped out loses the round even when ahead on CR (WIPEOUT), so these can differ from the win shares. *@
+            <span class="text-defender">←<span class="wr-swatch bg-defender" aria-hidden="true"></span>@DefenderName ahead · @($"{DefenderAheadPct:F1}")%</span>
+            <span class="text-attacker">@AttackerName ahead · @($"{AttackerAheadPct:F1}")%<span class="wr-swatch bg-attacker" aria-hidden="true"></span>→</span>
         </div>
     </figure>
 
@@ -181,14 +182,18 @@
 
     private readonly string _headingId = $"results-{Guid.NewGuid():N}";
 
-    // Points per wound: target's total cost spread across all wounds in the unit
+    // Points per wound: target's total cost spread across all wounds in the unit, the engine's wound pool (BestW: rider's or mount's)
     private double AttackerPointsPerWound => DefenderConfig != null
-        ? DefenderConfig.TotalPointsCost / (DefenderConfig.ModelCount * Math.Max(1, DefenderConfig.PrimaryProfile.W ?? 1))
+        ? DefenderConfig.TotalPointsCost / (DefenderConfig.ModelCount * Math.Max(1, DefenderConfig.BestW))
         : 0;
 
     private double DefenderPointsPerWound => AttackerConfig != null
-        ? AttackerConfig.TotalPointsCost / (AttackerConfig.ModelCount * Math.Max(1, AttackerConfig.PrimaryProfile.W ?? 1))
+        ? AttackerConfig.TotalPointsCost / (AttackerConfig.ModelCount * Math.Max(1, AttackerConfig.BestW))
         : 0;
+
+    // The shares of rounds on each side of the CR-margin chart.
+    private double AttackerAheadPct => Result.Distribution.Where(e => e.CombatResDifference > 0).Sum(e => e.Percentage);
+    private double DefenderAheadPct => Result.Distribution.Where(e => e.CombatResDifference < 0).Sum(e => e.Percentage);
 
     private double AttackerPointsDestroyed => Result.AvgAttackerWounds * AttackerPointsPerWound;
     private double DefenderPointsDestroyed => Result.AvgDefenderWounds * DefenderPointsPerWound;

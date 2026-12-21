@@ -135,6 +135,15 @@ public class CombatUnitStateTests
         Assert.Equal(0, state.TotalRemainingHP);
     }
 
+    // #106: int.MaxValue models of W2 hold more wounds than an int; the total stops at int.MaxValue rather than going negative.
+    [Fact]
+    public void TotalRemainingHP_DoesNotOverflow()
+    {
+        var state = new CombatUnitState(int.MaxValue, woundsPerModel: 2);
+
+        Assert.Equal(int.MaxValue, state.TotalRemainingHP);
+    }
+
     // ─── Reset ───────────────────────────────────────────────────────
 
     [Fact]

@@ -11,7 +11,7 @@ namespace Warhammer.Tests;
 /// </summary>
 public class ArmyRosterBuilderTests
 {
-    private static ArmyRosterBuilder MakeBuilder(string systemKey = GameSystems.WapV2)
+    private static ArmyRosterBuilder MakeBuilder(string systemKey = GameSystems.War)
     {
         var system = new GameSystemService();
         system.Initialize(systemKey);
@@ -119,7 +119,7 @@ public class ArmyRosterBuilderTests
 
         Assert.Equal("Test Army", document.ArmyName);
         Assert.Equal("The Empire", document.FactionName);
-        Assert.Equal("WAP v2", document.SystemName);
+        Assert.Equal("WAR", document.SystemName);
     }
 
     // ─── Entry identity ──────────────────────────────────────────
@@ -229,6 +229,44 @@ public class ArmyRosterBuilderTests
         Assert.Equal("8", profiles[1].Stats[0]);
     }
 
+    private static async Task<(UnitConfiguration Config, IReadOnlyList<RosterProfile> Profiles)> ProfilesOnTheSheet(
+        FactionKey faction, string name)
+    {
+        var unit = (await TestHelpers.RepoFor(GameSystems.War).GetUnitsAsync(faction)).Single(u => u.Name == name);
+        var config = Configure(unit);
+        return (config, Only(MakeBuilder().Build(MakeList(config) with { Faction = faction })).Profiles);
+    }
+
+    // The nine stats as the sheet prints them, a missing one as "*".
+    private static string[] StatsOf(ProfileEntry p) =>
+        new[] { p.M, p.WS, p.BS, p.S, p.T, p.W, p.I, p.A, p.Ld }.Select(v => v?.ToString() ?? "*").ToArray();
+
+    /// <summary>A handler or an alternative profile does not fight, but the sheet still prints it as the book does.</summary>
+    [Theory]
+    [InlineData(FactionKey.DarkElves, "War Hydra", "Beastmaster Apprentice")]
+    [InlineData(FactionKey.HighElves, "Flamespyre Phoenix", "Frostheart Phoenix")]
+    [InlineData(FactionKey.ChaosDwarfs, "Hellcannon", "Chaos Dwarf Handler")]
+    public async Task A_SecondProfileThatDoesNotFight_StillGetsItsOwnLine(FactionKey faction, string name, string second)
+    {
+        var (config, profiles) = await ProfilesOnTheSheet(faction, name);
+
+        Assert.Null(config.MountProfile);
+        Assert.Equal(new[] { name, second }, profiles.Select(p => p.Name));
+        Assert.Equal(StatsOf(config.SecondProfile!), profiles[1].Stats);
+    }
+
+    [Theory]
+    [InlineData(FactionKey.DarkElves, "Dark Riders", "Dark Steed")]
+    [InlineData(FactionKey.DarkElves, "Cold One Chariot", "Charioteer")]
+    public async Task A_FightingMountOrCrew_PrintsItsProfileAsBefore(FactionKey faction, string name, string second)
+    {
+        var (config, profiles) = await ProfilesOnTheSheet(faction, name);
+
+        Assert.Equal(2, profiles.Count);
+        Assert.Equal(second, profiles[1].Name);
+        Assert.Equal(StatsOf(config.MountProfile!), profiles[1].Stats);
+    }
+
     // ─── Saves ───────────────────────────────────────────────────
 
     [Fact]
@@ -274,6 +312,29 @@ public class ArmyRosterBuilderTests
             with { Category = UnitCategory.Heroes };
 
         Assert.Contains("Dodge 5+", Only(MakeBuilder().Build(MakeList(Configure(unit)))).Saves);
+    }
+
+    [Fact]
+    public void AnEtherealModelsMagicalWard_ReachesTheSheet()
+    {
+        // ETHEREAL grants Magical Ward (3+), which the engine rolls whatever the entry states.
+        var unit = TestHelpers.MakeUnit(name: "Spirit Host", specialRules: "Ethereal")
+            with { Category = UnitCategory.Core };
+
+        Assert.Contains("Ward 3+", Only(MakeBuilder().Build(MakeList(Configure(unit)))).Saves);
+    }
+
+    [Fact]
+    public void CombinedWards_ReachTheSheetAsOne()
+    {
+        // INVULNERABLE SAVES combine: Forest Spirit's Magical Ward (5+) and a 6+ make a 4+.
+        var unit = TestHelpers.MakeUnit(name: "Dryads", specialRules: "Forest Spirit, Magical Ward (6+)")
+            with { Category = UnitCategory.Core };
+
+        var saves = Only(MakeBuilder().Build(MakeList(Configure(unit)))).Saves;
+
+        Assert.Contains("Ward 4+", saves);
+        Assert.DoesNotContain("Ward 5+", saves);
     }
 
     [Fact]
@@ -564,6 +625,39 @@ public class ArmyRosterBuilderTests
 
         Assert.Contains("Mighty Blow (2) (War Boars only)",
             Only(MakeBuilder().Build(MakeList(Configure(unit)))).SpecialRules);
+    }
+
+    private static async Task<IReadOnlyList<string>> RulesOnTheSheet(FactionKey faction, string name)
+    {
+        var unit = (await TestHelpers.RepoFor(GameSystems.War).GetUnitsAsync(faction)).Single(u => u.Name == name);
+        var list = MakeList(Configure(unit)) with { Faction = faction };
+        return Only(MakeBuilder().Build(list)).SpecialRules;
+    }
+
+    /// <summary>The rules a troop type grants every model are the entry's too, and the sheet says so.</summary>
+    [Fact]
+    public async Task A_ChariotListsTheImpactHitsItsTroopTypeGrants()
+    {
+        Assert.Contains("Impact Hits (D6)", await RulesOnTheSheet(FactionKey.DarkElves, "Cold One Chariot"));
+    }
+
+    [Fact]
+    public async Task A_MonsterListsTheTerrorAndStompItsTroopTypeGrants()
+    {
+        var rules = await RulesOnTheSheet(FactionKey.DarkElves, "War Hydra");
+
+        Assert.Contains("Terror", rules);
+        Assert.Contains("Stomp (D6)", rules);
+    }
+
+    /// <summary>An entry's own Impact Hits replace its troop type's: one line, the entry's value.</summary>
+    [Fact]
+    public async Task A_ChariotWithItsOwnImpactHitsListsOnlyThose()
+    {
+        var rules = await RulesOnTheSheet(FactionKey.OgreKingdoms, "Rhinox Chariot");
+
+        Assert.Contains("Impact Hits (D3)", rules);
+        Assert.DoesNotContain("Impact Hits (D6)", rules);
     }
 
     [Fact]

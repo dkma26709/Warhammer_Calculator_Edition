@@ -1,104 +1,145 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Warhammer.Models.Domain;
 using Warhammer.Models.Enums;
-using Warhammer.Models.Json;
 using Warhammer.Services;
 
 namespace Warhammer.Tests;
 
 /// <summary>
-/// The shipped composition.json files, and the rules the validator derives from them.
+/// The composition limits WAR's core-rules.json holds, as the repository resolves them: whole
+/// percentages become fractions, and the Duplicate Choices chart comes from its formulas.
 /// </summary>
-public class CompositionDataTests
+public class WarCompositionTests
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
+    private static Task<CompositionRules> WarRules() =>
+        TestHelpers.RepoFor(GameSystems.War).GetCompositionRulesAsync();
 
-    private static CompositionData Load(string systemKey)
+    [Fact]
+    public async Task Percentages_AreTheRulebooks_AsFractions()
     {
-        var path = Path.Combine(TestPaths.SystemDataDir(systemKey), "composition.json");
-        Assert.True(File.Exists(path), $"{systemKey} has no composition.json");
-        return JsonSerializer.Deserialize<CompositionData>(File.ReadAllText(path), JsonOptions)!;
+        var rules = await WarRules();
+
+        Assert.Equal(0.35, rules.CharactersCombinedMaxPercent);
+        Assert.Equal(0.25, rules.CoreMinPercent);
+        Assert.Equal(0.50, rules.SpecialMaxPercent);
+        Assert.Equal(0.25, rules.RareMaxPercent);
+        Assert.Equal(0.25, rules.SingleUnitMaxPercent);
+        // One Characters section: no Lords or Heroes caps.
+        Assert.Null(rules.LordsMaxPercent);
+        Assert.Null(rules.HeroesMaxPercent);
     }
 
-    public static TheoryData<string> EnabledSystems()
+    /// <summary>The hand-built constant the validator tests use must not drift from the data.</summary>
+    [Fact]
+    public async Task TestConstant_MatchesTheShippedData()
     {
-        var data = new TheoryData<string>();
-        foreach (var system in GameSystems.All.Where(s => s.Enabled))
-            data.Add(system.Key);
-        return data;
+        Assert.Equal(TestCompositionRules.War, await WarRules());
     }
 
+    /// <summary>
+    /// WAR's chart: Special is one more than the bands of 1000 points, Rare one fewer but at
+    /// least one — the figures the builder had hard-coded before the chart became data.
+    /// </summary>
     [Theory]
-    [MemberData(nameof(EnabledSystems))]
-    public void Composition_Deserializes_AndCarriesTheRequiredCategories(string systemKey)
+    [InlineData(0, 1, 1)]
+    [InlineData(500, 1, 1)]
+    [InlineData(999, 1, 1)]
+    [InlineData(1000, 2, 1)]
+    [InlineData(1999, 2, 1)]
+    [InlineData(2000, 3, 1)]
+    [InlineData(2500, 3, 1)]
+    [InlineData(2999, 3, 1)]
+    [InlineData(3000, 4, 2)]
+    [InlineData(3999, 4, 2)]
+    [InlineData(4000, 5, 3)]
+    [InlineData(4500, 5, 3)]
+    [InlineData(4999, 5, 3)]
+    [InlineData(5000, 6, 4)]
+    [InlineData(6000, 7, 5)]
+    [InlineData(10_000, 11, 9)]
+    public async Task DuplicateLimits_FollowTheChart(int points, int expectedSpecial, int expectedRare)
     {
-        var data = Load(systemKey);
+        var (special, rare) = (await WarRules()).DuplicateLimits(points);
 
-        Assert.Equal(systemKey, data.System);
-        Assert.InRange(data.CharactersCombinedMaxPercent, 0.01, 1.0);
-
-        foreach (var required in new[] { "core", "special", "rare" })
-            Assert.True(data.Categories.ContainsKey(required), $"{systemKey} is missing '{required}'");
-
-        Assert.NotNull(data.Categories["core"].MinPercent);
-        Assert.NotNull(data.Categories["special"].MaxPercent);
-        Assert.NotNull(data.Categories["rare"].MaxPercent);
+        Assert.Equal(expectedSpecial, special);
+        Assert.Equal(expectedRare, rare);
     }
 
     [Fact]
-    public void WapV2_SplitsCharactersIntoLordsAndHeroes()
+    public async Task Resolve_TakesItsDuplicateLimitsFromTheChart()
     {
-        var data = Load("wap-v2");
+        var limits = (await WarRules()).Resolve(new CompositionOverrides(), 3000);
 
-        Assert.Equal(0.25, data.Categories["lords"].MaxPercent);
-        Assert.Equal(0.25, data.Categories["heroes"].MaxPercent);
-        Assert.Equal(0.35, data.CharactersCombinedMaxPercent);
+        Assert.Equal(4, limits.SpecialDuplicateLimit);
+        Assert.Equal(2, limits.RareDuplicateLimit);
+    }
+
+    [Theory]
+    [InlineData("core", "min", "composition.core.min")]
+    [InlineData("characters", "max", "composition.characters.max")]
+    [InlineData("special", "max", "composition.special.max")]
+    [InlineData("rare", "max", "composition.rare.max")]
+    [InlineData("cost-limit", "max", "composition.cost-limit.max")]
+    public async Task AMissingLimit_FailsLoudly(string category, string key, string named)
+    {
+        var repo = CoreRulesEdits.Repository(root =>
+            root["composition"]![category]!.AsObject().Remove(key));
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(repo.GetCompositionRulesAsync);
+
+        Assert.Contains("core-rules.json", error.Message);
+        Assert.Contains(GameSystems.War, error.Message);
+        Assert.Contains(named, error.Message);
     }
 
     [Fact]
-    public void WapV3_MergesCharacters_SoDeclaresNoLordsOrHeroesCaps()
+    public async Task AMissingDuplicatesColumn_FailsLoudly()
     {
-        var data = Load("wap-v3");
+        var repo = CoreRulesEdits.Repository(root =>
+            root["composition"]!["duplicates"]!.AsObject().Remove("rare"));
 
-        Assert.False(data.Categories.ContainsKey("lords"));
-        Assert.False(data.Categories.ContainsKey("heroes"));
-        Assert.Equal(0.35, data.CharactersCombinedMaxPercent);
-        Assert.Equal(0.25, data.SingleUnitMaxPercent);
-    }
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(repo.GetCompositionRulesAsync);
 
-    [Theory]
-    [MemberData(nameof(EnabledSystems))]
-    public void EverySystem_CapsASingleUnit(string systemKey)
-    {
-        // DKM confirmed this applies to both v2 and v3, so no shipped system may omit it.
-        Assert.Equal(0.25, Load(systemKey).SingleUnitMaxPercent);
-    }
-
-    /// <summary>The hand-written test constants must not drift from the shipped files.</summary>
-    [Theory]
-    [InlineData("wap-v2")]
-    [InlineData("wap-v3")]
-    public void TestConstants_MatchTheShippedFiles(string systemKey)
-    {
-        var data = Load(systemKey);
-        var expected = systemKey == "wap-v2" ? TestCompositionRules.WapV2 : TestCompositionRules.WapV3;
-
-        Assert.Equal(expected.LordsMaxPercent,
-            data.Categories.TryGetValue("lords", out var l) ? l.MaxPercent : null);
-        Assert.Equal(expected.HeroesMaxPercent,
-            data.Categories.TryGetValue("heroes", out var h) ? h.MaxPercent : null);
-        Assert.Equal(expected.CharactersCombinedMaxPercent, data.CharactersCombinedMaxPercent);
-        Assert.Equal(expected.SingleUnitMaxPercent, data.SingleUnitMaxPercent);
-        Assert.Equal(expected.CoreMinPercent, data.Categories["core"].MinPercent);
-        Assert.Equal(expected.SpecialMaxPercent, data.Categories["special"].MaxPercent);
-        Assert.Equal(expected.RareMaxPercent, data.Categories["rare"].MaxPercent);
+        Assert.Contains("core-rules.json", error.Message);
+        Assert.Contains("composition.duplicates.rare", error.Message);
     }
 }
 
-/// <summary>The single-unit cap, v3's merged section, and per-list overrides.</summary>
+/// <summary>A repository over the shipped WAR data with core-rules.json edited on the way in.</summary>
+internal static class CoreRulesEdits
+{
+    /// <summary>An unloaded repository: its load fails where the edit breaks the file.</summary>
+    public static GameDataRepository Repository(Action<JsonNode> edit)
+    {
+        var wwwroot = Path.Combine(TestHelpers.FindProjectRoot(), "wwwroot");
+        var http = new HttpClient(new EditingHandler(wwwroot, edit)) { BaseAddress = new Uri("http://localhost/") };
+        var system = new GameSystemService();
+        system.Initialize(GameSystems.War);
+        return new GameDataRepository(
+            new CoreRulesService(http, system), new FactionDataService(http, system), system);
+    }
+
+    private sealed class EditingHandler(string baseDir, Action<JsonNode> edit) : FileBasedHttpHandler(baseDir)
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = await base.SendAsync(request, cancellationToken);
+            if (!request.RequestUri!.AbsolutePath.EndsWith("/core-rules.json"))
+                return response;
+
+            var root = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken))!;
+            edit(root);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(root.ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
+            };
+        }
+    }
+}
+
+/// <summary>The single-unit cap, a single Characters section, and per-list overrides.</summary>
 public class CompositionValidationTests
 {
     private static readonly ArmyListValidator Validator = new();
@@ -136,7 +177,7 @@ public class CompositionValidationTests
         lord.Loadout.IsGeneral = true;
         var list = List(2000, lord, Entry("Warriors", UnitCategory.Core, 500));
 
-        Assert.Contains("SINGLE_UNIT_OVER_CAP", Codes(list, TestCompositionRules.WapV2));
+        Assert.Contains("SINGLE_UNIT_OVER_CAP", Codes(list, TestCompositionRules.WithLordsAndHeroes));
     }
 
     [Fact]
@@ -146,7 +187,7 @@ public class CompositionValidationTests
         lord.Loadout.IsGeneral = true;
         var list = List(2000, lord, Entry("Warriors", UnitCategory.Core, 500));
 
-        Assert.DoesNotContain("SINGLE_UNIT_OVER_CAP", Codes(list, TestCompositionRules.WapV2));
+        Assert.DoesNotContain("SINGLE_UNIT_OVER_CAP", Codes(list, TestCompositionRules.WithLordsAndHeroes));
     }
 
     [Fact]
@@ -156,7 +197,7 @@ public class CompositionValidationTests
         lord.Loadout.IsGeneral = true;
         var list = List(2000, lord, Entry("Warriors", UnitCategory.Core, 500));
 
-        var issue = Validator.Validate(list, TestCompositionRules.WapV2)
+        var issue = Validator.Validate(list, TestCompositionRules.WithLordsAndHeroes)
             .Single(i => i.Code == "SINGLE_UNIT_OVER_CAP");
 
         Assert.Same(lord, issue.RelatedUnit);
@@ -172,20 +213,20 @@ public class CompositionValidationTests
         var list = List(2000, lord, Entry("Thane", UnitCategory.Heroes, 400),
             Entry("Warriors", UnitCategory.Core, 500));
 
-        var codes = Codes(list, TestCompositionRules.WapV2);
+        var codes = Codes(list, TestCompositionRules.WithLordsAndHeroes);
 
         Assert.DoesNotContain("SINGLE_UNIT_OVER_CAP", codes);
         Assert.Contains("CHARACTERS_OVER_CAP", codes);
     }
 
     [Fact]
-    public void SingleUnit_CapAppliesToTheMergedV3Category()
+    public void SingleUnit_CapAppliesToTheCharactersCategory()
     {
         var character = Entry("Verminlord", UnitCategory.Characters, 600);
         character.Loadout.IsGeneral = true;
         var list = List(2000, character, Entry("Clanrats", UnitCategory.Core, 500));
 
-        Assert.Contains("SINGLE_UNIT_OVER_CAP", Codes(list, TestCompositionRules.WapV3));
+        Assert.Contains("SINGLE_UNIT_OVER_CAP", Codes(list, TestCompositionRules.War));
     }
 
     [Fact]
@@ -198,31 +239,31 @@ public class CompositionValidationTests
         var horde = Entry("Warrior Horde", UnitCategory.Core, 15, count: 40);
         var list = List(2000, lord, horde);
 
-        var issue = Validator.Validate(list, TestCompositionRules.WapV2)
+        var issue = Validator.Validate(list, TestCompositionRules.WithLordsAndHeroes)
             .Single(i => i.Code == "SINGLE_UNIT_OVER_CAP");
 
         Assert.Same(horde, issue.RelatedUnit);
     }
 
-    // ─── v3's merged Characters section ─────────────────────────────
+    // ─── WAR's single Characters section ────────────────────────────
 
     [Fact]
-    public void V3_HasNoLordsOrHeroesCaps()
+    public void War_HasNoLordsOrHeroesCaps()
     {
-        // 600 in Lords would breach v2's 25% sub-cap; v3 declares no such limit.
+        // 600 in Lords would breach a 25% sub-cap; WAR declares no such limit.
         var lord = Entry("Grey Seer", UnitCategory.Lords, 400);
         lord.Loadout.IsGeneral = true;
         var list = List(2000, lord, Entry("Thane", UnitCategory.Heroes, 200),
             Entry("Clanrats", UnitCategory.Core, 500));
 
-        var codes = Codes(list, TestCompositionRules.WapV3);
+        var codes = Codes(list, TestCompositionRules.War);
 
         Assert.DoesNotContain("LORDS_OVER_CAP", codes);
         Assert.DoesNotContain("HEROES_OVER_CAP", codes);
     }
 
     [Fact]
-    public void V3_StillEnforcesTheCombinedCharactersCap()
+    public void War_StillEnforcesTheCombinedCharactersCap()
     {
         var character = Entry("Verminlord", UnitCategory.Characters, 450);
         character.Loadout.IsGeneral = true;
@@ -230,17 +271,17 @@ public class CompositionValidationTests
             Entry("Clanrats", UnitCategory.Core, 500));
 
         // 750 > 700 (35% of 2000)
-        Assert.Contains("CHARACTERS_OVER_CAP", Codes(list, TestCompositionRules.WapV3));
+        Assert.Contains("CHARACTERS_OVER_CAP", Codes(list, TestCompositionRules.War));
     }
 
     [Fact]
-    public void V2_StillEnforcesTheLordsSubCap()
+    public void ALordsSubCap_IsEnforcedWhereDeclared()
     {
         var lord = Entry("Lord", UnitCategory.Lords, 600);
         lord.Loadout.IsGeneral = true;
         var list = List(2000, lord, Entry("Warriors", UnitCategory.Core, 500));
 
-        Assert.Contains("LORDS_OVER_CAP", Codes(list, TestCompositionRules.WapV2));
+        Assert.Contains("LORDS_OVER_CAP", Codes(list, TestCompositionRules.WithLordsAndHeroes));
     }
 
     // ─── Per-list overrides ─────────────────────────────────────────
@@ -254,10 +295,10 @@ public class CompositionValidationTests
             Entry("Gyrocopter", UnitCategory.Rare, 400));
 
         // 400 is inside the stock 25% (500) but outside a house 15% (300).
-        Assert.DoesNotContain("RARE_OVER_CAP", Codes(list, TestCompositionRules.WapV2));
+        Assert.DoesNotContain("RARE_OVER_CAP", Codes(list, TestCompositionRules.WithLordsAndHeroes));
 
         list.Overrides = new CompositionOverrides { RareMax = Pct(15) };
-        Assert.Contains("RARE_OVER_CAP", Codes(list, TestCompositionRules.WapV2));
+        Assert.Contains("RARE_OVER_CAP", Codes(list, TestCompositionRules.WithLordsAndHeroes));
     }
 
     [Fact]
@@ -268,10 +309,10 @@ public class CompositionValidationTests
         var list = List(2000, lord, Entry("Warriors", UnitCategory.Core, 500),
             Entry("Hammerers", UnitCategory.Special, 1100));
 
-        Assert.Contains("SPECIAL_OVER_CAP", Codes(list, TestCompositionRules.WapV2));
+        Assert.Contains("SPECIAL_OVER_CAP", Codes(list, TestCompositionRules.WithLordsAndHeroes));
 
         list.Overrides = new CompositionOverrides { SpecialMax = Pct(60) };
-        Assert.DoesNotContain("SPECIAL_OVER_CAP", Codes(list, TestCompositionRules.WapV2));
+        Assert.DoesNotContain("SPECIAL_OVER_CAP", Codes(list, TestCompositionRules.WithLordsAndHeroes));
     }
 
     [Fact]
@@ -282,10 +323,10 @@ public class CompositionValidationTests
         var list = List(2000, lord, Entry("Warriors", UnitCategory.Core, 300));
 
         // 300 is under the stock 25% floor (500) but clears a relaxed 10% (200).
-        Assert.Contains("CORE_BELOW_MIN", Codes(list, TestCompositionRules.WapV2));
+        Assert.Contains("CORE_BELOW_MIN", Codes(list, TestCompositionRules.WithLordsAndHeroes));
 
         list.Overrides = new CompositionOverrides { CoreMin = Pct(10) };
-        Assert.DoesNotContain("CORE_BELOW_MIN", Codes(list, TestCompositionRules.WapV2));
+        Assert.DoesNotContain("CORE_BELOW_MIN", Codes(list, TestCompositionRules.WithLordsAndHeroes));
     }
 
     [Fact]
@@ -295,10 +336,10 @@ public class CompositionValidationTests
         lord.Loadout.IsGeneral = true;
         var list = List(2000, lord, Entry("Warriors", UnitCategory.Core, 500));
 
-        Assert.DoesNotContain("SINGLE_UNIT_OVER_CAP", Codes(list, TestCompositionRules.WapV2));
+        Assert.DoesNotContain("SINGLE_UNIT_OVER_CAP", Codes(list, TestCompositionRules.WithLordsAndHeroes));
 
         list.Overrides = new CompositionOverrides { SingleUnitMax = Pct(20) };
-        Assert.Contains("SINGLE_UNIT_OVER_CAP", Codes(list, TestCompositionRules.WapV2));
+        Assert.Contains("SINGLE_UNIT_OVER_CAP", Codes(list, TestCompositionRules.WithLordsAndHeroes));
     }
 
     [Fact]
@@ -313,30 +354,30 @@ public class CompositionValidationTests
             Entry("Hammerers", UnitCategory.Special, 100));
 
         // 2000 pts allows 3 Special duplicates, so two is fine by default.
-        Assert.DoesNotContain("DUPLICATE_LIMIT_EXCEEDED", Codes(list, TestCompositionRules.WapV2));
+        Assert.DoesNotContain("DUPLICATE_LIMIT_EXCEEDED", Codes(list, TestCompositionRules.WithLordsAndHeroes));
 
         list.Overrides = new CompositionOverrides { SpecialDuplicateLimit = 1 };
-        Assert.Contains("DUPLICATE_LIMIT_EXCEEDED", Codes(list, TestCompositionRules.WapV2));
+        Assert.Contains("DUPLICATE_LIMIT_EXCEEDED", Codes(list, TestCompositionRules.WithLordsAndHeroes));
     }
 
     [Fact]
     public void LordsOverride_AppliesEvenWhereTheSystemDeclaresNoCap()
     {
-        // A house ruleset may reintroduce a sub-cap v3 does not have.
+        // A house ruleset may reintroduce a sub-cap WAR does not have.
         var lord = Entry("Grey Seer", UnitCategory.Lords, 400);
         lord.Loadout.IsGeneral = true;
         var list = List(2000, lord, Entry("Clanrats", UnitCategory.Core, 500));
 
-        Assert.DoesNotContain("LORDS_OVER_CAP", Codes(list, TestCompositionRules.WapV3));
+        Assert.DoesNotContain("LORDS_OVER_CAP", Codes(list, TestCompositionRules.War));
 
         list.Overrides = new CompositionOverrides { LordsMax = Pct(10) };
-        Assert.Contains("LORDS_OVER_CAP", Codes(list, TestCompositionRules.WapV3));
+        Assert.Contains("LORDS_OVER_CAP", Codes(list, TestCompositionRules.War));
     }
 
     [Fact]
     public void NoOverrides_ResolveToTheSystemPercentages()
     {
-        var limits = TestCompositionRules.WapV2.Resolve(new CompositionOverrides(), 2000);
+        var limits = TestCompositionRules.WithLordsAndHeroes.Resolve(new CompositionOverrides(), 2000);
 
         Assert.Equal(500, limits.LordsMax!.Points);
         Assert.Equal(700, limits.CharactersCombinedMax.Points);
@@ -360,10 +401,10 @@ public class CompositionValidationTests
             Entry("Gyrocopter", UnitCategory.Rare, 400));
 
         // 400 clears the stock 25% (500) but breaches a flat 300.
-        Assert.DoesNotContain("RARE_OVER_CAP", Codes(list, TestCompositionRules.WapV2));
+        Assert.DoesNotContain("RARE_OVER_CAP", Codes(list, TestCompositionRules.WithLordsAndHeroes));
 
         list.Overrides = new CompositionOverrides { RareMax = Pts(300) };
-        Assert.Contains("RARE_OVER_CAP", Codes(list, TestCompositionRules.WapV2));
+        Assert.Contains("RARE_OVER_CAP", Codes(list, TestCompositionRules.WithLordsAndHeroes));
     }
 
     [Fact]
@@ -371,9 +412,9 @@ public class CompositionValidationTests
     {
         var overrides = new CompositionOverrides { RareMax = Pts(300) };
 
-        Assert.Equal(300, TestCompositionRules.WapV2.Resolve(overrides, 1000).RareMax.Points);
-        Assert.Equal(300, TestCompositionRules.WapV2.Resolve(overrides, 2000).RareMax.Points);
-        Assert.Equal(300, TestCompositionRules.WapV2.Resolve(overrides, 6000).RareMax.Points);
+        Assert.Equal(300, TestCompositionRules.WithLordsAndHeroes.Resolve(overrides, 1000).RareMax.Points);
+        Assert.Equal(300, TestCompositionRules.WithLordsAndHeroes.Resolve(overrides, 2000).RareMax.Points);
+        Assert.Equal(300, TestCompositionRules.WithLordsAndHeroes.Resolve(overrides, 6000).RareMax.Points);
     }
 
     [Fact]
@@ -381,9 +422,9 @@ public class CompositionValidationTests
     {
         var overrides = new CompositionOverrides { RareMax = Pct(15) };
 
-        Assert.Equal(150, TestCompositionRules.WapV2.Resolve(overrides, 1000).RareMax.Points);
-        Assert.Equal(300, TestCompositionRules.WapV2.Resolve(overrides, 2000).RareMax.Points);
-        Assert.Equal(900, TestCompositionRules.WapV2.Resolve(overrides, 6000).RareMax.Points);
+        Assert.Equal(150, TestCompositionRules.WithLordsAndHeroes.Resolve(overrides, 1000).RareMax.Points);
+        Assert.Equal(300, TestCompositionRules.WithLordsAndHeroes.Resolve(overrides, 2000).RareMax.Points);
+        Assert.Equal(900, TestCompositionRules.WithLordsAndHeroes.Resolve(overrides, 6000).RareMax.Points);
     }
 
     [Fact]
@@ -393,10 +434,10 @@ public class CompositionValidationTests
         lord.Loadout.IsGeneral = true;
         var list = List(2000, lord, Entry("Warriors", UnitCategory.Core, 300));
 
-        Assert.Contains("CORE_BELOW_MIN", Codes(list, TestCompositionRules.WapV2));
+        Assert.Contains("CORE_BELOW_MIN", Codes(list, TestCompositionRules.WithLordsAndHeroes));
 
         list.Overrides = new CompositionOverrides { CoreMin = Pts(250) };
-        Assert.DoesNotContain("CORE_BELOW_MIN", Codes(list, TestCompositionRules.WapV2));
+        Assert.DoesNotContain("CORE_BELOW_MIN", Codes(list, TestCompositionRules.WithLordsAndHeroes));
     }
 
     [Fact]
@@ -406,10 +447,10 @@ public class CompositionValidationTests
         lord.Loadout.IsGeneral = true;
         var list = List(2000, lord, Entry("Warriors", UnitCategory.Core, 500));
 
-        Assert.DoesNotContain("SINGLE_UNIT_OVER_CAP", Codes(list, TestCompositionRules.WapV2));
+        Assert.DoesNotContain("SINGLE_UNIT_OVER_CAP", Codes(list, TestCompositionRules.WithLordsAndHeroes));
 
         list.Overrides = new CompositionOverrides { SingleUnitMax = Pts(400) };
-        Assert.Contains("SINGLE_UNIT_OVER_CAP", Codes(list, TestCompositionRules.WapV2));
+        Assert.Contains("SINGLE_UNIT_OVER_CAP", Codes(list, TestCompositionRules.WithLordsAndHeroes));
     }
 
     [Theory]
@@ -418,7 +459,7 @@ public class CompositionValidationTests
     [InlineData(100000)]
     public void PointsOverride_IsNotClampedToOneHundred(double points)
     {
-        var limits = TestCompositionRules.WapV2.Resolve(
+        var limits = TestCompositionRules.WithLordsAndHeroes.Resolve(
             new CompositionOverrides { RareMax = Pts(points) }, 2000);
 
         Assert.Equal(points, limits.RareMax.Points);
@@ -428,7 +469,7 @@ public class CompositionValidationTests
     public void PercentOverride_AboveOneHundred_IsAllowed()
     {
         // A house ruleset is entitled to say "Special up to 120%".
-        var limits = TestCompositionRules.WapV2.Resolve(
+        var limits = TestCompositionRules.WithLordsAndHeroes.Resolve(
             new CompositionOverrides { SpecialMax = Pct(120) }, 2000);
 
         Assert.Equal(2400, limits.SpecialMax.Points);
@@ -443,7 +484,7 @@ public class CompositionValidationTests
             Entry("Gyrocopter", UnitCategory.Rare, 800));
         list.Overrides = new CompositionOverrides { RareMax = Pts(900) };
 
-        Assert.DoesNotContain("RARE_OVER_CAP", Codes(list, TestCompositionRules.WapV2));
+        Assert.DoesNotContain("RARE_OVER_CAP", Codes(list, TestCompositionRules.WithLordsAndHeroes));
     }
 
     [Theory]
@@ -457,7 +498,7 @@ public class CompositionValidationTests
             Entry("Gyrocopter", UnitCategory.Rare, 400));
         list.Overrides = new CompositionOverrides { RareMax = new() { Value = value, Unit = unit } };
 
-        var message = Validator.Validate(list, TestCompositionRules.WapV2)
+        var message = Validator.Validate(list, TestCompositionRules.WithLordsAndHeroes)
             .Single(i => i.Code == "RARE_OVER_CAP").Message;
 
         Assert.Contains(expected, message);
@@ -471,7 +512,7 @@ public class CompositionValidationTests
         var list = List(2000, lord, Entry("Warriors", UnitCategory.Core, 500),
             Entry("Gyrocopter", UnitCategory.Rare, 600));
 
-        var message = Validator.Validate(list, TestCompositionRules.WapV2)
+        var message = Validator.Validate(list, TestCompositionRules.WithLordsAndHeroes)
             .Single(i => i.Code == "RARE_OVER_CAP").Message;
 
         Assert.Contains("25% of 2000", message);

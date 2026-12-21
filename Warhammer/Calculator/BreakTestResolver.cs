@@ -25,8 +25,8 @@ public static class BreakTestResolver
     /// <param name="crDifference">How much this side lost by (positive = lost).</param>
     /// <param name="leadership">Unit's base Leadership value.</param>
     /// <param name="rules">Unit's effective special rules.</param>
-    /// <param name="unitRanks">Complete ranks for this unit (post-casualty).</param>
-    /// <param name="opponentRanks">Complete ranks for the opponent.</param>
+    /// <param name="unitRanks">This unit's complete ranks after the first (post-casualty), as <see cref="UnitConfiguration.SteadfastRanks"/> counts them.</param>
+    /// <param name="opponentRanks">The opponent's complete ranks after the first, counted the same way.</param>
     /// <param name="rng">Random number generator.</param>
     public static BreakTestResult Resolve(
         int crDifference,
@@ -37,11 +37,11 @@ public static class BreakTestResolver
         Random rng)
     {
         // Unbreakable (but not Unstable): auto-pass, no roll
-        if (rules.Unbreakable && !rules.Unstable)
+        if (rules.Unbreakable && !rules.IsUnstable)
             return new BreakTestResult { Outcome = BreakTestOutcome.Unbreakable };
 
-        // Unstable: doesn't take a break test, instead takes wounds equal to CR difference
-        if (rules.Unstable)
+        // Unstable (Ethereal models are too): doesn't take a break test, instead takes wounds equal to CR difference
+        if (rules.IsUnstable)
         {
             bool steadfast = rules.Stubborn || unitRanks > opponentRanks;
             int wounds = crDifference;

@@ -54,6 +54,8 @@ public class SingleChoiceUpgradeTests
         [
             "knightly_orders", "virtues_of_the_chivalric_knight", "elven_honours",
             "blessed_spawnings",
+            // The Wood Elves' "may take one Spite and/or Magic Items" lines, typed as FOREST SPITES.
+            "forest_spites",
         ];
         Assert.Equal(expected.Order(), found.Order());
     }
@@ -137,8 +139,6 @@ public class SingleChoiceUpgradeTests
 
     [Theory]
     [InlineData(GameSystems.War)]
-    [InlineData(GameSystems.WapV2)]
-    [InlineData(GameSystems.WapV3)]
     public async Task Lizardmen_BlessedSpawningLimits_FollowTheChapterIntro(string system)
     {
         var units = await TestHelpers.RepoFor(system).GetUnitsAsync(FactionKey.Lizardmen);

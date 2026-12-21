@@ -56,12 +56,12 @@ A single round of close combat between two units proceeds as follows:
 - **Killing Blow wounds**: No armour save allowed
 - **Ignores Armour Saves**: No armour save allowed
 - **Lightning Attacks**: Ignores armour saves except Natural Armour
-- **Parry (X+)**: Ward save in close combat (front arc only, not if attacker S is +3 over model S)
+- **Parry (X+)**: Invulnerable save in close combat (front arc only, not if attacker S is +3 over model S, nor for a mounted model), Deathblows included. Cumulative with other sources of Parry (the model's own, its weapon's, a shield's): they stack, never better than 4+ by combining
 
 ### 7. Ward Saves / Regeneration
-- **Ward Save (X+)**: After armour save fails, roll ward save. NOT negated by Flaming or KB.
-- **Regeneration (X+)**: Grants a Ward Save. **Negated by** Flaming Attacks, Killing Blow (including Heroic KB), and Unstable wounds. If model has both Ward Save and Regeneration, use the better value (don't stack).
-- **Dodge (X+)**: Ward save against attacks to front arc. Cumulative with other Dodge. Cannot be used vs Magical Attacks that hit automatically, attacks with ASF, or if model has ASL.
+- **Ward Save (X+)**: After armour save fails, roll ward save. NOT negated by Flaming or KB. A model's ward saves combine, never better than 4+ by combining (WAR's INVULNERABLE SAVES), and so do the usable invulnerable saves of different kinds (Ward, Regeneration, Parry, Dodge), a single better save standing.
+- **Regeneration (X+)**: Grants a Ward Save. **Negated by** Flaming Attacks (not on Impact Hits or Stomps, which Flaming Attacks leave unaffected, nor on a model with Immunity (Flaming Attacks)), Killing Blow (including Heroic KB), and Unstable wounds. If model has both Ward Save and Regeneration, they combine, never better than 4+ by combining (WAR's INVULNERABLE SAVES).
+- **Dodge (X+)**: Ward save against attacks to front arc, Impact Hits, Stomps, Tree Whack and Deathblows included. Cumulative with other Dodge, Elven Grace's 6+ included: they stack, never better than 4+ by combining. Cannot be used vs Magical Attacks that hit automatically, attacks with ASF, or if model has ASL.
 
 ### 8. Apply Wounds
 - Each failed save = 1 wound (unless Multiple Wounds applies)
@@ -70,7 +70,7 @@ A single round of close combat between two units proceeds as follows:
 
 ### 9. Combat Resolution
 - **Wounds caused** by each side
-- **Rank bonus**: +1 per complete rank behind the first (max +3). See Troop Type Rules for minimum rank width.
+- **Rank bonus**: +1 per complete rank behind the first (max +3; max +2 for a unit that charged this turn). An incomplete rear rank counts as complete when it holds at least the troop type's minimum rank width. See Troop Type Rules for minimum rank width.
 - **Standard bearer**: +1 if unit has a standard bearer
 - **Charge bonus**: +1 if the unit charged this turn
 - **Fear**: +1 combat resolution if unit contains Fear-causing models. +2 if Fear-causing models' Unit Strength is double or more the total Unit Strength of all enemy in base contact. (From `core-rules-new.json` fear rule.)
@@ -105,16 +105,18 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 
 ### Regeneration (X+)
 - Grants a Ward Save of the indicated value
-- **IS a Ward Save** — take best of Ward Save or Regeneration, don't stack (per `wap-rules.md`)
-- Cumulative with other Regeneration sources
-- **Negated by**: Flaming Attacks, Killing Blow (including Heroic KB), Unstable wounds
+- **IS a Ward Save** — WAR: combines with a Ward Save and the other invulnerable saves, never better than 4+ by combining (INVULNERABLE SAVES); `wap-rules.md` took the best, without stacking
+- Cumulative with other Regeneration sources: they stack, never better than 4+ by combining
+- **Negated by**: Flaming Attacks (not on Impact Hits or Stomps, special attacks they leave unaffected, nor on a model with Immunity (Flaming Attacks)), Killing Blow (including Heroic KB), Unstable wounds
 
 ### Ward Save (X+)
 - After-armour save
 - **NOT negated** by Flaming Attacks or Killing Blow (per `wap-rules.md`)
+- Combines with the model's other ward saves (Magical Wards in WAR), each adding 7 minus its value; combining never gives better than 4+, and a single listed ward keeps its value (WAR's INVULNERABLE SAVES)
 
 ### Hatred
 - Re-roll all failed To Hit in first round of close combat
+- Gained in a later round (Beastmen's Primal Fury), that round counts as the first (WAR's HATRED)
 - **Dual-source**: Re-roll every round, must always pursue
 - Must re-roll successful restraint from pursuit vs hated enemy
 
@@ -129,6 +131,7 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 - Wounds count as Flaming
 - **Negates Regeneration** saves
 - **Does NOT negate** Ward Saves (per `wap-rules.md`)
+- Special attacks (Impact Hits, Stomps) are unaffected: Regeneration saves them as normal (WAR's FLAMING ATTACKS)
 - Causes Fear in War Beasts, Cavalry, Chariots, Flammable creatures
 
 ### Armour Piercing (X)
@@ -160,14 +163,14 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 - Special rules from model's normal attacks do NOT apply to Impact Hits (unless specified)
 
 ### Stomp (X)
-- Additional X automatic hits, resolved at model's Strength
+- Additional X automatic hits for each model with the rule in the fighting rank, resolved at model's Strength
 - Always Strikes Last
-- Only against models with Line of Sight ≤ 1 (≤ 2 if stomper is a Monster)
+- Only against models with Line of Sight ≤ 1 (≤ 3 if stomper is a Monster)
 - Special rules from model's normal attacks do NOT apply to Stomps (unless specified)
 
 ### Multiple Wounds (X)
 - Each unsaved wound becomes X wounds
-- Model cannot take more wounds than remaining on profile
+- A model cannot suffer more wounds than it has on its profile: each unsaved wound is worked out on a model at its starting Wounds, at most what the unit has left (MULTI-WOUND MODELS)
 - Roll separately for each unsaved wound if X is a dice value
 
 ### Fight in Extra Ranks (X)
@@ -191,12 +194,10 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 
 ### Magical Attacks
 - All attacks from spells and magic items are magical
-- Relevant for Ethereal models (different Ward Save vs magical vs mundane)
+- Inflict a -1 penalty to Magical Wards in close combat; special attacks (Impact Hits, Stomps) are unaffected
 
 ### Ethereal
-- Ward Save (2+) against mundane attacks
-- Ward Save (5+) against magical attacks
-- Has Magical Attacks and Unstable
+- Has Magical Attacks, Magical Ward (3+) and Unstable (WAR's ETHEREAL); a magical attack saves on 4+
 
 ### Fear
 - +1 to Combat Resolution if unit contains Fear-causing models
@@ -206,6 +207,11 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 ### Immunity (X)
 - Ignores the effects of the named rule
 - Immunity (Psychology) = Immune to Panic, Fear, Terror; auto-pass Psychology tests
+
+### Steadfast
+- A defeated unit with more complete ranks after the first than every enemy unit in base contact tests on its unmodified Leadership
+- Ogre Charge: one more rank in a turn the unit charges, both when it tests and as the figure a defeated enemy must beat
+- Lance Formation: in a turn it charges, a unit in formation counts its own ranks after the first double when it tests
 
 ### Stubborn
 - Always Steadfast (regardless of ranks or disruption)
@@ -222,14 +228,15 @@ All descriptions sourced from `core-rules-new.json commonSpecialRules` unless no
 
 ## Troop Type Rules (Combat-Relevant)
 
-**These figures are data, and they differ per system.** They live in the hand-maintained
-`wwwroot/data/{system}/troop-types.json`, resolved through `GameDataRepository` into
-`TroopTypeRules` and thence `TroopTypeInfo`. `core-rules.json`'s own `troopTypes` section is
-prose only — the Troop Types chapter is not a ruled table, so `extract_core_rules.py` cannot
-lift the numbers. A missing row throws on load rather than falling back to another edition.
+**These figures are data, and they differ per system.** They live in the `troop-types` section
+of the system's `core-rules.json` (WAR's is upstream's `src/core-rules.json`, copied verbatim),
+which `GameDataRepository` maps by name to `BaseTroopType` and resolves into `TroopTypeRules`
+and thence `TroopTypeInfo`. A type with no member, or a member with no type, throws on load,
+naming core-rules.json, rather than falling back to another type's figures.
 
-The tables below record what the two shipped files say (both books' Troop Types chapter,
-p71–76); the JSON is the source of truth, not this document.
+The tables below record the wap-v2 and wap-v3 books' Troop Types chapters (p71–76), which those
+systems kept in their own `troop-types.json`, unread since they were switched off; for WAR,
+core-rules.json is the source of truth, not this document (`docs/data-models.md` tabulates it).
 
 ### Rank width, Unit Strength and supporting attacks
 
@@ -249,18 +256,22 @@ than as rider plus mount.
 | Monstrous Beasts | 3 | 2 | **v2 2 / v3 3** | – | **v2 2 / v3 3** |
 | Chariots, Monsters, Shrines, War Machines | 1 (no rank bonus) | 3 | 0 | – | 0 |
 
-† wap-v3 drops Large Infantry as a troop type. One v3 entry still names it (Zoggrok
-Anvilsmasha), so the row is kept with the wap-v2 figures rather than letting a lookup throw.
+† wap-v2's figures. wap-v3 drops Large Infantry as a troop type, though one v3 entry still names
+it (Zoggrok Anvilsmasha), and WAR has none: `BaseTroopType` has no member for it, so the name
+parses as Infantry.
 
 wap-v3 bars mounts from supporting attacks outright: *"Mounts are not allowed to make
 supporting attacks."*
 
 ### Inherent rules by troop type
 
-Only the two the engine acts on are modelled — inherent Impact Hits (`InherentImpactHits`, per
-front-rank model, resolved at the mount's Strength) and Swiftstride (`HasInherentSwiftstride`,
-which feeds flee and pursue). The rest are listed for reference and come from the unit's own
-`specialRules` where they matter.
+WAR's `troop-types` lists the special rules each type grants every model — CHARIOTS Impact Hits
+(D6), MONSTERS Independent, Stomp (D6) and Terror, MONSTROUS CREATURES Independent, Stomp (D3)
+and Terror, and so on. `UnitConfiguration.UnitRules` merges them into the unit's own rules (and
+the roster prints that list); a rule the entry states with its own value replaces its type's, so
+a Rhinox Chariot rolls its Impact Hits (D3), not the Chariot's D6. A random amount of Impact
+Hits is rolled separately for each front-rank model and summed (`ImpactHitFormula`), as WAR's
+IMPACT HITS rule requires. The table records the wap-v2 and wap-v3 books, for reference.
 
 | Troop Type | wap-v2 | wap-v3 |
 |------------|--------|--------|
@@ -277,7 +288,11 @@ wap-v3 removed inherent Swiftstride from every troop type and put Independent in
 which is a unit-joining rule with no combat effect here. Chariots keep their Impact Hits in
 both editions, carried on the unit entry rather than the troop type.
 
-### Split Profile (Cavalry/Monstrous Cavalry)
+### Split Profile
+- Which types split is core-rules.json's `split-profile`: Cavalry, Monstrous Cavalry, Chariots, Shrines and
+  War Machines always; Monsters and Monstrous Creatures only when ridden, i.e. the entry names a `mount` or
+  `crew`, or one of the two profiles has neither T nor W, so both are one model (Ku'gath and his Palanquin,
+  Syll riding Esske) (`UnitConfiguration.ResolveMountRole`). A chariot's or crewed monster's crew fights as the second model
 - Rider and mount attack independently (own WS, S, I, A)
 - When attacked: use highest WS, T, W from rider or mount
 - Equipment/magic items apply to rider only (unless specified)
@@ -304,24 +319,24 @@ both editions, carried on the unit entry rather than the troop type.
 
 ## Weapon Profiles (Close Combat)
 
-From `core-rules-new.json weapons.closeCombat`:
+WAR's profiles, which the app reads, from `core-rules.json` `weapons.close-combat` at `tools/war-data/pin`. Asterisks are the rule's `marks`: each ties it to the footnote with as many asterisks.
 
 | Weapon | Strength | Special Rules |
 |--------|----------|---------------|
-| Hand Weapon | As user | (default, can't use if other CC weapon available) |
-| Two/Additional Hand Weapons | As user | +1 Attack, Parry (6+), Requires Two Hands |
-| Polearm | +1 | +1 Initiative, Requires Two Hands |
-| Great Weapon | +1 | -2 Initiative, Mighty Blow (1), Requires Two Hands |
+| Hand Weapon | As user | — (used only when the model has no other close combat weapon) |
+| Two/Additional Hand Weapons | As user | Attacks (+1), Parry (6+), Requires Two Hands |
+| Polearm | As user +1 | Initiative (+1)*, Requires Two Hands |
+| Great Weapon | As user +1 | Initiative (-2), Mighty Blow (1), Requires Two Hands |
 | Flail | As user | Mighty Blow (2), Requires Two Hands |
-| Spear | As user | +1 Initiative, Fight in Extra Ranks (1), Mighty Blow (1)* |
-| Pike | As user | +2 Initiative, Fight in Extra Ranks (3), Mighty Blow (1)*, Requires Two Hands |
-| Light Lance | As user | +1 Initiative*, Mighty Blow (1)* (mounted, charge only) |
-| Heavy Lance | As user | +2 Initiative*, Mighty Blow (2)* (mounted, charge only) |
+| Spear | As user | Fight in Extra Ranks (1), Initiative (+1)**, Mighty Blow (1)*, Requires Two Hands* |
+| Pike | As user | Fight in Extra Ranks (3), Initiative (+2)**, Mighty Blow (1)*, Requires Two Hands |
+| Light Lance | As user | Initiative (+1)*, Mighty Blow (1)* |
+| Heavy Lance | As user | Initiative (+2)*, Mighty Blow (2)* |
 
-*Notes from extraction:*
-- Spear/Pike: On charge to front, additional +1 Initiative. Mighty Blow only on charge to front. Mighty Blow doesn't apply vs Infantry, Large Infantry, Swarms, Shrines.
-- Light/Heavy Lance: Mounted only. Only on charge turn, only vs charged unit.
-- Spear: Model on foot only.
+*Footnotes:*
+- Polearm: \*only in the first round of close combat.
+- Spear/Pike: model on foot only. \*Only in turns the model is charged to its front and chose Hold or Stand & Shoot as its charge reaction (the spear also only when it chooses to use Requires Two Hands); Mighty Blow does not apply towards Infantry, Swarms and Shrines. \*\*Only in the first round of close combat.
+- Light/Heavy Lance: mounted model only. \*Only in turns the model charges, and only against the unit it charged.
 
 ## Armour Profiles
 
@@ -340,7 +355,7 @@ From `core-rules-new.json armour`:
 
 These are derived from the rule descriptions above:
 
-1. **Flaming + Regeneration**: Flaming Attacks negate Regeneration saves. Ward Saves still apply.
+1. **Flaming + Regeneration**: Flaming Attacks negate Regeneration saves, except against Impact Hits and Stomps. Ward Saves still apply.
 2. **Killing Blow + Ward Save**: KB ignores armour and Regeneration. Ward Save taken as normal.
 3. **Killing Blow + non-eligible target**: Inflicts 1 wound ignoring armour and Regen (not instakill).
 4. **ASF vs ASF**: Compare Initiative normally.
@@ -350,7 +365,7 @@ These are derived from the rule descriptions above:
 8. **Frenzy + Frenzy (dual source)**: +1 Attack (additional), must always pursue.
 9. **KB + KB (dual source)**: Triggers on 5+ instead of 6.
 10. **Mighty Blow + Mighty Blow**: Cumulative (add both values).
-11. **Multiple sources of Impact Hits**: Use highest single value, don't add.
+11. **Multiple sources of Impact Hits**: Never added. A fixed count is used over a roll; of two fixed counts, the higher; of two rolls, the unit's (its own, else its troop type's) over a modifier's (`ParsedSpecialRules.WithGranted`, `Merge`, `ImpactHitFormula`).
 12. **Natural 1 always misses To Hit, natural 6 always hits** (regardless of modifiers).
 13. **Impact Hits/Stomps**: Model's special rules do NOT apply to these unless specified.
 14. **Ethereal vs mundane**: Ward Save 2+. Ethereal vs magical: Ward Save 5+.
@@ -517,29 +532,32 @@ function ResolveAttackGroup(group, rng):
             unsavedNormal += 1
 
     // --- Ward Saves / Regeneration ---
-    // Determine best ward save (ward vs regen, take best)
+    // The invulnerable saves usable against the attack, combined below
     wardValue = opponent.SpecialRules.WardSave
     regenValue = opponent.SpecialRules.Regeneration
     parryValue = opponent.SpecialRules.Parry  // front arc only
+    dodgeValue = opponent.SpecialRules.Dodge  // none against Always Strikes First; Elven Grace's 6+ by strike order
 
     // Parry restrictions
     if parryValue != null:
         if effectiveStrength >= opponent.S + 3: parryValue = null  // too strong
         // mounted models can't parry (unless specified)
 
-    totalWardSave = BestOf(wardValue, regenValue, parryValue)
+    // INVULNERABLE SAVES: the usable saves combine, never better than 4+ by combining (InvulnerableSave.Combine)
+    totalWardSave = Combine(wardValue, regenValue, parryValue, dodgeValue)
 
-    // Killing Blow wounds: only Ward Save applies (not Regen, not Parry)
+    // Killing Blow wounds: no Regeneration, but the Ward, Parry and Dodge combined
+    kbSave = Combine(wardValue, parryValue, dodgeValue)
     kbWardedOff = 0
     for i in 1..killingBlows:
-        if wardValue != null and rng.D6() >= wardValue:
+        if kbSave <= 6 and rng.D6() >= kbSave:
             kbWardedOff += 1
 
     // Normal wounds: full ward/regen/parry
     // But: if Flaming, regen is negated
     effectiveWard = totalWardSave
     if rules.FlamingAttacks and regenValue != null:
-        effectiveWard = BestOf(wardValue, parryValue)  // regen excluded
+        effectiveWard = kbSave  // regen excluded, unless the target has Immunity (Flaming Attacks)
 
     normalWardedOff = 0
     for i in 1..unsavedNormal:
@@ -570,16 +588,16 @@ function ResolveAttackGroup(group, rng):
 ```pseudo
 function ComputeCombatRes(unit, woundsDealt, context, isAttacker):
     cr = woundsDealt
+    isCharging = (isAttacker and context.charge == AttackerCharged)
+                 or (not isAttacker and context.charge == DefenderCharged)
 
     // Rank bonus
-    cr += unit.RankBonus  // 0-3, based on complete ranks behind first
+    cr += unit.RankBonusFor(isCharging)  // 0-3 (0-2 when charging), complete ranks behind first
 
     // Standard bearer
     if unit.HasStandardBearer: cr += 1
 
     // Charge bonus
-    isCharging = (isAttacker and context.charge == AttackerCharged)
-                 or (not isAttacker and context.charge == DefenderCharged)
     if isCharging: cr += 1
 
     // Fear bonus (from core-rules-new.json Fear description)
@@ -599,11 +617,15 @@ function ComputeCombatRes(unit, woundsDealt, context, isAttacker):
 
 ```pseudo
 function ResolveImpactHits(charger, target, rng):
-    impactHits = charger.TotalImpactHits(rng)  // from troop type + special rules, highest source
+    // ImpactHitFormula: a fixed count × the front rank, or the roll made separately for each
+    // front-rank model and summed; the entry's own Impact Hits replace its troop type's
+    impactHits = ImpactHitFormula.For(charger).Roll(rng)
     if impactHits == 0: return 0
 
-    // Impact Hits use model's Strength (mount's S for cavalry troop type IH)
-    strength = charger.ImpactHitStrength()
+    // Impact Hits, like a Stomp, use the body's S: the mount where the priced model rides one with
+    // T or W (cavalry, a character's monster, Esske, Ghurk), else the priced model's own: a
+    // chariot's or crewed monster's body, not its crew, and Ku'gath, whose Palanquin has neither
+    strength = charger.BodyProfile.S ?? charger.PrimaryProfile.S ?? 3
 
     // Roll to wound, armour saves, ward saves (no Parry)
     // Model's special rules do NOT apply (no Poison, KB, etc.)

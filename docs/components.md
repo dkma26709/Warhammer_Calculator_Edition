@@ -77,12 +77,12 @@ One side of the Matchup hero band: portrait, name, stat line and special rules, 
 | Part | Description |
 |------|-------------|
 | Base contact | Models in geometric contact |
-| Attacks at S | Including mount, Frenzy, weapon bonuses; Strength with weapon + Mighty Blow |
+| Attacks at S | Including mount, Frenzy, weapon bonuses; Strength with weapon + Mighty Blow, as the engine strikes (`AttackResolver.ComputeEffectiveStrength`) |
 | Hits on | Needed roll (WS vs WS table) |
 | Wounds on | Needed roll (S vs T table), "(poison)" when poisoned; "cannot wound" when the chart says n/a |
 | Impact hits | If charging (count shown) |
-| Armour / ward | Vs opponent's strength + AP; best of ward/regen/parry; left out when there is none |
-| I, strike order | Initiative with weapon modifier; strike order left out when either side has a mount |
+| Armour / ward | Vs opponent's strength + AP; the ward, Regeneration, Parry and Dodge usable against the opponent's attacks, combined (`InvulnerableSave`, never better than 4+ by combining); left out when there is none |
+| I, strike order | Initiative with the modifiers' Initiative bonus and the weapon modifier (`CombatResolver.RiderInitiative`); strike order left out when either side has a mount |
 
 ### ResultsPanel
 

@@ -54,14 +54,26 @@ public sealed record EffectiveLimits
 }
 
 /// <summary>
-/// A game system's army composition percentages, loaded from
-/// <c>wwwroot/data/{system}/composition.json</c> and stored as fractions (0.25 = 25%).
+/// One column of the Duplicate Choices chart: <see cref="Base"/> plus <see cref="PerBand"/> for
+/// each full band of the points target, raised to <see cref="AtLeast"/> where that is higher.
+/// </summary>
+public sealed record DuplicateLimitRule(int Base, int PerBand, int? AtLeast = null)
+{
+    public int LimitAt(int bands)
+    {
+        int limit = Base + PerBand * bands;
+        return AtLeast is { } floor ? Math.Max(limit, floor) : limit;
+    }
+}
+
+/// <summary>
+/// A game system's army composition limits, loaded from the <c>composition</c> section of its
+/// <c>core-rules.json</c>, percentages stored as fractions (0.25 = 25%).
 /// </summary>
 /// <remarks>
-/// A null cap means the system has no such limit. wap-v2 splits characters into Lords and
-/// Heroes with a 25% cap each; wap-v3 merges them into one Characters section, so it carries
-/// no per-section caps and <see cref="CharactersCombinedMaxPercent"/> is the only sectional
-/// constraint on characters.
+/// A null cap means the system has no such limit. WAR has one Characters section, so it carries
+/// no Lords or Heroes caps and <see cref="CharactersCombinedMaxPercent"/> is the only sectional
+/// constraint on characters; the Lords and Heroes caps remain for a list's own overrides.
 /// </remarks>
 public sealed record CompositionRules
 {
@@ -75,6 +87,19 @@ public sealed record CompositionRules
     public required double CoreMinPercent { get; init; }
     public required double SpecialMaxPercent { get; init; }
     public required double RareMaxPercent { get; init; }
+
+    /// <summary>The points in one band of the Duplicate Choices chart.</summary>
+    public required int DuplicateBand { get; init; }
+
+    public required DuplicateLimitRule SpecialDuplicates { get; init; }
+    public required DuplicateLimitRule RareDuplicates { get; init; }
+
+    /// <summary>How many of each Special and Rare unit the points target allows.</summary>
+    public (int Special, int Rare) DuplicateLimits(int pointsTarget)
+    {
+        int bands = Math.Max(0, pointsTarget) / DuplicateBand;
+        return (SpecialDuplicates.LimitAt(bands), RareDuplicates.LimitAt(bands));
+    }
 
     /// <summary>
     /// The limits actually in force for a list: its overrides where set, this system's
@@ -109,7 +134,7 @@ public sealed record CompositionRules
         var special = Limit(SpecialMaxPercent, o.SpecialMax)!;
         var rare = Limit(RareMaxPercent, o.RareMax)!;
 
-        var (bracketSpecial, bracketRare) = ArmyCompositionRules.DuplicateLimits(pointsTarget);
+        var (bracketSpecial, bracketRare) = DuplicateLimits(pointsTarget);
 
         return new EffectiveLimits
         {
@@ -144,7 +169,7 @@ public sealed record CompositionOverrides
     public LimitOverride? SpecialMax { get; init; }
     public LimitOverride? RareMax { get; init; }
 
-    /// <summary>Replaces the points-bracket figure from <see cref="ArmyCompositionRules.DuplicateLimits"/>.</summary>
+    /// <summary>Replaces the points-bracket figure from <see cref="CompositionRules.DuplicateLimits"/>.</summary>
     public int? SpecialDuplicateLimit { get; init; }
     public int? RareDuplicateLimit { get; init; }
 
