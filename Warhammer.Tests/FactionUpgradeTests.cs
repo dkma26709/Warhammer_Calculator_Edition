@@ -243,10 +243,10 @@ public class FactionUpgradeTests
     // ─── Data consistency ────────────────────────────────────────
 
     [Theory]
-    [InlineData(FactionKey.Lizardmen, "Saurus Scar-veteran", "blessed_spawnings")]
-    [InlineData(FactionKey.Lizardmen, "Saurus Oldblood", "blessed_spawnings")]
-    [InlineData(FactionKey.Lizardmen, "Skink Priest", "blessed_spawnings")]
-    [InlineData(FactionKey.Lizardmen, "Slann Mage-priest", "disciplines")]
+    [InlineData(FactionKey.Lizardmen, "Scar-Veteran", "blessed_spawnings")]
+    [InlineData(FactionKey.Lizardmen, "Oldblood", "blessed_spawnings")]
+    [InlineData(FactionKey.Lizardmen, "Priest", "blessed_spawnings")]
+    [InlineData(FactionKey.Lizardmen, "Slann Mage-Priest", "disciplines_of_the_old_ones")]
     [InlineData(FactionKey.DarkElves, "Death Hag", "gifts_of_khaine")]
     [InlineData(FactionKey.DarkElves, "Khainite Assassin", "gifts_of_khaine")]
     public async Task Characters_SharingAnAllowance_OfferTheirUpgradeFamily(
@@ -287,7 +287,7 @@ public class FactionUpgradeTests
 
     [Theory]
     [InlineData(FactionKey.Lizardmen, "blessed_spawnings")]
-    [InlineData(FactionKey.Lizardmen, "disciplines")]
+    [InlineData(FactionKey.Lizardmen, "disciplines_of_the_old_ones")]
     [InlineData(FactionKey.DarkElves, "gifts_of_khaine")]
     public async Task UpgradeEntries_AreRealUpgrades_NotSectionHeaders(
         FactionKey faction, string category)

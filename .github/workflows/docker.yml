@@ -6,7 +6,7 @@ name: Docker image
 #                never :latest, which stays with main.
 # Manual run:    on main or a v* tag, rebuilds and pushes as above; on any other
 #                branch it builds and tests only.
-# Every image holds the WAR data exported at the tools/war-data/pin of the
+# Every image holds the WAR data converted at the tools/war-data/pin of the
 # commit it is built from.
 on:
   push:

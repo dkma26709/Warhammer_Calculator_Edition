@@ -3,7 +3,7 @@ namespace Warhammer.Models.Domain;
 /// <summary>
 /// A combat-relevant modifier applied to a unit from any source (magic items, spells, manual overrides).
 /// All fields are nullable — null means "no effect on this stat."
-/// Multiple modifiers compose: stat bonuses sum, booleans OR, saves take best.
+/// Multiple modifiers compose: stat bonuses sum, booleans OR, invulnerable saves combine (see <see cref="ParsedSpecialRules.Merge"/>).
 /// </summary>
 public record UnitModifier
 {

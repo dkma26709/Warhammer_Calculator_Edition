@@ -71,7 +71,7 @@ When opponent is configured, show computed values:
 - **Effective Strength**: Base S + weapon modifier + Mighty Blow (if applicable)
 - **Effective Save**: Armour + shield + natural armour - strength modifier - AP
 - **Effective Attacks**: Models in base contact × attacks per model + supporting attacks
-- **Ward/Regen Save**: Best of ward save and regeneration
+- **Ward/Regen Save**: The invulnerable saves usable against the opponent's attacks (ward, Regeneration, Parry, Dodge), combined as INVULNERABLE SAVES has them, never better than 4+ by combining
 
 ### Special Rule Badges
 Parsed from the unit's `specialRules` field. Display as small labelled badges/chips. Colour-code by effect type (offensive, defensive, utility). Show parameterized values (e.g., "Natural Armour (4+)").

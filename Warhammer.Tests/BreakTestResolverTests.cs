@@ -161,4 +161,16 @@ public class BreakTestResolverTests
         Assert.Equal(BreakTestOutcome.UnstableWounds, result.Outcome);
         Assert.Equal(0, result.UnstableWoundsDealt);
     }
+
+    // ETHEREAL models are Unstable, so they take its wounds rather than a Break test.
+    [Fact]
+    public void Ethereal_TakesUnstableWounds()
+    {
+        var rules = new ParsedSpecialRules { Ethereal = true };
+
+        var result = BreakTestResolver.Resolve(3, 7, rules, 1, 1, new Random(42));
+
+        Assert.Equal(BreakTestOutcome.UnstableWounds, result.Outcome);
+        Assert.Equal(3, result.UnstableWoundsDealt);
+    }
 }

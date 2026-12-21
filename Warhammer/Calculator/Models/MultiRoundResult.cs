@@ -65,7 +65,7 @@ public record RoundSummary
     public CombatResBreakdown AvgAttackerBreakdown { get; init; } = new();
     public CombatResBreakdown AvgDefenderBreakdown { get; init; } = new();
 
-    // Break test stats (% of total iterations)
+    // Break test stats (% of the iterations that fought the round)
     public double AttackerTestedPct { get; init; }
     public double AttackerFledPct { get; init; }
     public double DefenderTestedPct { get; init; }

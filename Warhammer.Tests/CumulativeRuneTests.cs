@@ -207,8 +207,15 @@ public class CumulativeRuneTests
 
     // ─── wap-v2: runes as ordinary magic items ───────────────────
 
-    private static async Task<List<MagicItemEntry>> WapV2DwarfItems() =>
-        (await TestHelpers.RepoFor(GameSystems.WapV2).GetFactionExtrasAsync(FactionKey.Dwarfs)).MagicItems;
+    /// <summary>wap-v2's Dwarf items, read from the file: the system is off, so no repository serves it.</summary>
+    private static async Task<List<MagicItemEntry>> WapV2DwarfItems()
+    {
+        var path = Path.Combine(TestPaths.SystemDataDir(GameSystems.WapV2), "factions", "dwarfs-extras.json");
+        await using var file = File.OpenRead(path);
+        var extras = await System.Text.Json.JsonSerializer.DeserializeAsync<FactionExtrasData>(
+            file, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        return extras!.MagicItems;
+    }
 
     /// <summary>Add a copy the way the selector does, or return false when it is refused.</summary>
     private static bool TryAdd(List<SelectedMagicItem> held, MagicItemEntry entry)

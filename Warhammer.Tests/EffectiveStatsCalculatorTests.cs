@@ -47,7 +47,7 @@ public class EffectiveStatsCalculatorTests
         Assert.Equal("3+", stats.ToWoundNeeded.ToString());
         Assert.True(stats.ArmourSave > 6, $"expected no armour save, got {stats.ArmourSave}+");
         Assert.Equal(7, stats.WardSave);
-        Assert.Equal(0, stats.ImpactHits);
+        Assert.Null(stats.ImpactHits);
         Assert.False(stats.IsCharging);
         Assert.Equal(2, stats.StrikePriority);
     }
@@ -67,7 +67,7 @@ public class EffectiveStatsCalculatorTests
         Assert.Equal("2+", stats.ToWoundNeeded.ToString());
         Assert.Equal(6, stats.ArmourSave);
         Assert.Equal(7, stats.WardSave);
-        Assert.Equal(0, stats.ImpactHits);
+        Assert.Null(stats.ImpactHits);
         Assert.False(stats.IsCharging);
         Assert.Equal(1, stats.StrikePriority);
     }
@@ -153,6 +153,86 @@ public class EffectiveStatsCalculatorTests
             stats.EffectiveInitiative);
     }
 
+    // Nine Bulls three wide: 3 × A3 in front and 3 × 3 supporting make 18. Additional hand weapons
+    // give each Bull A4, so the front rank makes 12; the supporting rank stays at Monstrous
+    // Infantry's cap of 3 each, so 21.
+    [Fact]
+    public async Task BullsWithAdditionalHandWeapons_GainOneAttackPerFrontRankModel()
+    {
+        var bulls = await Picked(FactionKey.OgreKingdoms, "Bulls");
+        bulls.ModelCount = 9;
+        bulls.Frontage = 3;
+        var (greatswords, _) = await Matchup();
+
+        Assert.Equal(18, Calculator.Compute(bulls, greatswords, ChargeState.Neither, isAttackerSide: true).TotalAttacks);
+
+        bulls.FightWith(CloseCombatWeaponKey.TwoAdditionalHandWeapons);
+
+        Assert.Equal(21, Calculator.Compute(bulls, greatswords, ChargeState.Neither, isAttackerSide: true).TotalAttacks);
+    }
+
+    // INVULNERABLE SAVES combine: Forest Spirit's 5+ and a 6+ make a 4+, which MAGICAL ATTACKS make a 5+.
+    [Theory]
+    [InlineData(null, 4)]
+    [InlineData("Magical Attacks", 5)]
+    public void CombinedWards_AreTheWardStated_OneWorseAgainstMagicalAttacks(string? opponentRules, int ward)
+    {
+        var dryads = new UnitConfiguration(TestHelpers.MakeUnit(specialRules: "Forest Spirit, Magical Ward (6+)"))
+            { ModelCount = 10, Frontage = 5 };
+        var opponent = new UnitConfiguration(TestHelpers.MakeUnit(specialRules: opponentRules))
+            { ModelCount = 10, Frontage = 5 };
+
+        Assert.Equal(ward, Calculator.Compute(dryads, opponent, ChargeState.Neither, isAttackerSide: true).WardSave);
+    }
+
+    // INVULNERABLE SAVES of different kinds combine, each usable as the engine has it: a 5+ and a 5+ make a 4+; Parry is
+    // off at the opponent's Strength +3, Regeneration against Flaming Attacks, and Dodge against Always Strikes First.
+    [Theory]
+    [InlineData("Regeneration (5+), Magical Ward (6+)", 3, null, 4)]
+    [InlineData("Parry (5+), Regeneration (5+)", 3, null, 4)]
+    [InlineData("Parry (5+), Regeneration (5+)", 6, null, 5)]
+    [InlineData("Parry (5+), Regeneration (5+)", 3, "Flaming Attacks", 5)]
+    [InlineData("Parry (5+), Dodge (5+)", 3, null, 4)]
+    [InlineData("Parry (5+), Dodge (5+)", 3, "Always Strikes First", 5)]
+    [InlineData("Elven Grace, Dodge (6+)", 3, null, 5)]  // ELVEN GRACE: "the Dodge (6+) special rule", stacking with the model's own
+    [InlineData("Elven Grace, Dodge (6+)", 3, "Always Strikes First", 7)]
+    public void TheInvulnerableSave_IsTheUsableSavesCombined(string saves, int opponentS, string? opponentRules, int ward)
+    {
+        var unit = new UnitConfiguration(TestHelpers.MakeUnit(s: 3, specialRules: saves)) { ModelCount = 10, Frontage = 5 };
+        var opponent = new UnitConfiguration(TestHelpers.MakeUnit(s: opponentS, specialRules: opponentRules))
+            { ModelCount = 10, Frontage = 5 };
+
+        Assert.Equal(ward, Calculator.Compute(unit, opponent, ChargeState.Neither, isAttackerSide: true).WardSave);
+    }
+
+    // MAGICAL ATTACKS: an Ethereal unit's Magical Ward (3+) is a 4+ against a character's magic weapon, a 3+ against a unit's.
+    [Theory]
+    [InlineData("Infantry (Character)", 4)]
+    [InlineData("Infantry", 3)]
+    public void TheWard_IsOneWorseAgainstACharactersMagicWeapon(string troopType, int ward)
+    {
+        var ghosts = new UnitConfiguration(TestHelpers.MakeUnit(specialRules: "Ethereal")) { ModelCount = 10, Frontage = 5 };
+        var bearer = new UnitConfiguration(TestHelpers.MakeUnit(troopType: troopType)) { ModelCount = 10, Frontage = 5 };
+        bearer.SelectedMagicItems.Add(new SelectedMagicItem { Name = "Blade", Category = MagicItemCategories.MagicWeapon, PointsCost = 20 });
+
+        Assert.Equal(ward, Calculator.Compute(ghosts, bearer, ChargeState.Neither, isAttackerSide: true).WardSave);
+    }
+
+    // PARRY is off at the opponent's Strength +3, by the Strength the engine strikes at: a spear's Mighty Blow (1) against a
+    // charge lifts S4 to S5 against S2 Monstrous Infantry, but "does not apply towards" Infantry, so S2 Infantry keep their Parry.
+    [Theory]
+    [InlineData("Infantry", 5)]
+    [InlineData("Monstrous Infantry", 7)]
+    public void TheParry_IsJudgedAtTheStrengthTheEngineStrikesAt(string troopType, int ward)
+    {
+        var chargers = new UnitConfiguration(TestHelpers.MakeUnit(troopType: troopType, s: 2, specialRules: "Parry (5+)"))
+            { ModelCount = 10, Frontage = 5 };
+        var spears = new UnitConfiguration(TestHelpers.MakeUnit(s: 4, equipment: "Spear"))
+            { ModelCount = 10, Frontage = 5, SelectedWeaponKey = "spear" };
+
+        Assert.Equal(ward, Calculator.Compute(chargers, spears, ChargeState.AttackerCharged, isAttackerSide: true).WardSave);
+    }
+
     [Fact]
     public async Task OnlyTheChargingSide_ReportsCharging()
     {
@@ -163,23 +243,6 @@ public class EffectiveStatsCalculatorTests
 
         Assert.True(attacker.IsCharging);
         Assert.False(defender.IsCharging);
-    }
-
-    [Fact]
-    public async Task ChargingCavalry_TakesOneImpactHitPerFrontRankModel()
-    {
-        // wap-v2 troop-types.json gives Cavalry one inherent Impact Hit per model.
-        var knights = await Picked(FactionKey.TheEmpire, "Imperial Knights");
-        var (greatswords, _) = await Matchup();
-        Assert.Equal(BaseTroopType.Cavalry, knights.TroopType.BaseType);
-        Assert.Equal(1, knights.TroopType.InherentImpactHits);
-
-        var charging = Calculator.Compute(knights, greatswords, ChargeState.AttackerCharged, isAttackerSide: true);
-        var standing = Calculator.Compute(knights, greatswords, ChargeState.Neither, isAttackerSide: true);
-
-        Assert.True(knights.ModelsInFrontRank > 0);
-        Assert.Equal(knights.ModelsInFrontRank, charging.ImpactHits);
-        Assert.Equal(0, standing.ImpactHits);
     }
 
     [Fact]
@@ -244,9 +307,70 @@ public class EffectiveStatsCalculatorTests
     [Fact]
     public void FightSummary_CountsOfOne_AreSingular()
     {
-        var stats = OnFoot() with { TotalAttacks = 1, ImpactHits = 1 };
+        var stats = OnFoot() with { TotalAttacks = 1, ImpactHits = "1" };
 
         Assert.Equal("5 in base contact · 1 attack at S3 · hits on 4+ · wounds on 4+ · 1 impact hit · I3",
             stats.FightSummary(null));
+    }
+
+    // ─── Impact hits ─────────────────────────────────────────────
+
+    [Fact]
+    public async Task AChargingColdOneChariot_StatesItsTroopTypesD6ImpactHits()
+    {
+        var chariot = await Picked(FactionKey.DarkElves, "Cold One Chariot");
+        var (greatswords, _) = await Matchup();
+        // Guard the premise: the D6 is the Chariot troop type's, not a rule of the entry's own.
+        Assert.DoesNotContain("impact", chariot.UnitEntry.SpecialRules ?? "", StringComparison.OrdinalIgnoreCase);
+
+        var charging = Calculator.Compute(chariot, greatswords, ChargeState.AttackerCharged, isAttackerSide: true);
+        var holding = Calculator.Compute(chariot, greatswords, ChargeState.Neither, isAttackerSide: true);
+
+        Assert.Equal("D6", charging.ImpactHits);
+        Assert.Contains(" · D6 impact hits · ", charging.FightSummary(null));
+        Assert.Null(holding.ImpactHits);
+        Assert.DoesNotContain("impact", holding.FightSummary(null));
+    }
+
+    [Fact]
+    public async Task AChargingIronDaemon_StatesItsOwnImpactHits()
+    {
+        var ironDaemon = await Picked(FactionKey.ChaosDwarfs, "Iron Daemon");
+        var (greatswords, _) = await Matchup();
+
+        var stats = Calculator.Compute(ironDaemon, greatswords, ChargeState.AttackerCharged, isAttackerSide: true);
+
+        Assert.Equal("D6+1", stats.ImpactHits);
+    }
+
+    [Fact]
+    public async Task AFixedImpactHitsRule_StatesHitsPerFrontRankModel()
+    {
+        var (greatswords, _) = await Matchup();
+        var cavalry = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Cavalry", specialRules: "Impact Hits (2)"))
+            { ModelCount = 10, Frontage = 5 };
+
+        var stats = Calculator.Compute(cavalry, greatswords, ChargeState.AttackerCharged, isAttackerSide: true);
+
+        Assert.Equal("10", stats.ImpactHits);
+        Assert.Contains(" · 10 impact hits · ", stats.FightSummary(null));
+    }
+
+    [Theory]
+    [InlineData(2, null, 1, false, "2")]
+    [InlineData(1, "D6", 5, false, "5")]
+    [InlineData(null, "D6", 1, false, "D6")]
+    [InlineData(null, "D3", 3, false, "3D3")]          // three models' D3, rolled separately
+    [InlineData(null, "D6+1", 2, false, "2D6+2")]
+    [InlineData(null, "2D6", 3, false, "6D6")]
+    [InlineData(null, "D6+1", 1, false, "D6+1")]
+    [InlineData(null, "see below", 2, false, "2×(see below)")]
+    [InlineData(null, null, 3, true, "3")]
+    [InlineData(null, "D3", 2, true, "2D3")]
+    [InlineData(null, null, 3, false, null)]
+    [InlineData(null, "D6", 0, false, null)]
+    public void ImpactHitFormula_StatesItsCount(int? perModel, string? dice, int frontRank, bool ogreCharge, string? expected)
+    {
+        Assert.Equal(expected, new ImpactHitFormula(perModel, dice, frontRank, ogreCharge).Text);
     }
 }

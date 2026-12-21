@@ -5,18 +5,13 @@ namespace Warhammer.Models.Domain;
 /// to-wound lookups, so the two charts are read and modified the same way.
 /// </summary>
 /// <remarks>
-/// A bare score covers every to-hit cell in both game systems and every to-wound cell in
-/// wap-v2. wap-v3's to-wound chart adds two shapes a plain int cannot carry: a compound
-/// result needing a confirming second die, and outright immunity.
+/// <c>CoreRulesService</c> works out every cell from the formulas in core-rules.json's
+/// <c>rolls</c>. A score of 2 to 6 is a plain requirement, and one below 2 is a 2+. Above 6,
+/// WAR's <c>to-wound</c> chart needs a 6 followed by a confirming D6 scoring the score less 5,
+/// up to its <c>second-roll.to</c> of 11 (6+/6+), past which the roll cannot succeed; its
+/// <c>to-hit-combat</c> chart never needs a second roll, and the service refuses one there.
 ///
-/// From the wap-v3 rulebook (Roll To Wound): "In the boxes where there are two values listed,
-/// this means that in order to successfully score a Wound, you must first roll a 6, followed
-/// by another D6. In situations where the roll might have a modifier to it, this primarily
-/// affects the second roll before the first. For example, a Strength 2 Attack with a +1
-/// modifier treats Toughness 5 as only requiring to roll a 6+ To Wound, rather than a 6+
-/// followed by a 2+."
-///
-/// That makes a chart one ladder, easiest to hardest:
+/// That makes a chart one ladder, easiest to hardest, one rung per point of score:
 /// <c>2+ 3+ 4+ 5+ 6+ 6+/2+ 6+/3+ 6+/4+ 6+/5+ 6+/6+ n/a</c>. A modifier is a step along it,
 /// which is why <see cref="Step"/> spends the second roll before touching the first.
 /// </remarks>

@@ -16,13 +16,13 @@ public class RoundDependentModifierTests
 {
 
     /// <summary>
-    /// wap-v3's spear grants +1 Initiative in the first round of close combat only. Strike
+    /// WAR's spear grants +1 Initiative in the first round of close combat only. Strike
     /// order comes from the pre-built groups, so if those aren't rebuilt the bonus persists.
     /// </summary>
     [Fact]
     public void AFirstRoundInitiativeBonusDoesNotSurviveIntoLaterRounds()
     {
-        var repo = TestHelpers.RepoFor(GameSystems.WapV3);
+        var repo = TestHelpers.RepoFor(GameSystems.War);
         var spear = repo.GetWeapon(CloseCombatWeaponKey.Spear);
 
         Assert.NotNull(spear);
@@ -37,17 +37,14 @@ public class RoundDependentModifierTests
     /// The engine builds one group set for the charge round and one for the rounds after it.
     /// Both must reflect their own context — this is the regression the pre-built groups hid.
     /// </summary>
-    [Theory]
-    [InlineData(GameSystems.WapV2)]
-    [InlineData(GameSystems.WapV3)]
-    public async Task StrikeOrderIsRebuiltWhenTheRoundContextChanges(string systemKey)
+    [Fact]
+    public async Task StrikeOrderIsRebuiltWhenTheRoundContextChanges()
     {
-        var repo = TestHelpers.RepoFor(systemKey);
+        var repo = TestHelpers.RepoFor(GameSystems.War);
         var resolver = new CombatResolver(repo);
 
         // Spearmen (I3, spear) against Saurus Warriors (I1, hand weapon). A spear's Initiative
-        // bonus is first-round-only in wap-v3 and unconditional in wap-v2, so the two systems
-        // should disagree about round 2 and agree about round 1.
+        // bonus is first-round-only, so the spearmen strike later in round 2 than in round 1.
         var spearmen = new UnitConfiguration((await repo.GetUnitsAsync(FactionKey.TheEmpire))
             .First(u => u.Name == "Spearmen")) { ModelCount = 20, Frontage = 5 };
         var saurus = new UnitConfiguration((await repo.GetUnitsAsync(FactionKey.Lizardmen))
@@ -64,23 +61,18 @@ public class RoundDependentModifierTests
         int opening = SpearmenPriority(round1);
         int later = SpearmenPriority(round2);
 
-        if (systemKey == GameSystems.WapV3)
-            Assert.True(opening > later,
-                $"wap-v3 spear should lose its Initiative bonus after round 1 ({opening} then {later})");
-        else
-            Assert.Equal(opening, later);
+        Assert.True(opening > later,
+            $"the spear should lose its Initiative bonus after round 1 ({opening} then {later})");
     }
 
     /// <summary>
     /// A lance's Mighty Blow applies only on the turn it charges. The charge round and the
     /// rounds after it must therefore resolve at different Strength.
     /// </summary>
-    [Theory]
-    [InlineData(GameSystems.WapV2)]
-    [InlineData(GameSystems.WapV3)]
-    public async Task ALanceStopsHittingAtChargeStrengthAfterTheChargeRound(string systemKey)
+    [Fact]
+    public async Task ALanceStopsHittingAtChargeStrengthAfterTheChargeRound()
     {
-        var repo = TestHelpers.RepoFor(systemKey);
+        var repo = TestHelpers.RepoFor(GameSystems.War);
         var knights = new UnitConfiguration((await repo.GetUnitsAsync(FactionKey.Bretonnia))
             .First(u => u.Name == "Knight of the Realm")) { ModelCount = 10, Frontage = 5 };
         var lance = knights.GetSelectedResolvedWeapon();
@@ -108,10 +100,10 @@ public class RoundDependentModifierTests
     [Fact]
     public async Task LaterRoundsGetTheirOwnGroupSet()
     {
-        var repo = TestHelpers.RepoFor(GameSystems.WapV3);
+        var repo = TestHelpers.RepoFor(GameSystems.War);
         var resolver = new CombatResolver(repo);
 
-        // Empire Spearmen (I3, spear) against Bloodletters (I4). wap-v3's spear grants +1
+        // Empire Spearmen (I3, spear) against Bloodletters (I4). WAR's spear grants +1
         // Initiative in the first round only, so the strike order genuinely flips: round one
         // is a 4-vs-4 tie resolved simultaneously, round two has the Bloodletters going first.
         var spearmen = new UnitConfiguration((await repo.GetUnitsAsync(FactionKey.TheEmpire))
@@ -137,7 +129,7 @@ public class RoundDependentModifierTests
     [Fact]
     public async Task ASingleRoundRunNeedsOnlyTheOpeningSet()
     {
-        var repo = TestHelpers.RepoFor(GameSystems.WapV3);
+        var repo = TestHelpers.RepoFor(GameSystems.War);
         var resolver = new CombatResolver(repo);
 
         var spearmen = new UnitConfiguration((await repo.GetUnitsAsync(FactionKey.TheEmpire))
@@ -157,7 +149,7 @@ public class RoundDependentModifierTests
     [Fact]
     public async Task AChargeBonusDoesNotInflateLaterRoundsOfAMultiRoundRun()
     {
-        var repo = TestHelpers.RepoFor(GameSystems.WapV3);
+        var repo = TestHelpers.RepoFor(GameSystems.War);
         var engine = new CombatEngine(repo);
 
         var knights = new UnitConfiguration((await repo.GetUnitsAsync(FactionKey.Bretonnia))

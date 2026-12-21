@@ -4,7 +4,7 @@ Reference for AI agents (and humans) working in this repo. Verified against the 
 
 ## What This Is
 
-A **Blazor WebAssembly (.NET 10)** app that simulates **Warhammer Armies Project (WAP) 9th Edition** tabletop combat using Monte Carlo dice simulation (default 10,000 iterations), plus a full army list builder. All game data lives in static JSON files under `wwwroot/data/`; there is no backend server.
+A **Blazor WebAssembly (.NET 10)** app that simulates **Warhammer Armies Revamped (WAR)** tabletop combat using Monte Carlo dice simulation (default 10,000 iterations), plus a full army list builder. All game data lives in static JSON files under `wwwroot/data/`; there is no backend server. The older Warhammer Armies Project 9th Edition systems, wap-v2 and wap-v3, are still in `GameSystems.All` but switched off.
 
 Four pages:
 
@@ -12,7 +12,7 @@ Four pages:
 |---|---|---|
 | `/` and `/matchup` | `Warhammer/Pages/Matchup.razor` | Two units head-to-head: win %, wounds, combat-resolution breakdown, distributions |
 | `/gauntlet` | `Warhammer/Pages/Gauntlet.razor` | One "subject" unit profiled against a list of opponent matchups |
-| `/builder` | `Warhammer/Pages/Builder.razor` | Army list builder with WAP composition validation, magic items, banners, wizard lores, JSON export/import, LocalStorage autosave |
+| `/builder` | `Warhammer/Pages/Builder.razor` | Army list builder with composition validation, magic items, banners, wizard lores, JSON export/import, LocalStorage autosave |
 | `/roster` | `Warhammer/Pages/Roster.razor` | Printable battle roster for the current list — stats, saves, equipment, rules and points under Characters/Core/Special/Rare headings. Prints via the browser's own Save-as-PDF |
 
 ## Build / Run / Test
@@ -24,14 +24,14 @@ python tools/war-data/fetch.py
 # Run the app (from repo root)
 cd Warhammer && dotnet run          # then open https://localhost:{port}/
 
-# Run tests (640 [Fact]/[Theory] methods over 49 files; 1071 cases once theories expand)
+# Run tests (926 [Fact]/[Theory] methods over 62 files; 1401 cases once theories expand)
 cd Warhammer.Tests && dotnet test
 
 # Build everything
 dotnet build Warhammer/Warhammer.sln
 ```
 
-- **The WAR army data is not committed.** `tools/war-data/fetch.py` (Python 3.10+, standard library only) exports it from warhammer-armies-revamped at the commit in `tools/war-data/pin` into `Warhammer/wwwroot/data/war/` and records that commit in `tools/war-data/.exported`. It downloads typst 0.15.1 itself if that version is not on PATH, and is a fast no-op when the data is already at the pin. `--ref <branch|tag|sha>` exports other upstream data instead. The build fails with a message telling you to rerun it when the data is missing or the pin has moved (and warns while the data comes from a `--ref`).
+- **The WAR data is not committed.** `tools/war-data/fetch.py` (Python 3.10+, standard library only) downloads warhammer-armies-revamped at the commit in `tools/war-data/pin` and takes its army books, the hand-edited `src/<slug>.json` (upstream's `docs/faction-source.md` sets out the format); the converter in `tools/war-data/war_layout/` reads them (`source.py`), turns them into this app's army files (`builder.py`) and checks them (`checks.py`), and fetch.py writes them into `Warhammer/wwwroot/data/war/` beside `core-rules.json`, which it copies byte for byte from upstream's hand-edited `src/core-rules.json` (sections `special-rules`, `magic-items`, `spells`, `troop-types`, `weapons`, `rolls`, `composition`; upstream's `src/template.typ` defines every field). A failed check aborts the fetch with the data folder unchanged. It records the commit and a fingerprint of the converter and `fetch.py` in `tools/war-data/.exported`, and keeps that commit's `src/*.json` in `tools/war-data/.cache/source/<commit>/`, so a re-convert (say, after a converter change) downloads nothing; `--force` re-converts from that cache too, so delete `tools/war-data/.cache/` to download afresh. It is a fast no-op when the data is already at the pin and converted by the current converter. `--ref <branch|tag|sha>` converts other upstream data instead; `--report` prints what the app gets of each army after a conversion. The build fails with a message telling you to rerun it when the data (`manifest.json` or `core-rules.json`) is missing, the pin has moved or a file in `war_layout/` or `fetch.py` changed since the conversion (and warns while the data comes from a `--ref`). `docs/war-faction-files.md` describes the mapping and the checks.
 - Tests are **xUnit** (`[Fact]`/`[Theory]`). (An older doc says MSTest — that is wrong.)
 - Test project: `Warhammer.Tests/`, references the main project directly. `TestHelpers.cs` has shared builders.
 - CI: `.github/workflows/test.yml` builds and tests on pushes to `main` and PRs.
@@ -44,12 +44,11 @@ docker compose up --build           # build locally (docker-compose.override.yml
 ```
 
 - `Dockerfile` has three stages:
-  - **war-data** runs `python tools/war-data/fetch.py` in `python:3.13-slim`, exporting the WAR army files at `tools/war-data/pin`; the script downloads the upstream tarball and typst itself. BuildKit reruns the layer only when `tools/war-data/` (the pin or the script) changes; the export takes under a minute.
-  - **build** copies that export into `data/war/` beside `core-rules.json` and `troop-types.json`, plus the pin and the stamp the build's data guard checks, runs the **whole test suite** against it, then publishes `Warhammer/` with the .NET 10 SDK. The `RUN_TESTS=false` build arg skips the suite; pull-request builds pass it, since `test.yml` already tests the same data.
+  - **war-data** runs `python tools/war-data/fetch.py` in `python:3.13-slim`, converting the WAR army files at `tools/war-data/pin`; the script downloads the upstream tarball itself. BuildKit reruns the layer only when `tools/war-data/` (the pin, the script or the converter) changes; the conversion takes seconds.
+  - **build** copies that conversion, the whole of `data/war/` with `core-rules.json`, plus the pin and the stamp the build's data guard checks, runs the **whole test suite** against it, then publishes `Warhammer/` with the .NET 10 SDK. The `RUN_TESTS=false` build arg skips the suite; pull-request builds pass it, since `test.yml` already tests the same data.
   - **runtime** is `nginx:stable-alpine`. `docker/nginx.conf` sends extension-less paths (client-side routes) to `index.html`, returns 404 for missing files, serves the precompressed `.gz` assets (the unused `.br` files are dropped) and marks every response `no-cache`, so a new deploy is picked up at once.
-- **Refreshing the WAR data:** put the new warhammer-armies-revamped commit in `tools/war-data/pin`, run `python tools/war-data/fetch.py`, run the tests, and commit the pin. The image, CI and every local build then export at the new pin.
-- `tools/war-data/stub_lfs_images.py` turns the tarball's Git LFS pointers (the cover art) into a 1×1 PNG before the export. The export reads only record metadata, so its output stays byte-identical to an export from a full checkout.
-- `.dockerignore` lets only `Warhammer/`, `Warhammer.Tests/`, `docker/` and `tools/war-data/` into the build context, without the exported files in `data/war/`, the stamp or the typst cache, so a local export never enters an image.
+- **Refreshing the WAR data:** put the new warhammer-armies-revamped commit in `tools/war-data/pin`, run `python tools/war-data/fetch.py`, run the tests, and commit the pin. The image, CI and every local build then convert at the new pin. A change to upstream's army book format (`docs/faction-source.md`) needs `war_layout/source.py` to follow it: the fetch fails on a chapter kind, unit field, block, option kind or `special-rules` chapter title it does not know, on a book without exactly one ARMY SPECIAL RULES chapter, on a spell outside a unit's field, and on a key the template did not allow at the pin in any object the reader reads (each option line by its place and kind too), so none is dropped unread; `docs/war-faction-files.md` lists the objects, and the keys allowed but not read.
+- `.dockerignore` lets only `Warhammer/`, `Warhammer.Tests/`, `docker/` and `tools/war-data/` into the build context, without `data/war/`, the stamp or the source cache, so a local conversion never enters an image.
 - `.github/workflows/docker.yml` builds the image (linux/amd64 + arm64) on every PR without pushing or testing it.
   - On `main` it pushes `ghcr.io/<owner>/<repo>:latest` plus `:sha-<short>`.
   - `v*` tags push `:<version>` and `:<major>.<minor>`, but never `:latest`.
@@ -72,7 +71,7 @@ Warhammer/                  # Main Blazor WASM project (also contains Warhammer.
 │   ├── CombatEngine.cs         # Monte Carlo orchestrator; entry point Simulate(...)
 │   ├── CombatResolver.cs       # Single-round resolution; PrepareAttackGroups + ResolveRound
 │   ├── AttackResolver.cs       # To-hit → to-wound → saves; special rule handling (biggest file)
-│   ├── BreakTestResolver.cs    # Break tests (Ld, steadfast, stubborn, ...)
+│   ├── BreakTestResolver.cs    # Break tests (Ld, Steadfast on ranks after the first, Stubborn, ...)
 │   ├── FleeAndPursueResolver.cs
 │   ├── BaseContactCalculator.cs # Geometric models-in-contact math
 │   ├── DiceRoller.cs
@@ -88,28 +87,37 @@ Warhammer/                  # Main Blazor WASM project (also contains Warhammer.
 ├── Services/               # Data loading + army builder services (see below)
 ├── docs/                   # DESIGN/SPEC docs (00-roadmap ... 06-army-builder)
 └── wwwroot/
-    ├── data/{system}/                  # One folder per game system: wap-v2, wap-v3, war
+    ├── data/{system}/                  # One folder per game system: war (enabled); wap-v2, wap-v3 (off)
     │   ├── manifest.json               # Lists the factions available in that system
-    │   ├── core-rules.json             # To-hit/to-wound tables, weapons, armour, rules
-    │   ├── common-magic-items.json
+    │   ├── core-rules.json             # Upstream's format: charts as formulas, weapons, armour,
+    │   │                               #   troop types, composition, common magic items, rules
     │   ├── factions/{faction}.json          # Unit rosters (15 factions in wap-v2, 18 in war)
     │   └── factions/{faction}-extras.json   # Army rules, magic items, lores, upgrades
-    ├── data/war/                       # Warhammer Armies Revamped, laid out like any system. Only
-    │                                   #   core-rules.json and troop-types.json are in git; the rest is
-    │                                   #   exported by export.py in warhammer-armies-revamped, fetched at
-    │                                   #   tools/war-data/pin by tools/war-data/fetch.py (see Build / Run /
-    │                                   #   Test). WarDataTests guards the folder.
+    ├── data/war/                       # Warhammer Armies Revamped: manifest.json, core-rules.json and
+    │                                   #   factions/, none of it in git. tools/war-data/fetch.py converts the
+    │                                   #   army files from warhammer-armies-revamped's army books,
+    │                                   #   its src/<slug>.json at tools/war-data/pin, and copies its
+    │                                   #   src/core-rules.json verbatim (see Build / Run / Test).
+    │                                   #   WarDataTests guards the folder.
+    ├── data/wap-v2/, data/wap-v3/      # Old format (core-rules.json, troop-types.json, composition.json,
+    │                                   #   common-magic-items.json): unread while those systems are off
     ├── data/portrait-manifest.json     # Generated by tools/PortraitFetcher (shared across systems)
     ├── images/units/{faction}/{slug}.webp    # Unit portraits/cards, WebP (wiki-fetched or hand-made, shared)
     └── js/army-builder.js              # JS interop: file download + localStorage
 
 Warhammer.Tests/            # xUnit tests (flat folder, one class per subject)
 docs/                       # DESCRIPTIVE docs of the implementation (overview, structure,
-                            #   combat-engine, data-models, components, limitations)
+                            #   combat-engine, data-models, components, limitations,
+                            #   war-faction-files: the WAR data files and their checks)
 tools/PortraitFetcher/      # Console app: fetches unit portraits from the Total War
                             #   Warhammer fandom wiki API, writes images + manifest
 tools/war-data/             # pin (the warhammer-armies-revamped commit the WAR data is
-                            #   exported at) and fetch.py, which exports it into data/war/
+                            #   converted at) and fetch.py, which takes that commit's
+                            #   src/*.json (cached in .cache/source/<commit>/) and
+                            #   writes data/war/ from them
+    └── war_layout/         # The converter: src/<slug>.json read (source.py) -> data/war/
+                            #   files (builder.py), and the checks every conversion must
+                            #   pass (checks.py)
 ```
 
 ## Architecture
@@ -121,11 +129,11 @@ Data flows **upward**: JSON → Services (load/cache) → Domain models → Calc
 | Service | Lifetime | Role |
 |---|---|---|
 | `GameSystemService` | Scoped | Holds the active game system key (from localStorage at startup); all data URLs go through its `DataPath()`. Switching systems persists the key and forces a full page reload — no cache invalidation anywhere |
-| `CoreRulesService` | Scoped | Loads/caches `core-rules.json`; to-hit/to-wound/armour table lookups |
+| `CoreRulesService` | Scoped | Loads/caches `core-rules.json` and computes its charts from their formulas at load (to-hit, to-wound, save modifier, save); also flattens its text blocks and spells item names and costs as the converter does |
 | `FactionDataService` | Scoped | Loads/caches the system manifest + faction/extras JSON on demand |
-| `IGameDataRepository` → `GameDataRepository` | Scoped | **Preferred facade** — composes the two services above, resolves raw JSON into domain `Weapon`/`Armour`/`Unit` objects, caches per faction. Pages inject this, not the lower services |
+| `IGameDataRepository` → `GameDataRepository` | Scoped | **Preferred facade** — composes the two services above, resolves raw JSON into domain `Weapon`/`Armour`/`Unit` objects (weapons and armour by name), and reads troop types, composition and the common magic items from `core-rules.json`; caches per faction. Pages inject this, not the lower services |
 | `CombatEngine` | Transient | Monte Carlo simulation |
-| `ArmyListValidator` | Singleton | WAP composition rules (percent caps, 0-X per army, duplicates, General/BSB) |
+| `ArmyListValidator` | Singleton | Composition rules (percent caps, 0-X per army, duplicates, General/BSB) |
 | `ArmyListSerializer` | Scoped | ArmyList ↔ JSON DTO (export/import/autosave) |
 | `CollectionSerializer` | Scoped | Collection ↔ JSON DTO; reuses `ArmyListSerializer`'s unit mapping, so a unit reads back the same from either file |
 | `CollectionMatcher` | Singleton | Shares a collection's models out over an army list and says, per unit, what it is short |
@@ -148,11 +156,11 @@ The Calculator layer is **stateless and UI-free** — it takes configured units 
 
 - **Json vs Domain model split is strict.** `Models/Json/` records mirror JSON exactly and contain no logic. `Models/Domain/` wraps them with parsing/computed properties. Don't add `[JsonPropertyName]` business logic hybrids.
 - **String keys → enums at the boundary.** JSON uses kebab-case string keys (`"orcs-and-goblins"`, `"handWeapon"`). Convert via the `*Extensions` classes (`FactionKeyExtensions.ToJsonKey()` / `TryFromJsonKey()`, same pattern for weapons/armour). New factions/weapons need both the enum member and the mapping entry.
-- **Dirty data is expected.** Stat profiles contain `"*"`, `"-"`, and string numbers — handled by `NullableIntConverter`. Unit `options` can be `string[]` or `object[]` — handled by `OptionsListConverter`. Special rules and equipment are free text parsed by regex (`ParsedSpecialRules.Parse`, `ParsedWeaponRules.Parse`, `EquipmentParser`). When parsing fails, prefer "unparsed but displayed" over throwing. Which section and label a unit option gets in the editor (weapons, armour, equipment, mount, upgrades) is decided by `OptionLayout`, never in Razor, so the Builder and the calculator sort gear the same way.
-- **Adding a game system** is a data exercise: create `wwwroot/data/{key}/` (manifest.json + core-rules.json + common-magic-items.json + composition.json + troop-types.json + factions/), then flip that system's `Enabled` flag in `GameSystems.All` (`Models/Domain/GameSystem.cs`). All systems share the nine-stat M/WS/BS/S/T/W/I/A/Ld profile; a system's manifest may list any subset of `FactionKey` values. Saved army lists carry a `system` field (missing = wap-v2) and Builder autosaves are namespaced per system.
-- **Character categories differ per system.** wap-v2 books split characters into `Lords`/`Heroes` (25% caps each); wap-v3 books have a single `Characters` category. All three count toward the combined 35% cap; `UnitCategoryExtensions.IsCharacterCategory()` is the check to use for "is this a character unit".
-- **Troop type figures are per-system data**, in the hand-maintained `wwwroot/data/{system}/troop-types.json`: minimum rank width, supporting attacks (rider, mount and no-split-profile), inherent Impact Hits, Unit Strength and inherent Swiftstride. The Troop Types chapter is prose rather than a ruled table, so the extractor cannot lift it and core-rules.json carries only the descriptive text. `GameDataRepository` throws on a missing row rather than falling back, so a new system that skips the file fails loudly on load. wap-v3 diverges from wap-v2 on supporting attacks for the monstrous types, on mounts (barred entirely), on Cavalry/Monstrous Cavalry Impact Hits (removed) and on Swiftstride (no type grants it).
-- **Composition percentages are per-system data**, in the hand-maintained `wwwroot/data/{system}/composition.json` — *not* core-rules.json, which `extract_core_rules.py` generates and would overwrite. A category absent from the file has no limit of that kind, which is how wap-v3 expresses having no Lords/Heroes sections. A list may carry its own `CompositionOverrides` (a percentage or a flat points figure per limit); `CompositionRules.Resolve` is the one place that decides precedence, and both the validator and the builder's progress bars go through it.
+- **Dirty data is expected.** Stat profiles contain `"*"`, `"-"`, and string numbers — handled by `NullableIntConverter`. Unit `options` can be `string[]` or `object[]` — handled by `OptionsListConverter`. Special rules and equipment are free text parsed by regex (`ParsedSpecialRules.Parse`, `EquipmentParser`). When parsing fails, prefer "unparsed but displayed" over throwing. `ParsedWeaponRules.Parse` is the exception: it reads WAR's structured weapon rules and fails the load on a marked rule it cannot condition. Which section and label a unit option gets in the editor (weapons, armour, equipment, mount, upgrades) is decided by `OptionLayout`, never in Razor, so the Builder and the calculator sort gear the same way.
+- **Adding a game system** is a data exercise: create `wwwroot/data/{key}/` (manifest.json + a `core-rules.json` in upstream's format, as WAR's + factions/), then flip that system's `Enabled` flag in `GameSystems.All` (`Models/Domain/GameSystem.cs`). wap-v2 and wap-v3 are off until their data adopts that format; their old-format files are not read. All systems share the nine-stat M/WS/BS/S/T/W/I/A/Ld profile; a system's manifest may list any subset of `FactionKey` values. Saved army lists carry a `system` field (missing = wap-v2) and Builder autosaves are namespaced per system.
+- **Character categories.** WAR's army files put characters under `Characters` and `Named Characters` (Skaven's under `Lords`), and all of them count toward the one Characters cap in `composition` (35%); WAR sets no Lords or Heroes cap of its own (see Composition limits below). `UnitCategoryExtensions.CharacterCategories` lists every category that holds characters, and `UnitCategoryExtensions.IsCharacterCategory()` is the check to use for "is this a character unit".
+- **Troop type figures are per-system data**, in `core-rules.json`'s `troop-types`: ranks (null where the type forms no ranks, so no rank bonus), supporting attacks (rider, mount and no-split-profile), split profile, the special rules the type grants every model, Unit Strength (a value, or per Wound or per crew) and Line of Sight (with its ridden value), which decides what a Stomp reaches. A model stomps only by its Stomp rule. `GameDataRepository` maps each type by name to `BaseTroopType` and throws, naming core-rules.json, on a type with no member or a member with no type. The granted rules — a Chariot's Impact Hits (D6), a Monster's Terror and Stomp — are merged into `UnitConfiguration.EffectiveSpecialRules`; `UnitStrengthPerModel` works out a model's Unit Strength from its Wounds.
+- **Composition limits are per-system data**, in `core-rules.json`'s `composition`: whole percentages (Characters, Core, Special, Rare, the single-unit cost limit) and the Duplicate Choices chart as formulas on the points bands, which `CompositionRules.DuplicateLimits` computes. WAR has no Lords/Heroes caps. A list may carry its own `CompositionOverrides` (a percentage or a flat points figure per limit); `CompositionRules.Resolve` is the one place that decides precedence, and both the validator and the builder's progress bars go through it.
 - **Faction JSON is generated, not hand-written.** For `war`, the source of truth is the warhammer-armies-revamped repo: fix it there, then move the pin, never here. For wap-v2 and wap-v3, it is the WAP army book PDFs run through the Python extractors in `tools/extractors/` (the PDFs themselves live outside the repo). Fix systematic data issues in the extractors if possible; hand-edits to the JSON can be overwritten by a re-extract. Every option keeps its army book line in `raw`, so a parser fix can be replayed over already-extracted data without the PDFs: `python tools/extractors/reclassify_options.py Warhammer/wwwroot/data` (use `--dry-run` first). The script skips `war`, whose files are exported, not extracted.
 - **Portraits**: run `tools/PortraitFetcher` (console app; supports per-faction and `--dry-run` args) to fetch WebP images from the Total War fandom wiki and regenerate `portrait-manifest.json`. It takes unit names from every system's `wwwroot/data/{system}/factions/{faction}.json`, one per slug, and leaves out character mounts unless the same unit is also listed in another category. `--dry-run` downloads nothing and leaves the manifest alone. It skips files that already exist and rebuilds the manifest by listing the folders, so hand-made unit cards survive a re-run; a new hand-made card goes in as `{slug}.webp` (320×480 WebP) plus its slug in the manifest. `PortraitService.Slugify` must stay in sync with the fetcher's filename slugging. Manual name mismatches go in `tools/PortraitFetcher/portrait-overrides.json`. `PortraitAssetTests` checks that every file is WebP and that the manifest matches the folders. The magic item spots the Armoury window circles on a card live in `wwwroot/data/item-pins.json`, keyed faction → portrait slug → item category, in pixels of the 320×480 card; the PortraitFetcher never touches it, and `ItemPinTests` checks that every entry names a real 2:3 card and stays on it, that byte-identical cards filed under several names carry the same spots, and that in the window's layout every circle stays clear of the boxes, the other items' leader lines and the other circles. The window shows a portrait only when it is card-shaped (2:3, read in the browser when it opens); the smaller wiki portraits (60×130, 120×260) get the drawn placeholder figure instead.
 - **Builder state vs simulation state.** `UnitConfiguration.Loadout` (an `ArmyLoadout`) holds army-builder-only state: custom name, wizard level/lore/spells, magic banner, General/BSB flags, faction upgrade picks. The combat engine never reads `Loadout`. Simulation-relevant choices (model count, weapon, command group, modifiers) live directly on `UnitConfiguration`. The Builder renders `UnitConfigurator` with `ForArmyList`, which leaves out the calculator-only controls (frontage, "Fight with", faction abilities, custom modifiers) and sets `SelectedWeapon` from `ListedWeapon`, the weapon the entry bought.

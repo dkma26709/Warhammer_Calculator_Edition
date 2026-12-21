@@ -192,7 +192,7 @@ public class SaurusGauntletTests
 
         var chaosUnits = await repo.GetUnitsAsync(FactionKey.WarriorsOfChaos);
         var chaosWarriorUnit = chaosUnits.First(u =>
-            u.Name.Equals("Chaos Warriors", StringComparison.OrdinalIgnoreCase));
+            u.Name.Equals("Warriors", StringComparison.OrdinalIgnoreCase));
 
         // ── Collect all non-character infantry opponents ──
         var opponents = new List<(Unit Unit, FactionKey Faction)>();
@@ -207,6 +207,8 @@ public class SaurusGauntletTests
                 if (unit.Name == saurusUnit.Name && fk == FactionKey.Lizardmen) continue;
                 if (unit.Name == blackOrcUnit.Name && fk == FactionKey.OrcsAndGoblins) continue;
                 if (unit.Name == chaosWarriorUnit.Name && fk == FactionKey.WarriorsOfChaos) continue;
+                // Sized by points below: an entry with no cost (the Dogs of War Paychest) is no fighting unit.
+                if (unit.BaseModelCost <= 0) continue;
                 opponents.Add((unit, fk));
             }
         }
@@ -328,7 +330,7 @@ public class SaurusGauntletTests
         await AddCC(FactionKey.TheEmpire, "Greatswords", "Greatswords");
         await AddCC(FactionKey.TombKings, "Tomb Guard", "Tomb Guard");
         await AddCC(FactionKey.VampireCounts, "Grave Guard", "Grave Guard");
-        await AddCC(FactionKey.WarriorsOfChaos, "Chaos Warriors", "Chaos Warriors");
+        await AddCC(FactionKey.WarriorsOfChaos, "Warriors", "Chaos Warriors");
         await AddCC(FactionKey.WarriorsOfChaos, "Chosen", "Chosen");
         await AddCC(FactionKey.WoodElves, "Wildwood Rangers", "Wildwood Rangers");
         await AddCC(FactionKey.WoodElves, "Wardancers", "Wardancers");
