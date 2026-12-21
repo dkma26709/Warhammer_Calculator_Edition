@@ -186,32 +186,34 @@ baseS = PrimaryProfile.S
 weaponS = ParseWeaponStrength(weapon.Strength, baseS)
   -> "As user" = baseS, "+1" = baseS+1, "3" = 3
 
-Mighty Blow (first round only):
+Mighty Blow (first round only), in ApplyMightyBlow:
   unitMB = SpecialRules.MightyBlow ?? 0
   weaponMB = (determined by AttackResolver, see below)
-  effectiveMB = max(unitMB, weaponMB)   <- highest wins, don't stack
-  if combatRound == 1: S += effectiveMB
+  if combatRound == 1: S += unitMB + weaponMB   <- cumulative, as the rule says
+  if charging and Thunderous Charge: S += 2
+  if charging and Tusker Charge:     S += 1
 
 Mount attacks: use mount's S directly, no weapon modifiers.
 ```
 
 #### Weapon Mighty Blow conditional logic
 
-**File**: `Calculator/AttackResolver.cs`, lines 76-93
+**File**: `Calculator/AttackResolver.cs` — `ComputeEffectiveStrength()`
 
 ```
 weaponMB = weaponRules.MightyBlow (e.g., Spear: 1, Great Weapon: 1, Flail: 2)
 
-applyWeaponMB = weaponRules.MightyBlowCondition switch:
+applyWeaponMB = ParsedWeaponRules.Holds(weaponRules.MightyBlowCondition):
     WhenCharging     => isCharging       (lances)
     WhenBeingCharged => isBeingCharged   (spears/pikes)
+    FirstRound       => combatRound == 1
     Always           => true             (flails, great weapons)
 
-if MightyBlowExcludesLightTargets && target is Infantry/LargeInfantry/Swarms/Shrine:
+if MightyBlowExcludesLightTargets && target is Infantry/Swarms/Shrine:
     applyWeaponMB = false              (spear/pike restriction)
 ```
 
-Condition is determined from weapon notes: "the model charges" → WhenCharging (lances), "charged to its front" → WhenBeingCharged (spears/pikes). Asterisk on the rule text triggers condition lookup.
+Condition is determined per marked rule: a rule its `marks` give n asterisks takes the condition of the footnote that starts with exactly n asterisks: "the model charges" → WhenCharging (lances), "charged to its front" → WhenBeingCharged (spears/pikes), "first round of close combat" → FirstRound. An unmarked rule always applies; a marked one whose footnote is missing or states none of these fails the load.
 
 ### 4e. Rolling to Hit
 
@@ -456,14 +458,13 @@ The side with higher CR wins the round. Difference = attacker CR - defender CR.
 |---|---|---|---|
 | Initiative Mod (+/-N) | Yes | Yes | Applied in BuildAttackGroups |
 | Extra Attacks (+N) | Yes | Yes | Added to base attacks |
-| Mighty Blow (X) | Yes | Yes | Highest of weapon/unit MB |
+| Mighty Blow (X) | Yes | Yes | Weapon and unit MB add together (cumulative) |
 | Fight in Extra Ranks | Yes | Yes | Best of weapon/unit FiER |
 | Parry (X+) | Yes | Yes | Weapon Parry checked; shield/buckler Parry requires hand weapon |
 | Requires Two Hands | Yes | **No** | Parsed but no equipment restriction enforced |
-| ChargedToFrontInitiativeBonus | Yes | Yes | Spear/Pike: +1 extra I when being charged |
-| InitiativeModCondition | Yes | Yes | `WeaponCondition` enum: Always / WhenCharging / WhenBeingCharged |
+| InitiativeModCondition | Yes | Yes | `WeaponCondition` enum: Always / WhenCharging / WhenBeingCharged / FirstRound; spear, pike, polearm = FirstRound |
 | MightyBlowCondition | Yes | Yes | Same enum; lances = WhenCharging, spears = WhenBeingCharged |
-| MightyBlowExcludesLightTargets | Yes | Yes | Spear/Pike: MB skips Infantry, Large Infantry, Swarms, Shrines |
+| MightyBlowExcludesLightTargets | Yes | Yes | Spear/Pike: MB skips Infantry, Swarms, Shrines |
 
 ---
 
@@ -515,7 +516,7 @@ All bugs identified during both audit rounds have been fixed. This section is pr
 
 **Severity**: Medium
 **Root cause**: Spear/Pike notes state "Mighty Blow does not apply towards Infantry, Large Infantry, Swarms and Shrines" but no check existed.
-**Fix**: Added `MightyBlowExcludesLightTargets` flag to `ParsedWeaponRules`, parsed from weapon notes. `AttackResolver` skips weapon MB when target is Infantry, Large Infantry, Swarms, or Shrines.
+**Fix**: Added `MightyBlowExcludesLightTargets` flag to `ParsedWeaponRules`, parsed from weapon notes. `AttackResolver` skips weapon MB when target is Infantry, Swarms, or Shrines (WAR's note names these three; the app has no Large Infantry type).
 
 ---
 

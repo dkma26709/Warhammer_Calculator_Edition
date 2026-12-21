@@ -6,6 +6,8 @@ All game data comes from WAP PDFs via Python extractors. The app reads JSON file
 
 **Source of truth**: WAP PDFs → Python extractors → JSON files → Blazor app
 
+> **Note (WAR):** WAR's `core-rules.json` is not the format below. It is warhammer-armies-revamped's own `src/core-rules.json`, copied verbatim by `tools/war-data/fetch.py`, in upstream's format (charts as formulas, troop types, composition and the common magic items in it; upstream's `src/template.typ` defines every field), and it replaces the separate `troop-types.json`, `composition.json` and `common-magic-items.json`. The app reads only that format; wap-v2 and wap-v3, whose files are still the format below, are switched off. See `docs/war-faction-files.md` and AGENTS.md.
+
 ## File Inventory
 
 ### Core Rules
@@ -90,8 +92,8 @@ wwwroot/data/
   },
 
   // Prose only — the descriptive text from the Troop Types chapter, keyed by heading.
-  // The engine reads NONE of this. The figures it needs live in troop-types.json (below),
-  // because the chapter is prose rather than a ruled table and cannot be extracted.
+  // The engine reads NONE of this. These old-format systems kept their figures in
+  // troop-types.json (below); WAR's are core-rules.json's own troop-types section.
   "troopTypes": {
     "ranks": { "name": "RANKS", "description": "A unit of Infantry is required to be five or more models wide..." },
     "supportingAttacks": { "name": "SUPPORTING ATTACKS", "description": "An Infantry model may make up to one supporting attack..." },
@@ -101,10 +103,11 @@ wwwroot/data/
 }
 ```
 
-### `troop-types.json` (hand-maintained, per system)
+### `troop-types.json` (wap-v2 and wap-v3 only; unread)
 
-The combat-relevant troop type figures, which differ between editions. Not generated — see
-`AGENTS.md` and `docs/03-combat-rules.md` for the values and the divergences.
+The wap-v2 and wap-v3 books' combat-relevant troop type figures, hand-maintained, which nothing
+reads while those systems are off. WAR has no such file: its troop types are the `troop-types`
+section of its `core-rules.json` — see `AGENTS.md` and `docs/03-combat-rules.md`.
 
 ```jsonc
 {
@@ -126,9 +129,9 @@ The combat-relevant troop type figures, which differ between editions. Not gener
 }
 ```
 
-Deserialized to `TroopTypesData`; `GameDataRepository.ResolveTroopTypesAsync` requires a row for
-every `BaseTroopType` and throws naming the system and the missing key, so a new system that
-skips the file fails on load rather than silently inheriting another edition's numbers.
+`GameDataRepository` maps core-rules.json's `troop-types` by name to `BaseTroopType` and throws,
+naming core-rules.json and the system, on a type with no member or a member with no type, so a
+new system fails on load rather than silently inheriting another type's numbers.
 
 ### {faction}.json (Unit Data)
 
@@ -779,4 +782,4 @@ These patterns exist in the real data and must be handled:
 4. **Crew field dual use**: Sometimes structured (`"5 Skinks (Lizardman, Skink)"`) and sometimes free text (Maneater's long paragraph). For iteration 1, the crew field is informational only — not parsed for combat.
 5. **Mount field format**: `"Warhorse (Animal)"` — mount name followed by race tag in parentheses. The mount name should match a profile name in the profiles array.
 6. **Category values**: Mostly `"Lords"`, `"Heroes"`, `"Core"`, `"Special"`, `"Rare"`, but also `"Named Characters"` for some factions.
-7. **Weapon-specific notes in specialRules on weapons**: Weapon entries have `specialRules` text like `"+1 Initiative, Fight in Extra Ranks (1), Mighty Blow (1)*"` — the `*` indicates "first round of combat only". Parse the rules but note the asterisk modifier.
+7. **Weapon-specific notes in specialRules on weapons**: Weapon entries have `specialRules` text like `"+1 Initiative, Fight in Extra Ranks (1), Mighty Blow (1)*"`. The `*` ties a rule to the footnote in `notes` that states when it applies; it does not itself mean "first round". This is the legacy string; WAR's `core-rules.json` lists each weapon's rules (`"Initiative (+1)"`, `"Attacks (+1)"`) with a `marks` count per rule, which `ParsedWeaponRules.Parse` reads (see `05-combat-system-audit.md`).

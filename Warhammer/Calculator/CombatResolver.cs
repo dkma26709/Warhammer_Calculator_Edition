@@ -60,8 +60,8 @@ public class CombatResolver
     {
         int origAttModels = attacker.ModelCount;
         int origDefModels = defender.ModelCount;
-        var attackerState = new CombatUnitState(attacker.ModelCount, attacker.PrimaryProfile.W ?? 1);
-        var defenderState = new CombatUnitState(defender.ModelCount, defender.PrimaryProfile.W ?? 1);
+        var attackerState = new CombatUnitState(attacker.ModelCount, attacker.BestW);
+        var defenderState = new CombatUnitState(defender.ModelCount, defender.BestW);
 
         try
         {
@@ -140,6 +140,11 @@ public class CombatResolver
             int stepAttackerWounds = 0;
             int stepDefenderWounds = 0;
 
+            // Allocation cursors: each unit's casualties as this step's attacks land on it, so a
+            // later group causes no more wounds than an earlier one left the unit.
+            var attackerCursor = attackerState;
+            var defenderCursor = defenderState;
+
             // Resolve all groups at this initiative simultaneously
             while (gi < groups.Count && groups[gi].Priority == currentPriority)
             {
@@ -153,13 +158,14 @@ public class CombatResolver
                 if (group.IsAttackerSide && defenderState.CurrentModelCount <= 0) continue;
                 if (!group.IsAttackerSide && attackerState.CurrentModelCount <= 0) continue;
 
+                ref var targetCursor = ref group.IsAttackerSide ? ref defenderCursor : ref attackerCursor;
                 var weapon = group.Weapon ?? _repo.GetHandWeapon();
                 var result = _attackResolver.ResolveAttacks(
                     group.Unit, group.Opponent, weapon, context,
                     group.IsMountAttack, group.IsAttackerSide,
                     group.CachedWeaponRules, group.CachedDefenderParry,
-                    rng,
-                    group.CachedDefenderBaseArmour, group.CachedEffectiveDefenderI);
+                    rng, ref targetCursor,
+                    group.CachedDefenderBaseArmour, group.CachedEffectiveDefenderI, group.Initiative);
 
                 if (group.IsAttackerSide)
                     stepAttackerWounds += result.UnsavedWounds;
@@ -167,7 +173,7 @@ public class CombatResolver
                     stepDefenderWounds += result.UnsavedWounds;
             }
 
-            // Cap wounds at remaining HP and apply casualties from this initiative step
+            // Apply this step's casualties, which come to where the allocation cursors stopped
             int cappedAtt = Math.Min(stepAttackerWounds, defenderState.TotalRemainingHP);
             int cappedDef = Math.Min(stepDefenderWounds, attackerState.TotalRemainingHP);
 
@@ -186,7 +192,7 @@ public class CombatResolver
         attacker.ModelCount = attackerState.CurrentModelCount;
         defender.ModelCount = defenderState.CurrentModelCount;
 
-        if (attacker.EffectiveSpecialRules.Deathblow && attModelsKilledInMelee > 0)
+        if (attacker.FighterRules.Deathblow && attModelsKilledInMelee > 0)
         {
             int deathblowWounds = ResolveDeathblows(attacker, defender, attModelsKilledInMelee, context, rng);
             int capped = Math.Min(deathblowWounds, defenderState.TotalRemainingHP);
@@ -195,7 +201,7 @@ public class CombatResolver
             defender.ModelCount = defenderState.CurrentModelCount;
         }
 
-        if (defender.EffectiveSpecialRules.Deathblow && defModelsKilledInMelee > 0)
+        if (defender.FighterRules.Deathblow && defModelsKilledInMelee > 0)
         {
             int deathblowWounds = ResolveDeathblows(defender, attacker, defModelsKilledInMelee, context, rng);
             int capped = Math.Min(deathblowWounds, attackerState.TotalRemainingHP);
@@ -231,15 +237,19 @@ public class CombatResolver
         int attackerCR = attackerBreakdown.Total();
         int defenderCR = defenderBreakdown.Total();
 
-        // Musician tiebreaker
+        // Musician tiebreaker, from a unit with models left
+        bool attackerWipedOut = attackerState.CurrentModelCount <= 0;
+        bool defenderWipedOut = defenderState.CurrentModelCount <= 0;
+        bool attackerMusician = attacker.HasMusician && !attackerWipedOut;
+        bool defenderMusician = defender.HasMusician && !defenderWipedOut;
         if (attackerCR == defenderCR)
         {
-            if (attacker.HasMusician && !defender.HasMusician)
+            if (attackerMusician && !defenderMusician)
             {
                 attackerBreakdown.MusicianBonus = 1;
                 attackerCR += 1;
             }
-            else if (defender.HasMusician && !attacker.HasMusician)
+            else if (defenderMusician && !attackerMusician)
             {
                 defenderBreakdown.MusicianBonus = 1;
                 defenderCR += 1;
@@ -253,8 +263,23 @@ public class CombatResolver
             AttackerCombatRes = attackerCR,
             DefenderCombatRes = defenderCR,
             AttackerBreakdown = attackerBreakdown,
-            DefenderBreakdown = defenderBreakdown
+            DefenderBreakdown = defenderBreakdown,
+            Winner = RoundWinnerOf(attackerWipedOut, defenderWipedOut, attackerCR, defenderCR)
         };
+    }
+
+    /// <summary>
+    /// WIPEOUT: a side wiped out loses whatever the score, and both wiped out is a draw; otherwise
+    /// the higher combat result wins.
+    /// </summary>
+    public static RoundWinner RoundWinnerOf(bool attackerWipedOut, bool defenderWipedOut, int attackerCR, int defenderCR)
+    {
+        if (attackerWipedOut || defenderWipedOut)
+            return attackerWipedOut && defenderWipedOut ? RoundWinner.Draw
+                : attackerWipedOut ? RoundWinner.Defender : RoundWinner.Attacker;
+        return attackerCR > defenderCR ? RoundWinner.Attacker
+            : attackerCR < defenderCR ? RoundWinner.Defender
+            : RoundWinner.Draw;
     }
 
     // ─── Attack Groups ─────────────────────────────────────────────
@@ -272,15 +297,16 @@ public class CombatResolver
     }
 
     /// <summary>
-    /// The Initiative a unit's rider strikes at: its weapon's modifiers apply, except to a
-    /// Swordmaster, who keeps its profile Initiative.
+    /// The Initiative a unit's rider strikes at, its fighter's (<see cref="UnitConfiguration.FighterProfile"/>) with the
+    /// modifiers' Initiative bonus: its weapon's modifiers apply, except to a Swordmaster, who keeps its profile Initiative.
     /// </summary>
     public static int RiderInitiative(UnitConfiguration unit, ParsedWeaponRules weaponRules,
         bool isCharging, bool isBeingCharged, int combatRound)
     {
-        int baseI = unit.PrimaryProfile.I ?? 1;
-        return unit.EffectiveSpecialRules.Swordmaster
-            ? baseI
+        int baseI = (unit.FighterProfile.I ?? 1) + (unit.AggregateModifier.InitiativeBonus ?? 0);
+        // At least I1, as the weapon's modifiers leave it: a penalty cannot take a Swordmaster below.
+        return unit.FighterRules.Swordmaster
+            ? Math.Max(1, baseI)
             : weaponRules.ApplyToInitiative(baseI, isCharging, isBeingCharged, combatRound);
     }
 
@@ -290,9 +316,9 @@ public class CombatResolver
         var groups = new List<AttackGroup>(4);
 
         AddRiderGroup(groups, attacker, defender, isAttackerSide: true, context);
-        AddMountGroup(groups, attacker, defender, isAttackerSide: true);
+        AddMountGroup(groups, attacker, defender, isAttackerSide: true, context);
         AddRiderGroup(groups, defender, attacker, isAttackerSide: false, context);
-        AddMountGroup(groups, defender, attacker, isAttackerSide: false);
+        AddMountGroup(groups, defender, attacker, isAttackerSide: false, context);
 
         groups.Sort((a, b) => b.Priority.CompareTo(a.Priority));
 
@@ -308,16 +334,11 @@ public class CombatResolver
 
         bool isCharging = context.IsCharging(isAttackerSide);
         bool isBeingCharged = context.IsHoldingAgainstCharge(isAttackerSide);
-        var unitRules = unit.EffectiveSpecialRules;
+        var unitRules = unit.FighterRules;
         int effectiveI = RiderInitiative(unit, weaponRules, isCharging, isBeingCharged, context.CombatRound);
 
         int defenderParry = _attackResolver.ComputeDefenderParry(opponent, unit, weapon, weaponRules, context, isAttackerSide);
         int defenderBaseArmour = _attackResolver.ComputeBaseArmour(opponent);
-
-        // Pre-compute defender effective initiative
-        var defWeapon = ResolveWeapon(opponent, _repo);
-        int defenderEffI = RiderInitiative(opponent, defWeapon.Rules,
-            context.IsCharging(!isAttackerSide), context.IsHoldingAgainstCharge(!isAttackerSide), context.CombatRound);
 
         groups.Add(new AttackGroup
         {
@@ -332,14 +353,15 @@ public class CombatResolver
             CachedWeaponRules = weaponRules,
             CachedDefenderParry = defenderParry,
             CachedDefenderBaseArmour = defenderBaseArmour,
-            CachedEffectiveDefenderI = defenderEffI
+            CachedEffectiveDefenderI = OpponentInitiative(opponent, isAttackerSide, context)
         });
     }
 
     private void AddMountGroup(List<AttackGroup> groups,
-        UnitConfiguration unit, UnitConfiguration opponent, bool isAttackerSide)
+        UnitConfiguration unit, UnitConfiguration opponent, bool isAttackerSide, CombatContext context)
     {
-        if (unit.MountProfile == null || !unit.TroopType.HasSplitProfile) return;
+        // A crew that fights in its body's place has already fought as the rider.
+        if (!unit.HasMount || unit.CrewFightsAsRider) return;
 
         groups.Add(new AttackGroup
         {
@@ -348,15 +370,21 @@ public class CombatResolver
             Weapon = null,
             IsMountAttack = true,
             IsAttackerSide = isAttackerSide,
-            Initiative = unit.MountProfile.I ?? 1,
-            HasASF = false,
-            HasASL = false,
+            Initiative = unit.MountProfile!.I ?? 1,
+            // WAR's Cavalry notes: a rider's Always Strikes First is not its mount's; Always Strikes Last is the whole model's.
+            HasASF = unit.MountSpecialRules.AlwaysStrikesFirst,
+            HasASL = unit.EffectiveSpecialRules.AlwaysStrikesLast || unit.MountSpecialRules.AlwaysStrikesLast,
             CachedWeaponRules = null,
             CachedDefenderParry = 7,
             CachedDefenderBaseArmour = _attackResolver.ComputeBaseArmour(opponent),
-            CachedEffectiveDefenderI = opponent.PrimaryProfile.I ?? 1
+            CachedEffectiveDefenderI = OpponentInitiative(opponent, isAttackerSide, context)
         });
     }
+
+    // The Initiative the opponent's rider strikes at, which the attacker's re-rolls compare with.
+    private int OpponentInitiative(UnitConfiguration opponent, bool isAttackerSide, CombatContext context) =>
+        RiderInitiative(opponent, ResolveWeapon(opponent, _repo).Rules,
+            context.IsCharging(!isAttackerSide), context.IsHoldingAgainstCharge(!isAttackerSide), context.CombatRound);
 
     /// <summary>
     /// Resolve a unit's selected weapon to a domain Weapon object.
@@ -382,25 +410,31 @@ public class CombatResolver
         int slainCount, CombatContext context, Random rng)
     {
         var targetRules = target.EffectiveSpecialRules;
-        var deathblowerRules = deathblower.EffectiveSpecialRules;
+        var deathblowerRules = deathblower.FighterRules;
 
         int targetWS = target.BestWS;
         if (targetRules.Minus1WSToAttackers)
             targetWS = Math.Max(1, targetWS + 1);
-        int toHitNeeded = _repo.GetToHitRequirement(deathblower.PrimaryProfile.WS ?? 1, targetWS).FirstRoll ?? 6;
+        int toHitNeeded = _repo.GetToHitRequirement(deathblower.FighterProfile.WS ?? 1, targetWS).FirstRoll ?? 6;
         if (targetRules.Minus1ToBeHit)
             toHitNeeded = Math.Min(toHitNeeded + 1, 6);
-        int strength = deathblower.PrimaryProfile.S ?? 3;
+        int strength = deathblower.FighterProfile.S ?? 3;
         var toWoundNeeded = _repo.GetToWoundRequirement(strength, target.BestT);
         int strengthMod = _repo.GetArmourSaveModifier(strength);
 
         if (!toWoundNeeded.CanSucceed) return 0;
         int defBaseArmour = _attackResolver.ComputeBaseArmour(target);
 
-        int wardVal = targetRules.WardSave ?? 7;
-        int regenVal = targetRules.Regeneration ?? 7;
-        bool flaming = deathblowerRules.FlamingAttacks;
-        int ward = flaming ? wardVal : Math.Min(wardVal, regenVal);
+        // DEATHBLOW: "a single Attack back", an ordinary close combat attack, so its invulnerable saves are melee's, combined.
+        bool magical = deathblowerRules.HasMagicalAttacks || deathblower.MagicWeaponMakesAttacksMagical;
+        int wardVal = AttackResolver.MagicalWardAgainst(targetRules, magical);
+        bool flamingNegatesRegen = deathblowerRules.FlamingAttacks && !targetRules.ImmunityFlamingAttacks;
+        int regenVal = flamingNegatesRegen ? 7 : targetRules.Regeneration ?? 7;
+        int parryVal = _attackResolver.ComputeDefenderParry(target, strength);
+        // Struck as the model is slain, never before the target: Elven Grace's Dodge (6+) applies, as against a Stomp.
+        bool strikesFirst = deathblowerRules.AlwaysStrikesFirst && !deathblowerRules.AlwaysStrikesLast;
+        int dodgeVal = AttackResolver.DodgeAgainst(targetRules, strikesFirst, afterTheTargetStrikes: true);
+        int ward = InvulnerableSave.Combine(wardVal, regenVal, parryVal, dodgeVal);
 
         int wounds = 0;
         for (int i = 0; i < slainCount; i++)
@@ -423,50 +457,45 @@ public class CombatResolver
 
     // ─── Stomps ────────────────────────────────────────────────────
 
+    /// <summary>
+    /// Stomps: one by each fighting-rank model with the Stomp special rule, the hits its rule's
+    /// brackets give (a roll made for each model), against a unit whose Line of Sight is 1 or
+    /// less — 3 or less when the stomper is a Monster — at the Strength of the model's body, a
+    /// ridden monster's rather than its rider's. None from a unit with no models left.
+    /// </summary>
     private int ResolveStomp(UnitConfiguration stomper, UnitConfiguration target,
         CombatContext context, Random rng, int targetBaseArmour = -1)
     {
-        bool canStomp = stomper.TroopType.BaseType is
-            BaseTroopType.MonstrousInfantry or BaseTroopType.MonstrousBeasts or
-            BaseTroopType.MonstrousCavalry or BaseTroopType.Monster;
-        if (!canStomp) return 0;
-
-        bool targetEligible = target.TroopType.BaseType is
-            BaseTroopType.Infantry or BaseTroopType.LargeInfantry or
-            BaseTroopType.WarBeasts or BaseTroopType.Swarms;
-        if (!targetEligible) return 0;
+        int stompers = stomper.ModelsInFrontRank;
+        if (stompers <= 0) return 0;
 
         var stomperRules = stomper.EffectiveSpecialRules;
+        if (!stomperRules.Stomp.HasValue && stomperRules.StompRoll == null) return 0;
+
+        int reach = stomper.TroopType.BaseType == BaseTroopType.Monster ? 3 : 1;
+        if (target.LineOfSight > reach) return 0;
+
         var targetRules = target.EffectiveSpecialRules;
 
-        int stompHits;
-        if (stomperRules.Stomp.HasValue)
-            stompHits = stomperRules.Stomp.Value;
-        else if (stomperRules.StompRoll != null)
-            stompHits = DiceRoller.Roll(stomperRules.StompRoll, rng);
-        else
-            stompHits = stomper.TroopType.BaseType == BaseTroopType.Monster
-                ? DiceRoller.Roll("D6", rng) : 1;
+        // STOMP: "A model with this special rule can make a Stomp".
+        int stompHits = 0;
+        for (int m = 0; m < stompers; m++)
+            stompHits += stomperRules.Stomp ?? DiceRoller.Roll(stomperRules.StompRoll!, rng);
 
-        int strength = stomper.PrimaryProfile.S ?? 3;
-        if (context.CombatRound == 1 && stomperRules.MightyBlow.HasValue)
-            strength += stomperRules.MightyBlow.Value;
+        // The Stomp is the monster's, which its troop type grants: Imrik stomps at his Star Dragon's S7.
+        int strength = stomper.BodyProfile.S ?? stomper.PrimaryProfile.S ?? 3;
+        // The body's own rules arm it, not a rider's: Azhag's Mighty Blow is not his Skullmuncha's.
+        var bodyRules = stomper.BodyRules;
+        if (context.CombatRound == 1 && bodyRules.MightyBlow.HasValue)
+            strength += bodyRules.MightyBlow.Value;
 
         var toWoundNeeded = _repo.GetToWoundRequirement(strength, target.BestT);
         int strengthMod = _repo.GetArmourSaveModifier(strength);
 
         if (!toWoundNeeded.CanSucceed) return 0;
 
-        bool flamingStomp = stomperRules.FlamingAttacks;
-        int wardVal = targetRules.WardSave ?? 7;
-        int regenVal = targetRules.Regeneration ?? 7;
-        int ward = flamingStomp ? wardVal : Math.Min(wardVal, regenVal);
-
-        if (targetRules.Ethereal)
-        {
-            int etherealWard = stomperRules.MagicalAttacks ? 7 : 2;
-            ward = Math.Min(ward, etherealWard);
-        }
+        // FLAMING ATTACKS: "special attacks are unaffected", and a STOMP takes none of the model's attack rules.
+        int ward = AttackResolver.SpecialAttackSave(targetRules, flaming: false, afterTheTargetStrikes: true);
 
         int baseArmour = targetBaseArmour >= 0 ? targetBaseArmour : _attackResolver.ComputeBaseArmour(target);
 
@@ -494,6 +523,10 @@ public class CombatResolver
     {
         bool isCharging = context.IsCharging(isAttacker);
 
+        // A unit with no models left scores only the wounds it dealt.
+        if (unit.ModelCount <= 0)
+            return new MutableBreakdown { Wounds = woundsDealt };
+
         var unitRules = unit.EffectiveSpecialRules;
         var opponentRules = opponent.EffectiveSpecialRules;
 
@@ -515,8 +548,8 @@ public class CombatResolver
             // both routes to that: the rule stated on the entry, and causing Fear itself.
             if (!opponentRules.ImmunityFear)
             {
-                int unitUS = unit.ModelCount * unit.TroopType.UnitStrength;
-                int oppUS = opponent.ModelCount * opponent.TroopType.UnitStrength;
+                int unitUS = unit.ModelCount * unit.UnitStrengthPerModel;
+                int oppUS = opponent.ModelCount * opponent.UnitStrengthPerModel;
                 fearBonus = unitUS >= 2 * oppUS ? 2 : 1;
             }
         }
@@ -524,7 +557,7 @@ public class CombatResolver
         return new MutableBreakdown
         {
             Wounds = woundsDealt,
-            RankBonus = unit.RankBonus,
+            RankBonus = unit.RankBonusFor(isCharging),
             StandardBearer = unit.HasStandardBearer ? 1 : 0,
             ChargeBonus = isCharging ? 1 : 0,
             FearBonus = fearBonus

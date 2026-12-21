@@ -3,8 +3,8 @@ using Warhammer.Models.Domain;
 namespace Warhammer.Tests;
 
 /// <summary>
-/// The combat-chart ladder: 2+ 3+ 4+ 5+ 6+ 6+/2+ 6+/3+ 6+/4+ 6+/5+ 6+/6+ n/a. Both to-hit
-/// charts are entirely plain scores; only wap-v3's to-wound chart reaches the compound rungs.
+/// The combat-chart ladder: 2+ 3+ 4+ 5+ 6+ 6+/2+ 6+/3+ 6+/4+ 6+/5+ 6+/6+ n/a. WAR's to-wound
+/// chart reaches the compound rungs; its to-hit chart for close combat never does.
 /// </summary>
 public class RollRequirementTests
 {
