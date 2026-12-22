@@ -105,6 +105,31 @@ public class ArmyListSerializer
 
     // ─── Import ──────────────────────────────────────────────────
 
+    /// <summary>
+    /// The faction a saved list belongs to, so its data can be loaded before the list is read:
+    /// <see cref="DeserializeAsync"/> drops the faction upgrades of a list whose extras are missing.
+    /// </summary>
+    /// <param name="json">The saved list.</param>
+    /// <param name="faction">The faction it names.</param>
+    /// <returns>False when it names none the current system has; reading it then says why.</returns>
+    public bool TryReadFaction(string json, out FactionKey faction)
+    {
+        faction = default;
+        ArmyListDto? dto;
+        try
+        {
+            dto = JsonSerializer.Deserialize<ArmyListDto>(json, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+
+        return dto is not null
+            && FactionKeyExtensions.TryFromJsonKey(dto.Faction, out faction)
+            && _repo.AllFactions.Contains(faction);
+    }
+
     public async Task<ImportResult> DeserializeAsync(string json)
     {
         var warnings = new List<string>();

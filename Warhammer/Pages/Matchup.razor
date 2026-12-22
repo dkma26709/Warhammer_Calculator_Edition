@@ -10,6 +10,8 @@
 @using Warhammer.Calculator
 
 @inject IGameDataRepository Repo
+@inject FactionPicker AttackerFaction
+@inject FactionPicker DefenderFaction
 @inject CombatEngine CombatEngine
 @inject PortraitService Portraits
 @inject EffectiveStatsCalculator StatsCalculator
@@ -19,6 +21,8 @@
     var attackerStats = AttackerStats;
     var defenderStats = DefenderStats;
 }
+
+<ErrorAlert Message="@_loadError" />
 
 <section class="wr-hero" aria-label="The matchup">
     <UnitHero Label="Attacker" Side="attacker"
@@ -139,6 +143,9 @@
     // --- Common magic items (loaded once) ---
     private IReadOnlyList<MagicItemEntry>? _commonMagicItems;
 
+    /// <summary>Why the last faction picked could not be loaded.</summary>
+    private string? _loadError;
+
     protected override async Task OnInitializedAsync()
     {
         await Repo.EnsureLoadedAsync();
@@ -149,20 +156,32 @@
     // --- Attacker events ---
     private async Task OnAttackerFactionSelected(string factionKey)
     {
+        _loadError = null;
         _attackerFactionKey = factionKey;
+        _attackerFactionUnits = null;
+        _attackerExtras = null;
         _attackerUnit = null;
         _attackerConfig = null;
         ClearResults();
 
-        if (!string.IsNullOrEmpty(factionKey) && FactionKeyExtensions.TryFromJsonKey(factionKey, out var fk))
+        if (string.IsNullOrEmpty(factionKey) || !FactionKeyExtensions.TryFromJsonKey(factionKey, out FactionKey faction))
         {
-            _attackerFactionUnits = await Repo.GetUnitsAsync(fk);
-            _attackerExtras = await Repo.GetFactionExtrasAsync(fk);
+            AttackerFaction.Cancel();
+            return;
         }
-        else
+
+        switch (await AttackerFaction.LoadAsync(faction))
         {
-            _attackerFactionUnits = null;
-            _attackerExtras = null;
+            case FactionLoadFailed failed:
+                // Back to no faction, so the same one can be picked again.
+                _attackerFactionKey = "";
+                _loadError = $"{failed.Reason}.";
+                break;
+
+            case FactionLoaded loaded:
+                _attackerFactionUnits = loaded.Units;
+                _attackerExtras = loaded.Extras;
+                break;
         }
     }
 
@@ -182,20 +201,32 @@
     // --- Defender events ---
     private async Task OnDefenderFactionSelected(string factionKey)
     {
+        _loadError = null;
         _defenderFactionKey = factionKey;
+        _defenderFactionUnits = null;
+        _defenderExtras = null;
         _defenderUnit = null;
         _defenderConfig = null;
         ClearResults();
 
-        if (!string.IsNullOrEmpty(factionKey) && FactionKeyExtensions.TryFromJsonKey(factionKey, out var fk))
+        if (string.IsNullOrEmpty(factionKey) || !FactionKeyExtensions.TryFromJsonKey(factionKey, out FactionKey faction))
         {
-            _defenderFactionUnits = await Repo.GetUnitsAsync(fk);
-            _defenderExtras = await Repo.GetFactionExtrasAsync(fk);
+            DefenderFaction.Cancel();
+            return;
         }
-        else
+
+        switch (await DefenderFaction.LoadAsync(faction))
         {
-            _defenderFactionUnits = null;
-            _defenderExtras = null;
+            case FactionLoadFailed failed:
+                // Back to no faction, so the same one can be picked again.
+                _defenderFactionKey = "";
+                _loadError = $"{failed.Reason}.";
+                break;
+
+            case FactionLoaded loaded:
+                _defenderFactionUnits = loaded.Units;
+                _defenderExtras = loaded.Extras;
+                break;
         }
     }
 
