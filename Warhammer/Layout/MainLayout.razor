@@ -49,11 +49,11 @@
 @code {
     private ErrorBoundary? _errorBoundary;
 
-    /// <summary>Another page starts clean: the boundary would otherwise keep showing the last page's error.</summary>
-    protected override void OnParametersSet()
-    {
-        _errorBoundary?.Recover();
-    }
+    /// <summary>
+    /// One boundary per page. A page left while it was loading reports a late failure to its own
+    /// boundary, which is gone, and not to the one around the page now open.
+    /// </summary>
+    private string PagePath => new Uri(Navigation.Uri).AbsolutePath;
 
     private async Task OnSystemChanged(ChangeEventArgs e)
     {
@@ -67,7 +67,7 @@
     }
 }
 
-<ErrorBoundary @ref="_errorBoundary">
+<ErrorBoundary @key="PagePath" @ref="_errorBoundary">
     <ChildContent>
         @Body
     </ChildContent>
