@@ -389,6 +389,14 @@ public class GameDataRepository : IGameDataRepository
 
         var (primaryProfile, secondProfile) = UnitConfiguration.ResolveProfiles(entry);
         var troopType = TroopTypeInfo.Parse(entry.TroopType, GetTroopTypeRules);
+
+        // A Core, Special or Rare entry is a unit of models even when its troop type says
+        // "Special Character", as the Rot Knights' does (Rare, 3-6 models).
+        if (category is UnitCategory.Core or UnitCategory.Special or UnitCategory.Rare)
+        {
+            troopType = troopType with { IsCharacter = false };
+        }
+
         var mountRole = UnitConfiguration.ResolveMountRole(entry, primaryProfile, troopType, secondProfile);
 
         // A rule the book scopes to one model arms only that model, never the whole unit.
