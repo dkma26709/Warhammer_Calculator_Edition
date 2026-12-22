@@ -85,26 +85,29 @@
                 <button type="button" class="btn btn-sm btn-outline-light wr-pin"
                         aria-pressed="@(Pins.Champion ? "true" : "false")"
                         title="@CommandPinTitle(Pins.Champion)"
-                        @onclick="() => ToggleCommandPin(pins => pins.Champion = !pins.Champion)">Leader</button>
+                        @onclick="() => ToggleCommandPin(pins => pins.Champion = !pins.Champion)"><span class="visually-hidden">Pin </span>Leader</button>
             }
             @if (Configuration.CanHaveMusician)
             {
                 <button type="button" class="btn btn-sm btn-outline-light wr-pin"
                         aria-pressed="@(Pins.Musician ? "true" : "false")"
                         title="@CommandPinTitle(Pins.Musician)"
-                        @onclick="() => ToggleCommandPin(pins => pins.Musician = !pins.Musician)">Musician</button>
+                        @onclick="() => ToggleCommandPin(pins => pins.Musician = !pins.Musician)"><span class="visually-hidden">Pin </span>Musician</button>
             }
             @if (Configuration.CanHaveStandardBearer)
             {
                 <button type="button" class="btn btn-sm btn-outline-light wr-pin"
                         aria-pressed="@(Pins.StandardBearer ? "true" : "false")"
                         title="@CommandPinTitle(Pins.StandardBearer)"
-                        @onclick="() => ToggleCommandPin(pins => pins.StandardBearer = !pins.StandardBearer)">Standard</button>
+                        @onclick="() => ToggleCommandPin(pins => pins.StandardBearer = !pins.StandardBearer)"><span class="visually-hidden">Pin </span>Standard</button>
             }
-            <button type="button" class="btn btn-sm btn-outline-light wr-pin"
-                    aria-pressed="@(Pins.CommandUpgrades ? "true" : "false")"
-                    title="@CommandPinTitle(Pins.CommandUpgrades)"
-                    @onclick="() => ToggleCommandPin(pins => pins.CommandUpgrades = !pins.CommandUpgrades)">Command gear</button>
+            @if (Configuration.OffersCommandGear)
+            {
+                <button type="button" class="btn btn-sm btn-outline-light wr-pin"
+                        aria-pressed="@(Pins.CommandUpgrades ? "true" : "false")"
+                        title="@CommandPinTitle(Pins.CommandUpgrades)"
+                        @onclick="() => ToggleCommandPin(pins => pins.CommandUpgrades = !pins.CommandUpgrades)"><span class="visually-hidden">Pin </span>Command gear</button>
+            }
         </div>
     }
 

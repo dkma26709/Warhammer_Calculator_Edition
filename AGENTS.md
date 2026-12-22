@@ -86,7 +86,7 @@ Warhammer/                  # Main Blazor WASM project (also contains Warhammer.
 │   └── Enums/              # Strongly-typed keys: FactionKey, CloseCombatWeaponKey,
 │                           #   ArmourKey, UnitCategory, ... each with *Extensions mappers
 ├── Services/               # Data loading + army builder services (see below)
-├── docs/                   # DESIGN/SPEC docs (00-roadmap ... 06-army-builder)
+├── docs/                   # DESIGN/SPEC docs (00-roadmap ... 08-collections)
 └── wwwroot/
     ├── data/{system}/                  # One folder per game system: war (enabled); wap-v2, wap-v3 (off)
     │   ├── manifest.json               # Lists the factions available in that system

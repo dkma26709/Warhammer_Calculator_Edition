@@ -24,7 +24,7 @@
             <input id="collection-name" type="text" class="wr-listname" placeholder="Name this collection"
                    value="@_collection.Name" @onchange="OnNameChanged" disabled="@(!_loaded)" />
             <span class="small text-body-secondary">
-                @EntryCountText(_collection.Entries.Count) · @ModelCountText(_collection.Entries.Sum(entry => entry.Configuration.ModelCount)) · @SystemService.CurrentSystem
+                @EntryCountText(_collection.Entries.Count) · @ModelCountText(_collection.Entries.Sum(entry => entry.Configuration.PhysicalModelCount())) · @SystemService.CurrentSystem
             </span>
         </div>
 
@@ -142,7 +142,7 @@ else
                 {
                     <div class="wr-cat-head">
                         <h3 class="wr-cat-title mb-0">@factionGroup.Key.ToDisplayName()</h3>
-                        <span class="small text-body-secondary">@ModelCountText(factionGroup.Sum(entry => entry.Configuration.ModelCount))</span>
+                        <span class="small text-body-secondary">@ModelCountText(factionGroup.Sum(entry => entry.Configuration.PhysicalModelCount()))</span>
                     </div>
                     @foreach (CollectionEntry entry in factionGroup)
                     {
@@ -160,7 +160,7 @@ else
                                         }
                                     </div>
                                     <small class="text-body-secondary d-block">
-                                        @ModelCountText(configuration.ModelCount) ·
+                                        @ModelCountText(configuration.PhysicalModelCount()) ·
                                         @(pins.Count == 0 ? "any setup" : $"pinned: {string.Join(", ", pins)}")
                                     </small>
                                     @if (!string.IsNullOrWhiteSpace(entry.Note))
@@ -174,16 +174,19 @@ else
                                         <button class="btn btn-sm btn-outline-light"
                                                 aria-pressed="@(entry.CanBeBattleStandardBearer ? "true" : "false")"
                                                 title="This model can carry the Battle Standard"
+                                                aria-label="BSB: @configuration.ResolvedUnit.Name"
                                                 @onclick="() => ToggleCanBeBsb(entry)">BSB</button>
                                     }
                                     <button class="btn btn-sm btn-outline-secondary"
                                             title="Edit"
+                                            aria-label="Edit @configuration.ResolvedUnit.Name"
                                             aria-expanded="@(_expanded.Contains(entry) ? "true" : "false")"
                                             @onclick="() => ToggleExpand(entry)">
                                         @(_expanded.Contains(entry) ? "Collapse" : "Edit")
                                     </button>
                                     <button class="btn btn-sm btn-outline-secondary"
                                             title="Duplicate"
+                                            aria-label="Duplicate @configuration.ResolvedUnit.Name"
                                             @onclick="() => DuplicateEntry(entry)">Duplicate</button>
                                     <button class="btn btn-sm btn-outline-danger"
                                             title="Remove"
