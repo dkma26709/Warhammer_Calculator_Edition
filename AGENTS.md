@@ -12,7 +12,7 @@ Five pages:
 |---|---|---|
 | `/` and `/matchup` | `Warhammer/Pages/Matchup.razor` | Two units head-to-head: win %, wounds, combat-resolution breakdown, distributions |
 | `/gauntlet` | `Warhammer/Pages/Gauntlet.razor` | One "subject" unit profiled against a list of opponent matchups |
-| `/builder` | `Warhammer/Pages/Builder.razor` | Army list builder with composition validation, magic items, banners, wizard lores, JSON export/import, LocalStorage autosave |
+| `/builder` | `Warhammer/Pages/Builder.razor` | Army list builder with composition validation, magic items, banners, wizard lores, JSON export/import, LocalStorage autosave, and a check of the list against a model collection (yours or an imported one) |
 | `/collection` | `Warhammer/Pages/CollectionPage.razor` | The models one player owns, entered with the Builder's own unit editor plus pins (a pinned choice must match; unpinned counts as any) and a note per entry. LocalStorage autosave per system, JSON export/import. Design: `Warhammer/docs/08-collections.md` |
 | `/roster` | `Warhammer/Pages/Roster.razor` | Printable battle roster for the current list — stats, saves, equipment, rules and points under Characters/Core/Special/Rare headings. Prints via the browser's own Save-as-PDF |
 
