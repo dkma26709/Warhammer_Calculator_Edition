@@ -12,6 +12,7 @@
 @inject PortraitService Portraits
 @inject GameSystemService SystemService
 @inject ICollectionStore Store
+@inject CollectionReplacer Replacer
 @inject IJSRuntime JS
 
 @* The models one player owns. Each entry is a unit set up with the Builder's own editor, plus
@@ -73,7 +74,7 @@
                     <li class="d-flex flex-wrap align-items-center gap-2" @key="copy.Id">
                         <span>@label</span>
                         <span class="ms-auto d-flex gap-1">
-                            <button type="button" class="btn btn-sm btn-outline-primary py-0"
+                            <button type="button" class="btn btn-sm btn-outline-primary py-0" disabled="@(!_loaded)"
                                     aria-label="Open @label" @onclick="() => OpenShelved(copy)">Open</button>
                             <button type="button" class="btn btn-sm btn-outline-light py-0"
                                     aria-label="Download @label" @onclick="() => DownloadShelved(copy)">Download</button>
@@ -370,48 +371,47 @@ else
         }
 
         _shelf = change.Shelf;
-        if (change.Dropped is not null)
-        {
-            _shelfNotice = $"The shelf was full, so its oldest copy ({ShelvedLabel(change.Dropped)}) was let go.";
-        }
-
+        NoteDropped(change.Dropped);
         return true;
     }
 
     /// <summary>
-    /// Replaces the collection on screen with <paramref name="next"/>, shelving the current one
-    /// first when it has entries. Nothing is replaced when it cannot be shelved.
+    /// Saves <paramref name="next"/> in place of the collection on screen and shows it. Nothing is
+    /// replaced when the one on screen cannot be set aside or the next cannot be saved.
     /// </summary>
     /// <returns>Whether it was replaced.</returns>
-    private async Task<bool> ReplaceCollectionAsync(Collection next, ShelfReason reason, IReadOnlyList<ShelvedCollection>? shelfToUse = null)
+    private async Task<bool> ReplaceCollectionAsync(Collection next, ShelfReason reason, Guid? openedCopyId = null)
     {
-        IReadOnlyList<ShelvedCollection> shelf = shelfToUse ?? _shelf;
-        ShelfChange change = new() { Shelf = shelf, Dropped = null, Changed = !ReferenceEquals(shelf, _shelf) };
-        if (_collection.Entries.Count > 0)
+        CollectionReplacement replacement = await Replacer.ReplaceAsync(_collection, next, reason, _shelf, openedCopyId);
+        _shelf = replacement.Shelf;
+        if (!replacement.Replaced)
         {
-            ShelvedCollection current = new()
-            {
-                Id = Guid.NewGuid(),
-                Reason = reason,
-                ShelvedAt = DateTimeOffset.Now,
-                Json = Serializer.Serialize(_collection),
-            };
-            ShelfChange added = CollectionShelf.Add(shelf, current);
-            change = added with { Changed = change.Changed || added.Changed };
-        }
-
-        if (!await WriteShelfAsync(change))
-        {
-            SetStatus("There is no room in the browser's storage to set aside the collection on screen, so nothing was replaced. Export it or discard a set-aside copy, then try again.", isError: true);
+            SetStatus("There is no room in the browser's storage for both this collection and a set-aside copy of the one on screen, so nothing was replaced. Export or discard a set-aside copy, then try again.", isError: true);
             return false;
         }
 
+        NoteDropped(replacement.Dropped);
         await UseCollectionAsync(next);
         return true;
     }
 
+    private void NoteDropped(ShelvedCollection? dropped)
+    {
+        if (dropped is not null)
+        {
+            _shelfNotice = $"The shelf was full, so its oldest copy ({ShelvedLabel(dropped)}) was let go.";
+        }
+    }
+
     private async Task OpenShelved(ShelvedCollection copy)
     {
+        // With editing off, the saved collection is not the one on screen, so nothing would set it
+        // aside before the opened copy was saved over it.
+        if (!_loaded)
+        {
+            return;
+        }
+
         CollectionImportResult result;
         try
         {
@@ -432,13 +432,11 @@ else
         // A copy that opens with warnings would lose part of itself in the next save, so it stays
         // on the shelf; one that opens cleanly is now the collection and leaves it.
         bool keepCopy = result.Warnings.Count > 0;
-        IReadOnlyList<ShelvedCollection> shelf = keepCopy ? _shelf : CollectionShelf.Remove(_shelf, copy.Id);
-        if (!await ReplaceCollectionAsync(result.Collection!, ShelfReason.ReplacedByOpen, shelf))
+        if (!await ReplaceCollectionAsync(result.Collection!, ShelfReason.ReplacedByOpen, keepCopy ? null : copy.Id))
         {
             return;
         }
 
-        Save();
         string opened = $"Opened '{_collection.Name}': {EntryCountText(_collection.Entries.Count)}.";
         SetStatus(keepCopy
             ? $"{opened} Warnings: {JoinWarnings(result.Warnings)}. The copy stays set aside."
@@ -671,7 +669,6 @@ else
             }
 
             SetStatus(message, isError: false);
-            Save();
         }
         catch (Exception ex)
         {
@@ -687,7 +684,6 @@ else
             return;
         }
 
-        Save();
         SetStatus(hadEntries
             ? "New collection started. The previous one is set aside above."
             : "New collection started.", isError: false);

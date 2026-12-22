@@ -21,6 +21,7 @@ builder.Services.AddSingleton<ArmyListValidator>();
 builder.Services.AddScoped<ArmyListSerializer>();
 builder.Services.AddScoped<CollectionSerializer>();
 builder.Services.AddScoped<ICollectionStore, LocalStorageCollectionStore>();
+builder.Services.AddScoped<CollectionReplacer>();
 builder.Services.AddSingleton<CollectionMatcher>();
 builder.Services.AddScoped<ArmyRosterBuilder>();
 builder.Services.AddScoped<PortraitService>();
