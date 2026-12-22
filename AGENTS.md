@@ -85,7 +85,7 @@ Warhammer/                  # Main Blazor WASM project (also contains Warhammer.
 │   └── Enums/              # Strongly-typed keys: FactionKey, CloseCombatWeaponKey,
 │                           #   ArmourKey, UnitCategory, ... each with *Extensions mappers
 ├── Services/               # Data loading + army builder services (see below)
-├── docs/                   # DESIGN/SPEC docs (00-roadmap ... 06-army-builder)
+├── docs/                   # DESIGN/SPEC docs (00-roadmap ... 08-collections)
 └── wwwroot/
     ├── data/{system}/                  # One folder per game system: war (enabled); wap-v2, wap-v3 (off)
     │   ├── manifest.json               # Lists the factions available in that system
@@ -135,6 +135,8 @@ Data flows **upward**: JSON → Services (load/cache) → Domain models → Calc
 | `CombatEngine` | Transient | Monte Carlo simulation |
 | `ArmyListValidator` | Singleton | Composition rules (percent caps, 0-X per army, duplicates, General/BSB) |
 | `ArmyListSerializer` | Scoped | ArmyList ↔ JSON DTO (export/import/autosave) |
+| `CollectionSerializer` | Scoped | Collection ↔ JSON DTO; reuses `ArmyListSerializer`'s unit mapping, so a unit reads back the same from either file |
+| `CollectionMatcher` | Singleton | Shares a collection's models out over an army list and says, per unit, what it is short |
 | `ArmyRosterBuilder` | Scoped | ArmyList → `RosterDocument`, the flattened battle sheet the `/roster` print view renders |
 | `PortraitService` | Scoped | Resolves portrait URLs against `portrait-manifest.json`; graceful fallback if missing |
 | `EffectiveStatsCalculator` | Scoped | Per-unit effective stats for a matchup (attacks, to-hit, to-wound, saves, strike priority) for the Matchup hero band, which also phrases its "This fight" line (`EffectiveStats.FightSummary`) |
@@ -170,7 +172,7 @@ The Calculator layer is **stateless and UI-free** — it takes configured units 
 
 ## Docs Map (two folders, different purposes)
 
-- `Warhammer/docs/00-*.md … 07-*.md` — **design/spec** documents written before implementation (roadmap, architecture, data format, combat rules, combat audit, army builder plan, War Room redesign). Good for intent and WAP rules details; code has since evolved past some specifics.
+- `Warhammer/docs/00-*.md … 08-*.md` — **design/spec** documents written before implementation (roadmap, architecture, data format, combat rules, combat audit, army builder plan, War Room redesign, collections). Good for intent and WAP rules details; code has since evolved past some specifics.
 - `docs/*.md` (repo root) — **descriptive** docs of the implementation (overview, structure, combat-engine, data-models, components, limitations). Partially stale: written when only the Matchup page existed; says MSTest (actually xUnit) and old service lifetimes. Trust the code over these.
 - `docs/limitations.md` — list of not-yet-implemented mechanics; check it before assuming a rule is simulated.
 
