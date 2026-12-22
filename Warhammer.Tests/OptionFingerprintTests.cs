@@ -30,6 +30,26 @@ public class OptionFingerprintTests
     }
 
     [Fact]
+    public void Of_ChoiceRenamed_GivesAnotherDigest()
+    {
+        Assert.NotEqual(OptionFingerprint.Of(Weapons("Spears")), OptionFingerprint.Of(Weapons("Pikes")));
+    }
+
+    [Fact]
+    public void Of_TypeRoleOrSubOptionsChanged_GivesAnotherDigest()
+    {
+        UnitOption option = Weapons("Spears")[0];
+        string original = OptionFingerprint.Of([option]);
+
+        Assert.NotEqual(original, OptionFingerprint.Of([option with { Type = "mount" }]));
+        Assert.NotEqual(original, OptionFingerprint.Of([option with { Role = "Leader" }]));
+        Assert.NotEqual(original, OptionFingerprint.Of([option with { SubOptions = Weapons("Pistol") }]));
+        Assert.NotEqual(
+            OptionFingerprint.Of([option with { SubOptions = Weapons("Pistol") }]),
+            OptionFingerprint.Of([option with { SubOptions = Weapons("Handgun") }]));
+    }
+
+    [Fact]
     public void Of_NoOptions_IsTheEmptyDigest()
     {
         Assert.Equal(OptionFingerprint.Of([]), OptionFingerprint.Of(null));
