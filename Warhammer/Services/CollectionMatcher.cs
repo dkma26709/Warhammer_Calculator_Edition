@@ -9,10 +9,12 @@ namespace Warhammer.Services;
 /// list's units and reports, per unit, what it received and what it is short.
 /// </summary>
 /// <remarks>
-/// The sharing is greedy. The units with the fewest compatible entries go first, and each draws
-/// from its most-pinned entries first, so specific models go where only they fit and the "any"
-/// entries are kept for the gaps. Greedy can miss a split an exact (max-flow) allocation would
-/// find; with the handful of entries a real list draws on, the simple pass is preferred.
+/// The units with the fewest compatible entries are filled first, each from its most-pinned
+/// entries first. When what a unit needs is taken, a model already given to another unit is moved
+/// to a different entry that also fits it, as far as that takes (augmenting paths, as in maximum
+/// bipartite matching). So a unit is short only when no way of sharing the models would fill it
+/// without leaving a unit filled before it short, and the order of the collection never decides
+/// whether the list can be built.
 /// </remarks>
 public class CollectionMatcher
 {
@@ -35,11 +37,17 @@ public class CollectionMatcher
             .OrderBy(demand => demand.Candidates.Count)
             .ThenBy(demand => demand.ListIndex);
 
-        UnitCoverage[] coverageInListOrder = new UnitCoverage[demands.Count];
+        List<UnitDraw> unitDraws = new();
         foreach (DemandCandidates demand in hardestFirst)
         {
-            coverageInListOrder[demand.ListIndex] = Allocate(demand, supplies);
+            unitDraws.Add(DrawModels(demand));
         }
+
+        // Models move between entries until the last unit is filled, so coverage is read only now.
+        List<UnitCoverage> coverageInListOrder = unitDraws
+            .OrderBy(unitDraw => unitDraw.Demand.ListIndex)
+            .Select(unitDraw => CoverageOf(unitDraw, supplies))
+            .ToList();
 
         return new CollectionCheckResult { Units = coverageInListOrder };
     }
@@ -52,83 +60,134 @@ public class CollectionMatcher
             .ToList();
     }
 
-    private static UnitCoverage Allocate(DemandCandidates demand, List<EntrySupply> supplies)
+    /// <summary>
+    /// Draws the unit's models, its command models first: each is a physical model of the unit, so
+    /// it comes from an entry that has one to give and counts towards the unit's size.
+    /// </summary>
+    private static UnitDraw DrawModels(DemandCandidates demand)
     {
         UnitConfiguration listUnit = demand.ListUnit;
         int modelsNeeded = listUnit.PhysicalModelCount();
-        List<CoverageDraw> draws = new();
-        List<string> shortfalls = new();
-        int modelsSupplied = 0;
+        UnitDraw unitDraw = new(demand, modelsNeeded);
 
-        // Command models are physical models of the unit, so each one is drawn first, from an
-        // entry that has one free, and counts towards the unit's size.
         foreach (CommandRole role in RolesNeeded(listUnit))
         {
             // A unit smaller than its command group (one model with a full command) is all
             // command; its size, not its roles, is what it draws.
-            if (modelsSupplied >= modelsNeeded)
+            if (unitDraw.Models.Count >= modelsNeeded)
             {
                 break;
             }
 
-            EntrySupply? supplyWithRole = demand.Candidates
-                .FirstOrDefault(supply => supply.RemainingModels > 0 && supply.HasFree(role, listUnit));
-            if (supplyWithRole is null)
+            DrawnModel commandModel = new(demand, role);
+            if (!TryDraw(commandModel, new VisitedSupplies()))
             {
-                shortfalls.Add($"needs a {RoleName(role)}");
+                unitDraw.RolesMissing.Add(role);
                 continue;
             }
 
-            supplyWithRole.Use(role);
-            supplyWithRole.RemainingModels--;
-            modelsSupplied++;
-            AddDraw(draws, supplyWithRole.Entry, 1);
+            unitDraw.Models.Add(commandModel);
         }
 
-        foreach (EntrySupply supply in demand.Candidates)
+        while (unitDraw.Models.Count < modelsNeeded)
         {
-            int modelsStillNeeded = modelsNeeded - modelsSupplied;
-            if (modelsStillNeeded <= 0)
+            // The rank and file are interchangeable, so once one cannot be drawn none can.
+            DrawnModel rankAndFileModel = new(demand, role: null);
+            if (!TryDraw(rankAndFileModel, new VisitedSupplies()))
             {
                 break;
             }
 
-            int modelsTaken = Math.Min(modelsStillNeeded, supply.RemainingModels);
-            if (modelsTaken == 0)
-            {
-                continue;
-            }
-
-            supply.RemainingModels -= modelsTaken;
-            modelsSupplied += modelsTaken;
-            AddDraw(draws, supply.Entry, modelsTaken);
+            unitDraw.Models.Add(rankAndFileModel);
         }
 
-        if (modelsSupplied < modelsNeeded)
+        return unitDraw;
+    }
+
+    /// <summary>
+    /// Gives <paramref name="model"/> a place in one of its unit's compatible entries: a free one
+    /// if there is any, otherwise one freed by moving a model already drawn to another entry.
+    /// </summary>
+    /// <param name="model">The model to place.</param>
+    /// <param name="visited">What this search has already tried to free, so it ends.</param>
+    /// <returns>Whether it was placed. When not, every model is where it was.</returns>
+    private static bool TryDraw(DrawnModel model, VisitedSupplies visited)
+    {
+        if (!visited.Models.Add(model))
         {
-            shortfalls.Add(ShortOfModelsReason(listUnit, modelsNeeded - modelsSupplied, supplies));
+            return false;
         }
+
+        List<EntrySupply> suppliers = model.Demand.Candidates
+            .Where(supply => model.Role is not { } role || supply.CanGive(role, model.Demand.ListUnit))
+            .ToList();
+
+        EntrySupply? freeSupply = suppliers.FirstOrDefault(supply => supply.HasRoomFor(model.Role));
+        if (freeSupply is not null)
+        {
+            freeSupply.Drawn.Add(model);
+            return true;
+        }
+
+        foreach (EntrySupply supply in suppliers)
+        {
+            foreach (DrawnModel occupant in OccupantsInTheWay(model, supply, visited))
+            {
+                if (!TryDraw(occupant, visited))
+                {
+                    continue;
+                }
+
+                supply.Drawn.Remove(occupant);
+                supply.Drawn.Add(model);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The models any one of which would make way for <paramref name="model"/> by leaving
+    /// <paramref name="supply"/>: the holder of the same command model, or, with that free but no
+    /// model left, any of them. Empty when this search has been here before.
+    /// </summary>
+    private static List<DrawnModel> OccupantsInTheWay(DrawnModel model, EntrySupply supply, VisitedSupplies visited)
+    {
+        DrawnModel? roleHolder = model.Role is { } role ? supply.HolderOf(role) : null;
+        if (roleHolder is not null)
+        {
+            return visited.CommandModels.Add((supply, roleHolder.Role!.Value)) ? [roleHolder] : [];
+        }
+
+        return visited.Entries.Add(supply) ? supply.Drawn.ToList() : [];
+    }
+
+    private static UnitCoverage CoverageOf(UnitDraw unitDraw, List<EntrySupply> supplies)
+    {
+        UnitConfiguration listUnit = unitDraw.Demand.ListUnit;
+        int modelsSupplied = unitDraw.Models.Count;
+        List<string> shortfalls = unitDraw.RolesMissing
+            .Select(role => $"needs a {RoleName(role)}")
+            .ToList();
+        if (modelsSupplied < unitDraw.ModelsNeeded)
+        {
+            shortfalls.Add(ShortOfModelsReason(listUnit, unitDraw.ModelsNeeded - modelsSupplied, supplies));
+        }
+
+        List<CoverageDraw> draws = unitDraw.Demand.Candidates
+            .Select(supply => new CoverageDraw(supply.Entry, supply.Drawn.Count(model => model.Demand == unitDraw.Demand)))
+            .Where(draw => draw.Models > 0)
+            .ToList();
 
         return new UnitCoverage
         {
             ListUnit = listUnit,
-            ModelsNeeded = modelsNeeded,
+            ModelsNeeded = unitDraw.ModelsNeeded,
             ModelsSupplied = modelsSupplied,
             Draws = draws,
             Shortfalls = shortfalls,
         };
-    }
-
-    private static void AddDraw(List<CoverageDraw> draws, CollectionEntry entry, int models)
-    {
-        int existingIndex = draws.FindIndex(draw => draw.Entry == entry);
-        if (existingIndex < 0)
-        {
-            draws.Add(new CoverageDraw(entry, models));
-            return;
-        }
-
-        draws[existingIndex] = draws[existingIndex] with { Models = draws[existingIndex].Models + models };
     }
 
     private static IEnumerable<CommandRole> RolesNeeded(UnitConfiguration listUnit)
@@ -244,33 +303,82 @@ public class CollectionMatcher
 
     private sealed record DemandCandidates(UnitConfiguration ListUnit, int ListIndex, List<EntrySupply> Candidates);
 
-    /// <summary>An entry's models and command models still free while the list is shared out.</summary>
+    /// <summary>One physical model given to a list unit; a null role is rank and file.</summary>
+    private sealed class DrawnModel
+    {
+        public DrawnModel(DemandCandidates demand, CommandRole? role)
+        {
+            Demand = demand;
+            Role = role;
+        }
+
+        public DemandCandidates Demand { get; }
+
+        public CommandRole? Role { get; }
+    }
+
+    /// <summary>What one list unit has been given, and the command models no entry could give it.</summary>
+    private sealed class UnitDraw
+    {
+        public UnitDraw(DemandCandidates demand, int modelsNeeded)
+        {
+            Demand = demand;
+            ModelsNeeded = modelsNeeded;
+        }
+
+        public DemandCandidates Demand { get; }
+
+        public int ModelsNeeded { get; }
+
+        public List<DrawnModel> Models { get; } = new();
+
+        public List<CommandRole> RolesMissing { get; } = new();
+    }
+
+    /// <summary>What one search has already tried: models to move, entries and command models to free.</summary>
+    private sealed class VisitedSupplies
+    {
+        public HashSet<DrawnModel> Models { get; } = new();
+
+        public HashSet<EntrySupply> Entries { get; } = new();
+
+        public HashSet<(EntrySupply Supply, CommandRole Role)> CommandModels { get; } = new();
+    }
+
+    /// <summary>An entry and the models drawn from it so far.</summary>
     private sealed class EntrySupply
     {
-        private readonly HashSet<CommandRole> _rolesUsed = new();
+        private readonly int _modelsOwned;
 
         public EntrySupply(CollectionEntry entry)
         {
             Entry = entry;
-            RemainingModels = entry.Configuration.PhysicalModelCount();
+            _modelsOwned = entry.Configuration.PhysicalModelCount();
         }
 
         public CollectionEntry Entry { get; }
 
-        public int RemainingModels { get; set; }
+        public List<DrawnModel> Drawn { get; } = new();
+
+        public int RemainingModels => _modelsOwned - Drawn.Count;
+
+        public DrawnModel? HolderOf(CommandRole role)
+        {
+            return Drawn.FirstOrDefault(model => model.Role == role);
+        }
+
+        public bool HasRoomFor(CommandRole? role)
+        {
+            return RemainingModels > 0 && (role is null || HolderOf(role.Value) is null);
+        }
 
         /// <summary>
-        /// Whether the entry still has a free model for <paramref name="role"/> as
-        /// <paramref name="listUnit"/> wants it. An unpinned flag counts as present: unpinned means
-        /// any. Pinned command gear binds only the command models, never the rank and file.
+        /// Whether the entry has a model for <paramref name="role"/> as <paramref name="listUnit"/>
+        /// wants it, free or not. An unpinned flag counts as present: unpinned means any. Pinned
+        /// command gear binds only the command models, never the rank and file.
         /// </summary>
-        public bool HasFree(CommandRole role, UnitConfiguration listUnit)
+        public bool CanGive(CommandRole role, UnitConfiguration listUnit)
         {
-            if (_rolesUsed.Contains(role))
-            {
-                return false;
-            }
-
             UnitConfiguration owned = Entry.Configuration;
             CollectionPins pins = Entry.Pins;
             bool present = role switch
@@ -294,11 +402,6 @@ public class CollectionMatcher
                 .Where(upgrade => upgrade.Role == role)
                 .Select(upgrade => upgrade.Name);
             return names.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        }
-
-        public void Use(CommandRole role)
-        {
-            _rolesUsed.Add(role);
         }
     }
 }
