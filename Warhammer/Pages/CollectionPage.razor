@@ -12,6 +12,7 @@
 @inject PortraitService Portraits
 @inject GameSystemService SystemService
 @inject ICollectionStore Store
+@inject CollectionLoader Loader
 @inject CollectionReplacer Replacer
 @inject IJSRuntime JS
 
@@ -47,6 +48,10 @@
     @if (!string.IsNullOrEmpty(_statusMessage))
     {
         <div class="alert @(_statusIsError ? "alert-danger" : "alert-info") py-1 px-2 small mt-3 mb-0 d-flex flex-wrap align-items-center gap-2" role="alert">
+            @if (_statusIsError)
+            {
+                <StatusIcon Severity="ValidationSeverity.Error" />
+            }
             <span>@_statusMessage</span>
             @if (_unshelvedCopy is not null)
             {
@@ -289,90 +294,22 @@ else
         await Repo.EnsureLoadedAsync();
         await Portraits.EnsureLoadedAsync();
         _collection = new Collection { System = SystemService.CurrentSystem };
-        _shelf = await Store.LoadShelfAsync();
-        _loaded = await LoadFromStorageAsync();
-    }
 
-    /// <summary>
-    /// Opens the saved collection. Anything about it that a later save could lose is shelved
-    /// first: a collection that will not open, or one that opened with warnings.
-    /// </summary>
-    /// <returns>Whether the page may be edited; false while a save would overwrite something.</returns>
-    private async Task<bool> LoadFromStorageAsync()
-    {
-        string? saved = await Store.LoadAsync();
-        if (saved is null)
+        CollectionLoad load = await Loader.LoadAsync();
+        _shelf = load.Shelf;
+        _unshelvedCopy = load.UnshelvedCopy;
+        NoteDropped(load.Dropped);
+        if (load.Collection is not null)
         {
-            return true;
+            await UseCollectionAsync(load.Collection);
         }
 
-        CollectionImportResult result;
-        try
+        if (load.Message is not null)
         {
-            result = await Serializer.DeserializeAsync(saved);
-        }
-        catch (CollectionDataUnavailableException ex)
-        {
-            SetStatus($"{ex.Message} Your saved collection is untouched; reload the page to try again.", isError: true);
-            return false;
+            SetStatus(load.Message, load.IsError);
         }
 
-        if (!result.Success)
-        {
-            string errors = string.Join("; ", result.Errors);
-            if (!await ShelveAsync(saved, ShelfReason.WouldNotOpen))
-            {
-                _unshelvedCopy = saved;
-                SetStatus($"Your saved collection could not be opened ({errors}), and there is no room in the browser's storage to set it aside. Download it, or discard a set-aside copy and reload.", isError: true);
-                return false;
-            }
-
-            await Store.ClearAsync();
-            SetStatus($"Your saved collection could not be opened ({errors}). It is set aside below.", isError: true);
-            return true;
-        }
-
-        await UseCollectionAsync(result.Collection!);
-        if (result.Warnings.Count == 0)
-        {
-            return true;
-        }
-
-        string warnings = JoinWarnings(result.Warnings);
-        if (!await ShelveAsync(saved, ShelfReason.OpenedWithWarnings))
-        {
-            _unshelvedCopy = saved;
-            SetStatus($"Opened with warnings: {warnings}. There is no room in the browser's storage to set the saved copy aside, so editing is off; download it, or discard a set-aside copy and reload.", isError: true);
-            return false;
-        }
-
-        SetStatus($"Opened with warnings: {warnings}. The collection as saved is set aside below.", isError: false);
-        return true;
-    }
-
-    /// <summary>Puts <paramref name="json"/> on the shelf, unless the shelf already holds it.</summary>
-    /// <returns>Whether the shelf now holds it.</returns>
-    private async Task<bool> ShelveAsync(string json, ShelfReason reason)
-    {
-        ShelvedCollection copy = new() { Id = Guid.NewGuid(), Reason = reason, ShelvedAt = DateTimeOffset.Now, Json = json };
-        return await WriteShelfAsync(CollectionShelf.Add(_shelf, copy));
-    }
-
-    private async Task<bool> WriteShelfAsync(ShelfChange change)
-    {
-        if (!change.Changed)
-        {
-            return true;
-        }
-
-        if (!await Store.SaveShelfAsync(change.Shelf))
-        {
-            return false;
-        }
-
-        _shelf = change.Shelf;
-        NoteDropped(change.Dropped);
-        return true;
+        _loaded = load.CanEdit;
     }
 
     /// <summary>
@@ -439,7 +376,7 @@ else
 
         string opened = $"Opened '{_collection.Name}': {EntryCountText(_collection.Entries.Count)}.";
         SetStatus(keepCopy
-            ? $"{opened} Warnings: {JoinWarnings(result.Warnings)}. The copy stays set aside."
+            ? $"{opened} Warnings: {CollectionLoader.JoinWarnings(result.Warnings)}. The copy stays set aside."
             : opened, isError: false);
     }
 
@@ -469,12 +406,6 @@ else
         }
 
         await JS.InvokeVoidAsync("armyBuilder.downloadJson", "collection-saved.json", _unshelvedCopy);
-    }
-
-    /// <summary>The warnings as one run of text, without the full stops that would double up after it.</summary>
-    private static string JoinWarnings(IEnumerable<string> warnings)
-    {
-        return string.Join("; ", warnings.Select(warning => warning.TrimEnd('.')));
     }
 
     private static string ShelvedLabel(ShelvedCollection copy)
@@ -665,7 +596,7 @@ else
             string message = $"Imported '{_collection.Name}': {EntryCountText(_collection.Entries.Count)}.";
             if (result.Warnings.Count > 0)
             {
-                message += $" Warnings: {JoinWarnings(result.Warnings)}.";
+                message += $" Warnings: {CollectionLoader.JoinWarnings(result.Warnings)}.";
             }
 
             SetStatus(message, isError: false);

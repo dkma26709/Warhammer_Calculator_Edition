@@ -25,7 +25,7 @@ python tools/war-data/fetch.py
 # Run the app (from repo root)
 cd Warhammer && dotnet run          # then open https://localhost:{port}/
 
-# Run tests (1185 [Fact]/[Theory] methods over 72 files; 1878 cases once theories expand)
+# Run tests (1206 [Fact]/[Theory] methods over 74 files; 1904 cases once theories expand)
 cd Warhammer.Tests && dotnet test
 
 # Build everything
@@ -138,6 +138,7 @@ Data flows **upward**: JSON → Services (load/cache) → Domain models → Calc
 | `ArmyListSerializer` | Scoped | ArmyList ↔ JSON DTO (export/import/autosave) |
 | `CollectionSerializer` | Scoped | Collection ↔ JSON DTO; reuses `ArmyListSerializer`'s unit mapping, so a unit reads back the same from either file |
 | `ICollectionStore` → `LocalStorageCollectionStore` | Scoped | Where the player's collection and its shelf of set-aside copies are kept, as JSON. The pages go only through this, so a store behind a login replaces one registration. Every write reports whether it landed |
+| `CollectionLoader` | Scoped | Opens the saved collection for `/collection`, shelving first whatever a later save could lose, and says whether the page may edit |
 | `CollectionReplacer` | Scoped | Swaps the saved collection for another (New, Import, opening a set-aside copy) shelving the current one first and taking an opened copy off the shelf only once it is saved |
 | `CollectionMatcher` | Singleton | Shares a collection's models out over an army list and says, per unit, what it is short |
 | `ArmyRosterBuilder` | Scoped | ArmyList → `RosterDocument`, the flattened battle sheet the `/roster` print view renders |

@@ -5,7 +5,7 @@ namespace Warhammer.Tests;
 
 public class CollectionReplacerTests
 {
-    private readonly RecordingStore _store = new();
+    private readonly RecordingCollectionStore _store = new();
     private readonly CollectionSerializer _serializer = CreateSerializer();
 
     [Fact]
@@ -109,7 +109,7 @@ public class CollectionReplacerTests
         return (current, opened, copy);
     }
 
-    private static async Task<Collection> SpearmenCollection(int models)
+    internal static async Task<Collection> SpearmenCollection(int models)
     {
         return CollectionMatcherTests.CollectionOf(await CollectionMatcherTests.SpearmenEntry(models));
     }
@@ -119,7 +119,7 @@ public class CollectionReplacerTests
         return new Collection { System = GameSystems.War };
     }
 
-    private static ShelvedCollection Copy(string json)
+    internal static ShelvedCollection Copy(string json)
     {
         return new ShelvedCollection
         {
@@ -130,65 +130,11 @@ public class CollectionReplacerTests
         };
     }
 
-    private static CollectionSerializer CreateSerializer()
+    internal static CollectionSerializer CreateSerializer()
     {
         GameSystemService system = new();
         system.Initialize(GameSystems.War);
         ArmyListSerializer listSerializer = new(TestHelpers.RepoFor(GameSystems.War), system);
         return new CollectionSerializer(TestHelpers.RepoFor(GameSystems.War), system, listSerializer);
-    }
-
-    /// <summary>Keeps what was stored and the order it was written in, and refuses writes on request.</summary>
-    private sealed class RecordingStore : ICollectionStore
-    {
-        public string? Collection { get; set; }
-
-        public IReadOnlyList<ShelvedCollection> Shelf { get; set; } = [];
-
-        public List<string> Writes { get; } = new();
-
-        public bool RefusesCollection { get; set; }
-
-        public bool RefusesShelf { get; set; }
-
-        public Task<string?> LoadAsync()
-        {
-            return Task.FromResult(Collection);
-        }
-
-        public Task<bool> SaveAsync(string json)
-        {
-            if (RefusesCollection)
-            {
-                return Task.FromResult(false);
-            }
-
-            Collection = json;
-            Writes.Add("collection");
-            return Task.FromResult(true);
-        }
-
-        public Task<bool> ClearAsync()
-        {
-            Collection = null;
-            return Task.FromResult(true);
-        }
-
-        public Task<IReadOnlyList<ShelvedCollection>> LoadShelfAsync()
-        {
-            return Task.FromResult(Shelf);
-        }
-
-        public Task<bool> SaveShelfAsync(IReadOnlyList<ShelvedCollection> shelf)
-        {
-            if (RefusesShelf)
-            {
-                return Task.FromResult(false);
-            }
-
-            Shelf = shelf;
-            Writes.Add($"shelf:{shelf.Count}");
-            return Task.FromResult(true);
-        }
     }
 }
