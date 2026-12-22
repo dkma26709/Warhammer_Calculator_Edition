@@ -418,6 +418,135 @@ public class CollectionMatcherTests
         throw new InvalidOperationException($"{unit.Name} offers no {type} choice '{choice}'.");
     }
 
+    /// <summary>The block without command must not use up the only box that has command models.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Check_CommandBoxAndPlainBox_CoverBothBlocksInEitherOrder(bool commandBoxFirst)
+    {
+        CollectionEntry commandBox = await BoxWithCommandPinned(models: 10, present: true);
+        CollectionEntry plainBox = await BoxWithCommandPinned(models: 10, present: false);
+        ArmyList list = await SpearmenList(
+            await SpearmenBlock(models: 10, choice: "Shields"),
+            WithFullCommand(await SpearmenBlock(models: 10, choice: "Shields")));
+        Collection collection = commandBoxFirst ? CollectionOf(commandBox, plainBox) : CollectionOf(plainBox, commandBox);
+
+        CollectionCheckResult result = _matcher.Check(list, collection);
+
+        Assert.True(result.IsBuildable);
+    }
+
+    [Fact]
+    public async Task Check_PlainBlockHasFewerCandidates_StillLeavesTheCommandModels()
+    {
+        CollectionEntry onePike = await BoxWithCommandPinned(models: 1, present: false, pinnedChoice: "pikes");
+        ArmyList list = await SpearmenList(
+            await SpearmenBlock(models: 10, choice: "Shields"),
+            WithFullCommand(await SpearmenBlock(models: 10, choice: "pikes")));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(
+            await BoxWithCommandPinned(models: 10, present: true),
+            await BoxWithCommandPinned(models: 10, present: false),
+            onePike));
+
+        Assert.True(result.IsBuildable);
+    }
+
+    [Fact]
+    public async Task Check_CommandFitsEitherBox_ComesFromTheOneThePlainBlockCannotUse()
+    {
+        ArmyList list = await SpearmenList(
+            await SpearmenBlock(models: 10, choice: "Shields"),
+            WithFullCommand(await SpearmenBlock(models: 10, choice: "pikes")));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(
+            await BoxWithCommandPinned(models: 10, present: true),
+            await SpearmenEntry(models: 10, pinnedChoice: "pikes")));
+
+        Assert.True(result.IsBuildable);
+    }
+
+    [Fact]
+    public async Task Check_NoCommandWanted_PinnedBoxIsUsedUpBeforeTheAnyBox()
+    {
+        ArmyList list = await SpearmenList(
+            await SpearmenBlock(models: 10, choice: "Shields"),
+            await SpearmenBlock(models: 15, choice: "pikes"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(
+            await SpearmenEntry(models: 10, pinnedChoice: "Shields"),
+            await SpearmenEntry(models: 10),
+            await SpearmenEntry(models: 5, pinnedChoice: "pikes")));
+
+        Assert.True(result.IsBuildable);
+    }
+
+    /// <summary>
+    /// Over random lists and collections: reversing the collection never changes whether the
+    /// list can be built, no entry gives more models than it has, and what a unit draws is what it is supplied.
+    /// </summary>
+    [Fact]
+    public async Task Check_RandomCollections_OrderNeverMattersAndNothingIsDrawnTwice()
+    {
+        Random random = new(20261222);
+        string?[] pinnedChoices = [null, "Shields", "pikes"];
+        int buildable = 0;
+        const int Rounds = 400;
+        for (int round = 0; round < Rounds; round++)
+        {
+            List<CollectionEntry> entries = new();
+            for (int i = random.Next(1, 6); i > 0; i--)
+            {
+                string? pinnedChoice = pinnedChoices[random.Next(3)];
+                entries.Add(random.Next(3) == 0
+                    ? await SpearmenEntry(random.Next(1, 9), pinnedChoice)
+                    : await BoxWithCommandPinned(random.Next(1, 9), random.Next(2) == 0, pinnedChoice));
+            }
+
+            List<UnitConfiguration> blocks = new();
+            for (int i = random.Next(1, 5); i > 0; i--)
+            {
+                UnitConfiguration block = await SpearmenBlock(random.Next(1, 9), pinnedChoices[random.Next(1, 3)]!);
+                blocks.Add(random.Next(2) == 0 ? block : WithFullCommand(block));
+            }
+
+            ArmyList list = await SpearmenList(blocks.ToArray());
+
+            CollectionCheckResult result = _matcher.Check(list, CollectionOf(entries.ToArray()));
+            CollectionCheckResult reversed = _matcher.Check(list, CollectionOf(entries.AsEnumerable().Reverse().ToArray()));
+
+            Assert.Equal(result.IsBuildable, reversed.IsBuildable);
+            Assert.All(result.Units, unit => Assert.Equal(unit.ModelsSupplied, unit.Draws.Sum(draw => draw.Models)));
+            Assert.All(entries, entry => Assert.True(
+                result.Units.SelectMany(unit => unit.Draws).Where(draw => draw.Entry == entry).Sum(draw => draw.Models)
+                    <= entry.Configuration.PhysicalModelCount()));
+            buildable += result.IsBuildable ? 1 : 0;
+        }
+
+        // Both outcomes must occur, or the rounds above prove little.
+        Assert.InRange(buildable, Rounds / 20, Rounds * 19 / 20);
+    }
+
+    private static UnitConfiguration WithFullCommand(UnitConfiguration block)
+    {
+        block.HasChampion = true;
+        block.HasStandardBearer = true;
+        block.HasMusician = true;
+        return block;
+    }
+
+    private static async Task<CollectionEntry> BoxWithCommandPinned(int models, bool present, string? pinnedChoice = null)
+    {
+        CollectionEntry box = await SpearmenEntry(models, pinnedChoice);
+        box.Configuration.HasChampion = present;
+        box.Configuration.HasStandardBearer = present;
+        box.Configuration.HasMusician = present;
+        box.Pins.Champion = true;
+        box.Pins.StandardBearer = true;
+        box.Pins.Musician = true;
+        return box;
+    }
+
     internal static Collection CollectionOf(params CollectionEntry[] entries)
     {
         Collection collection = new() { System = GameSystems.War };
