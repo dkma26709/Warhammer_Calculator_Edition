@@ -493,8 +493,13 @@ else
     /// <summary>The collection saved on this browser by the /collection page, if any.</summary>
     private Collection? _myCollection;
 
+    /// <summary>What loading it skipped or doubted; shown when it is picked, not on every visit.</summary>
+    private IReadOnlyList<string> _myCollectionWarnings = [];
+
     /// <summary>Someone else's collection, imported here to check a list against; never saved.</summary>
     private Collection? _importedCollection;
+
+    private IReadOnlyList<string> _importedCollectionWarnings = [];
 
     private string _checkSource = CheckNone;
     private CollectionCheckResult? _collectionCheck;
@@ -867,6 +872,7 @@ else
         if (result.Success)
         {
             _myCollection = result.Collection;
+            _myCollectionWarnings = result.Warnings;
         }
     }
 
@@ -890,7 +896,31 @@ else
     private void OnCheckSourceChanged(ChangeEventArgs e)
     {
         _checkSource = e.Value?.ToString() ?? CheckNone;
+        ShowCheckStatus();
         Revalidate();
+    }
+
+    /// <summary>
+    /// Says which collection the list is checked against and what loading it warned about: a
+    /// skipped entry otherwise reads as models the player does not own. Clears the line when no
+    /// collection is picked.
+    /// </summary>
+    private void ShowCheckStatus()
+    {
+        if (CheckedCollection is not { } collection)
+        {
+            SetStatus("", isError: false);
+            return;
+        }
+
+        IReadOnlyList<string> warnings = _checkSource == CheckMine ? _myCollectionWarnings : _importedCollectionWarnings;
+        string message = $"Checking against '{collection.Name}'.";
+        if (warnings.Count > 0)
+        {
+            message += " Warnings: " + string.Join("; ", warnings);
+        }
+
+        SetStatus(message, isError: false);
     }
 
     private async Task OnCollectionFileSelected(InputFileChangeEventArgs e)
@@ -908,14 +938,9 @@ else
             }
 
             _importedCollection = result.Collection;
+            _importedCollectionWarnings = result.Warnings;
             _checkSource = CheckImported;
-            string message = $"Checking against '{_importedCollection!.Name}'.";
-            if (result.Warnings.Count > 0)
-            {
-                message += " Warnings: " + string.Join("; ", result.Warnings);
-            }
-
-            SetStatus(message, isError: false);
+            ShowCheckStatus();
             Revalidate();
         }
         catch (Exception ex)

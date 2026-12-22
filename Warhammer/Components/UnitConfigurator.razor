@@ -101,10 +101,13 @@
                         title="@CommandPinTitle(Pins.StandardBearer)"
                         @onclick="() => ToggleCommandPin(pins => pins.StandardBearer = !pins.StandardBearer)"><span class="visually-hidden">Pin </span>Standard</button>
             }
-            <button type="button" class="btn btn-sm btn-outline-light wr-pin"
-                    aria-pressed="@(Pins.CommandUpgrades ? "true" : "false")"
-                    title="@CommandPinTitle(Pins.CommandUpgrades)"
-                    @onclick="() => ToggleCommandPin(pins => pins.CommandUpgrades = !pins.CommandUpgrades)"><span class="visually-hidden">Pin </span>Command gear</button>
+            @if (Configuration.OffersCommandGear)
+            {
+                <button type="button" class="btn btn-sm btn-outline-light wr-pin"
+                        aria-pressed="@(Pins.CommandUpgrades ? "true" : "false")"
+                        title="@CommandPinTitle(Pins.CommandUpgrades)"
+                        @onclick="() => ToggleCommandPin(pins => pins.CommandUpgrades = !pins.CommandUpgrades)"><span class="visually-hidden">Pin </span>Command gear</button>
+            }
         </div>
     }
 

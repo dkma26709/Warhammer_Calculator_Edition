@@ -206,6 +206,69 @@ public class CollectionSerializerTests
         Assert.NotEmpty(original.Pins.OptionIndices);
     }
 
+    [Fact]
+    public async Task Deserialize_ArmyListFile_IsRefused()
+    {
+        CollectionEntry spearmen = await CollectionMatcherTests.SpearmenEntry(models: 10);
+        ArmyList list = new() { Faction = FactionKey.TheEmpire, PointsTarget = 2000 };
+        list.Units.Add(spearmen.Configuration);
+        GameSystemService system = new();
+        system.Initialize(GameSystems.War);
+        string json = new ArmyListSerializer(TestHelpers.RepoFor(GameSystems.War), system).Serialize(list);
+
+        CollectionImportResult result = await CreateSerializer().DeserializeAsync(json);
+
+        Assert.False(result.Success);
+        Assert.Contains("not a collection file", Assert.Single(result.Errors));
+    }
+
+    [Fact]
+    public async Task Deserialize_LaterCollectionSchema_OpensWithAWarning()
+    {
+        CollectionSerializer serializer = CreateSerializer();
+        Collection original = CollectionMatcherTests.CollectionOf(await CollectionMatcherTests.SpearmenEntry(models: 10));
+        JsonObject json = JsonNode.Parse(serializer.Serialize(original))!.AsObject();
+        json["schema"] = CollectionDto.SchemaFamily + "v99";
+
+        CollectionImportResult result = await serializer.DeserializeAsync(json.ToJsonString());
+
+        Assert.True(result.Success);
+        Assert.Contains("v99", Assert.Single(result.Warnings));
+        Assert.Single(result.Collection!.Entries);
+    }
+
+    [Theory]
+    [InlineData("id")]
+    [InlineData("pins")]
+    [InlineData("unit")]
+    public async Task Deserialize_OneMalformedEntry_CostsOnlyThatEntry(string malformedField)
+    {
+        CollectionSerializer serializer = CreateSerializer();
+        Collection original = CollectionMatcherTests.CollectionOf(
+            await CollectionMatcherTests.SpearmenEntry(models: 10),
+            await CollectionMatcherTests.SpearmenEntry(models: 20));
+        JsonObject json = JsonNode.Parse(serializer.Serialize(original))!.AsObject();
+        json["entries"]![0]![malformedField] = "1";
+
+        CollectionImportResult result = await serializer.DeserializeAsync(json.ToJsonString());
+
+        Assert.True(result.Success);
+        Assert.Single(result.Warnings);
+        Assert.Equal(20, Assert.Single(result.Collection!.Entries).Configuration.ModelCount);
+    }
+
+    [Fact]
+    public async Task Deserialize_NullName_GetsTheDefaultName()
+    {
+        CollectionSerializer serializer = CreateSerializer();
+        JsonObject json = JsonNode.Parse(serializer.Serialize(CollectionMatcherTests.CollectionOf()))!.AsObject();
+        json["name"] = null;
+
+        CollectionImportResult result = await serializer.DeserializeAsync(json.ToJsonString());
+
+        Assert.Equal(CollectionDto.DefaultName, result.Collection!.Name);
+    }
+
     private static CollectionSerializer CreateSerializer()
     {
         GameSystemService system = new();

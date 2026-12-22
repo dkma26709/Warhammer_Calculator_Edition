@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Warhammer.Models.Domain;
 
 /// <summary>
@@ -6,12 +8,29 @@ namespace Warhammer.Models.Domain;
 /// </summary>
 public sealed record CollectionDto
 {
-    public const string CurrentSchema = "wap-collection/v1";
+    /// <summary>What every version of the collection schema starts with.</summary>
+    public const string SchemaFamily = "wap-collection/";
+
+    public const string CurrentSchema = SchemaFamily + "v1";
+
+    public const string DefaultName = "My collection";
 
     public string Schema { get; init; } = CurrentSchema;
     public string System { get; init; } = "";
-    public string Name { get; init; } = "My collection";
+    public string Name { get; init; } = DefaultName;
     public List<CollectionEntryDto> Entries { get; init; } = new();
+}
+
+/// <summary>
+/// <see cref="CollectionDto"/> as it is read: the entries stay raw JSON, so each is read on its own
+/// and one malformed value costs its entry, not the file. A file without a schema is taken as current.
+/// </summary>
+public sealed record CollectionFileDto
+{
+    public string Schema { get; init; } = CollectionDto.CurrentSchema;
+    public string? System { get; init; }
+    public string? Name { get; init; }
+    public List<JsonElement>? Entries { get; init; }
 }
 
 public sealed record CollectionEntryDto

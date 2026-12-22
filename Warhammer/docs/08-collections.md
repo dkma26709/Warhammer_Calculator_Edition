@@ -66,7 +66,7 @@ One collection holds a player's whole shelf, every faction in it.
 
 Same pattern as army lists:
 
-- A `CollectionDto` with schema `wap-collection/v1`, system, name and entries. Each entry's setup is written as the existing `ArmyListUnitDto`, so the serializer's unit mapping is shared rather than copied; the entry adds `id`, `faction`, `pins` and `note` beside it.
+- A `CollectionDto` with schema `wap-collection/v1`, system, name and entries. Each entry's setup is written as the existing `ArmyListUnitDto`, so the serializer's unit mapping is shared rather than copied; the entry adds `id`, `faction`, `pins` and `note` beside it. Entries are read one at a time, so a malformed one costs itself and not the file; a file with another kind of schema (an army list) is refused.
 - A `CollectionSerializer` alongside `ArmyListSerializer`, reusing its unit-to-DTO and DTO-to-unit steps (extracted into a shared helper both call, not duplicated).
 - Storage goes through `ICollectionStore`, so a store behind a login replaces one registration. Today's `LocalStorageCollectionStore` uses the key `warhammer.collection.{system}`, defined in `ArmyListStorage` with the others. Every write reports whether it landed.
 - A **shelf** under `warhammer.collection.shelved.{system}` keeps up to five saved collections no edit may overwrite, newest first, each with why and when it was set aside (`CollectionShelf`). A collection goes on it when it would not open, when it opened with warnings (part of it would be lost in the next save), and before New, Import or opening a shelved copy replaces the collection on screen. A copy the shelf already holds is not added twice. Nothing is cleared or replaced until its copy is written; when storage is full the page says so and leaves things as they are. A sixth copy lets the oldest go, and the page says which. A shelved copy that opens with warnings stays on the shelf.
@@ -94,13 +94,14 @@ Entries can split: 20 State Troops with spears can supply two blocks of 10. Char
 
 Command models are counted per entry: an entry with a standard pinned (or left unpinned and assumed present) can give its standard to **one** list unit, because it is one physical model. The same for the Leader (champion) and musician. Pinned command gear binds only those command models: the rank and file of an entry whose Leader carries a pistol still fill a block that takes no Leader.
 
-The allocation is a small greedy pass, done per faction:
+The allocation is done per faction:
 
 1. Order the list's units by how few compatible entries each has — the hardest to fill first.
-2. For each unit, draw models from its compatible entries, **most pinned first**, so the specific models go where only they fit and the "any" entries are kept for the gaps.
-3. Record what each unit received and what it is short.
+2. For each unit, draw its command models and then its rank and file from its compatible entries, **most pinned first**, so the specific models go where only they fit and the "any" entries are kept for the gaps.
+3. When nothing that fits is free, move a model already drawn for another unit to a different entry that fits it too, following the chain as far as it goes (augmenting paths, as in maximum bipartite matching).
+4. Record what each unit received and what it is short.
 
-Greedy can, in theory, miss an allocation that exists; the sizes here (tens of entries) would allow an exact max-flow instead. Start greedy, cover it with tests that include the awkward cases (a specific entry and an "any" entry competing for two units), and switch only if a real list exposes a miss.
+Step 3 makes the answer exact: a list is called unbuildable only when no way of sharing the models would build it, whatever order the collection is in. The first version left it out, and a block without command could use up the only box with command models while a plain box stood idle. Three fixed drawing orders were tried instead, and each failed on another list: units with command first on ties, command models held back, and all command models drawn before any rank and file.
 
 ### Result
 
@@ -123,7 +124,7 @@ Lives in a new `CollectionMatcher` service under `Services/`, pure C# with no UI
 - Middle: the entries, grouped by faction, each showing unit name, model count, a one-line summary of its pinned choices, and the note. An entry opens in place to edit, with `UnitConfigurator` in army-list mode and:
   - a **pin toggle** beside each physical option group, and a row of command pins;
   - the note field;
-  - the non-physical panels hidden (magic items, banner, lore, General, faction upgrades, modifiers) and points hidden.
+  - the non-physical panels hidden (magic items, banner, lore, General, faction upgrades, modifiers) and the points total hidden. Option labels keep the points the book prints beside them.
 
 The pin toggles need a hook in `UnitOptionsEditor`: a new optional parameter carrying the entry's pins and a callback for toggling one. When the parameter is not set the editor renders exactly as today, so the Builder is untouched. The hide-the-non-physical switch is a second optional parameter on `UnitConfigurator`, in the same way.
 
@@ -131,7 +132,7 @@ Autosave on every change, as the Builder does.
 
 ### Builder (changed)
 
-- The validation band gets a **"Check against collection"** picker: none (default), my collection, or an imported one.
+- The validation band gets a **"Check against collection"** picker: none (default), my collection, or an imported one. Picking one shows what loading it skipped or warned about.
 - With a collection picked, a covered unit row reads "covered 20 / 20", and a short one reads "not covered:" with its shortfall reasons. The count is left off a short row, because a unit with every model but no Leader would otherwise read "20 / 20" and short at once.
 - The shortfalls also appear as validation lines in the band, as warnings — a list you can't build yet is not an invalid list.
 
