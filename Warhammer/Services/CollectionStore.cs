@@ -76,27 +76,39 @@ public class LocalStorageCollectionStore : ICollectionStore
             return [];
         }
 
-        List<ShelvedCollectionDto>? shelfDtos;
+        List<ShelvedCollectionDto?>? shelfDtos;
         try
         {
-            shelfDtos = JsonSerializer.Deserialize<List<ShelvedCollectionDto>>(json, ShelfJsonOptions);
+            shelfDtos = JsonSerializer.Deserialize<List<ShelvedCollectionDto?>>(json, ShelfJsonOptions);
         }
         catch (JsonException)
         {
             return [];
         }
 
-        // A copy whose reason this build does not know still keeps its collection.
-        return (shelfDtos ?? [])
-            .Where(shelvedDto => !string.IsNullOrWhiteSpace(shelvedDto.Json))
-            .Select(shelvedDto => new ShelvedCollection
+        // A copy whose reason this build does not know still keeps its collection, and a repeated id
+        // gets a new one, since the page tells copies apart by it.
+        HashSet<Guid> idsSeen = new();
+        List<ShelvedCollection> shelf = new();
+        foreach (ShelvedCollectionDto? shelvedDto in shelfDtos ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(shelvedDto?.Json))
             {
-                Id = shelvedDto.Id,
-                Reason = Enum.TryParse(shelvedDto.Reason, out ShelfReason reason) ? reason : ShelfReason.WouldNotOpen,
+                continue;
+            }
+
+            bool knownReason = Enum.TryParse(shelvedDto.Reason, out ShelfReason reason) && Enum.IsDefined(reason);
+            Guid id = idsSeen.Add(shelvedDto.Id) ? shelvedDto.Id : Guid.NewGuid();
+            shelf.Add(new ShelvedCollection
+            {
+                Id = id,
+                Reason = knownReason ? reason : ShelfReason.WouldNotOpen,
                 ShelvedAt = shelvedDto.ShelvedAt,
                 Json = shelvedDto.Json,
-            })
-            .ToList();
+            });
+        }
+
+        return shelf;
     }
 
     public async Task<bool> SaveShelfAsync(IReadOnlyList<ShelvedCollection> shelf)

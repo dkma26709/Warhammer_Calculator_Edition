@@ -87,6 +87,33 @@ public class CollectionStoreTests
         Assert.Null(await CreateStore(GameSystems.War, storage).LoadAsync());
     }
 
+    [Theory]
+    [InlineData("SomethingNewer")]
+    [InlineData("7")]
+    [InlineData("")]
+    public async Task LoadShelf_ReasonThisBuildDoesNotKnow_KeepsTheCopyAndCanBeDescribed(string reason)
+    {
+        FakeLocalStorage storage = new();
+        storage.Items[ArmyListStorage.CollectionShelfKey(GameSystems.War)] = $$"""[{"reason":"{{reason}}","json":"mine"}]""";
+
+        ShelvedCollection copy = Assert.Single(await CreateStore(GameSystems.War, storage).LoadShelfAsync());
+
+        Assert.Equal("mine", copy.Json);
+        Assert.Equal("Would not open", CollectionShelf.Describe(copy.Reason));
+    }
+
+    [Fact]
+    public async Task LoadShelf_NullElementAndRepeatedId_KeepsTheCopiesApart()
+    {
+        FakeLocalStorage storage = new();
+        storage.Items[ArmyListStorage.CollectionShelfKey(GameSystems.War)] = """[null,{"json":"one"},{"json":"two"}]""";
+
+        IReadOnlyList<ShelvedCollection> shelf = await CreateStore(GameSystems.War, storage).LoadShelfAsync();
+
+        Assert.Equal(["one", "two"], shelf.Select(copy => copy.Json));
+        Assert.NotEqual(shelf[0].Id, shelf[1].Id);
+    }
+
     private static ShelvedCollection Shelved(string json, ShelfReason reason)
     {
         return new ShelvedCollection
