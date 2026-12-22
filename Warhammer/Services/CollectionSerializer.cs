@@ -101,10 +101,10 @@ public class CollectionSerializer
     {
         List<string> warnings = new();
 
-        CollectionDto? collectionDto;
+        CollectionFileDto? collectionDto;
         try
         {
-            collectionDto = JsonSerializer.Deserialize<CollectionDto>(json, JsonOptions);
+            collectionDto = JsonSerializer.Deserialize<CollectionFileDto>(json, JsonOptions);
         }
         catch (JsonException ex)
         {
@@ -114,6 +114,12 @@ public class CollectionSerializer
         if (collectionDto is null)
         {
             return new CollectionImportResult(null, warnings, ["Empty or null payload."]);
+        }
+
+        // Another kind of file, an army list above all, would read as a collection with no entries.
+        if (!collectionDto.Schema.StartsWith(CollectionDto.SchemaFamily, StringComparison.Ordinal))
+        {
+            return new CollectionImportResult(null, warnings, [$"This is not a collection file (its schema is '{collectionDto.Schema}')."]);
         }
 
         if (collectionDto.Schema != CollectionDto.CurrentSchema)
@@ -133,14 +139,25 @@ public class CollectionSerializer
 
         Collection collection = new()
         {
-            Name = collectionDto.Name,
+            Name = string.IsNullOrWhiteSpace(collectionDto.Name) ? CollectionDto.DefaultName : collectionDto.Name,
             System = _system.CurrentSystem,
         };
         Dictionary<FactionKey, ArmyListSerializer.FactionImportContext> contextsByFaction = new();
         HashSet<Guid> idsSeen = new();
 
-        foreach (CollectionEntryDto? entryDto in collectionDto.Entries ?? [])
+        foreach (JsonElement entryJson in collectionDto.Entries ?? [])
         {
+            CollectionEntryDto? entryDto;
+            try
+            {
+                entryDto = entryJson.Deserialize<CollectionEntryDto>(JsonOptions);
+            }
+            catch (JsonException ex)
+            {
+                warnings.Add($"An entry could not be read and was skipped ({ex.Message}).");
+                continue;
+            }
+
             if (entryDto?.Unit is null)
             {
                 warnings.Add("An entry with no unit was skipped.");

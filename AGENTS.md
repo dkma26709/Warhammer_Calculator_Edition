@@ -85,7 +85,7 @@ Warhammer/                  # Main Blazor WASM project (also contains Warhammer.
 │   └── Enums/              # Strongly-typed keys: FactionKey, CloseCombatWeaponKey,
 │                           #   ArmourKey, UnitCategory, ... each with *Extensions mappers
 ├── Services/               # Data loading + army builder services (see below)
-├── docs/                   # DESIGN/SPEC docs (00-roadmap ... 06-army-builder)
+├── docs/                   # DESIGN/SPEC docs (00-roadmap ... 08-collections)
 └── wwwroot/
     ├── data/{system}/                  # One folder per game system: war (enabled); wap-v2, wap-v3 (off)
     │   ├── manifest.json               # Lists the factions available in that system
@@ -172,7 +172,7 @@ The Calculator layer is **stateless and UI-free** — it takes configured units 
 
 ## Docs Map (two folders, different purposes)
 
-- `Warhammer/docs/00-*.md … 07-*.md` — **design/spec** documents written before implementation (roadmap, architecture, data format, combat rules, combat audit, army builder plan, War Room redesign). Good for intent and WAP rules details; code has since evolved past some specifics.
+- `Warhammer/docs/00-*.md … 08-*.md` — **design/spec** documents written before implementation (roadmap, architecture, data format, combat rules, combat audit, army builder plan, War Room redesign, collections). Good for intent and WAP rules details; code has since evolved past some specifics.
 - `docs/*.md` (repo root) — **descriptive** docs of the implementation (overview, structure, combat-engine, data-models, components, limitations). Partially stale: written when only the Matchup page existed; says MSTest (actually xUnit) and old service lifetimes. Trust the code over these.
 - `docs/limitations.md` — list of not-yet-implemented mechanics; check it before assuming a rule is simulated.
 
