@@ -1,6 +1,5 @@
 using Warhammer.Models.Domain;
 using Warhammer.Models.Enums;
-using Warhammer.Models.Json;
 
 namespace Warhammer.Services;
 
@@ -277,28 +276,12 @@ public class CollectionMatcher
                 continue;
             }
 
-            IReadOnlyList<UnitOption> options = listUnit.ResolvedUnit.Options;
-            string needed = DescribeChoices(options, optionIndex, neededChoices);
-            string pinned = DescribeChoices(options, optionIndex, ownedChoices);
+            string needed = listUnit.DescribeChoicesIn(optionIndex);
+            string pinned = owned.DescribeChoicesIn(optionIndex);
             return $"needs {needed}, but {owned.ModelCount} are pinned to {pinned}";
         }
 
         return null;
-    }
-
-    private static string DescribeChoices(IReadOnlyList<UnitOption> options, int optionIndex, List<int> choiceIndices)
-    {
-        if (choiceIndices.Count == 0)
-        {
-            return "none";
-        }
-
-        List<OptionChoice> choices = optionIndex < options.Count
-            ? options[optionIndex].Choices ?? []
-            : [];
-        IEnumerable<string> names = choiceIndices
-            .Select(choiceIndex => choiceIndex < choices.Count ? choices[choiceIndex].DisplayName : $"choice {choiceIndex + 1}");
-        return string.Join(" & ", names);
     }
 
     private sealed record DemandCandidates(UnitConfiguration ListUnit, int ListIndex, List<EntrySupply> Candidates);

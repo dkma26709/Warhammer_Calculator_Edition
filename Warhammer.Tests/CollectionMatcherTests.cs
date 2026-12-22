@@ -39,7 +39,7 @@ public class CollectionMatcherTests
         Assert.False(result.IsBuildable);
         string reason = Assert.Single(result.Units[0].Shortfalls);
         Assert.Contains("needs Shields", reason);
-        Assert.Contains("pinned to pikes", reason);
+        Assert.Contains("pinned to Pikes", reason);
     }
 
     [Fact]
@@ -258,6 +258,47 @@ public class CollectionMatcherTests
     }
 
     [Fact]
+    public async Task DescribePins_NothingPinned_IsEmpty()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20);
+
+        Assert.Empty(owned.DescribePins());
+    }
+
+    [Fact]
+    public async Task DescribePins_GearAndCommandPinned_NamesEachInEditorSpelling()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20, pinnedChoice: "pikes");
+        owned.Configuration.HasStandardBearer = true;
+        owned.Pins.StandardBearer = true;
+        owned.Pins.Musician = true;
+
+        IReadOnlyList<string> phrases = owned.DescribePins();
+
+        Assert.Equal(3, phrases.Count);
+        Assert.EndsWith(": Pikes", phrases[0]);
+        Assert.Equal("no Musician", phrases[1]);
+        Assert.Equal("Standard", phrases[2]);
+    }
+
+    [Fact]
+    public async Task DescribePins_MountPinnedOnFoot_SaysNone()
+    {
+        CollectionEntry owned = await ScarVeteranEntry(mount: null, pinMount: true);
+
+        Assert.Equal("Mount: none", Assert.Single(owned.DescribePins()));
+    }
+
+    [Fact]
+    public async Task DescribeChoicesIn_MountPicked_UsesTheChoiceName()
+    {
+        UnitConfiguration mounted = await ScarVeteranUnit(mount: "Horned One");
+        (int mountOptionIndex, _) = FindChoice(mounted.ResolvedUnit, "mount", "Cold One");
+
+        Assert.Equal("Horned One", mounted.DescribeChoicesIn(mountOptionIndex));
+    }
+
+    [Fact]
     public async Task Check_CharacterEntryCountingThree_SuppliesOneModel()
     {
         CollectionEntry owned = await ScarVeteranEntry(mount: null, pinMount: false);
@@ -325,6 +366,17 @@ public class CollectionMatcherTests
         CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
 
         Assert.Equal(["needs a Leader"], result.Units[0].Shortfalls);
+    }
+
+    /// <summary>Crossbowmen may buy a magic standard, which is not gear a model is built with.</summary>
+    [Theory]
+    [InlineData("Spearmen", true)]
+    [InlineData("Crossbowmen", false)]
+    public async Task OffersCommandGear_OnlyWhereACommandModelHasGearToChoose(string unitName, bool expected)
+    {
+        Unit unit = await UnitNamed(FactionKey.TheEmpire, unitName);
+
+        Assert.Equal(expected, new UnitConfiguration(unit).OffersCommandGear);
     }
 
     [Fact]

@@ -1,6 +1,6 @@
 # Collections — Design & Plan
 
-Status: PLAN, 2026-12-16. Step 1 (model, serializer, matcher) built on `feature/collections-model`; steps 2 and 3 not started. Login and storage beyond the browser wait on the deployment question (see Later).
+Status: PLAN, 2026-12-16. Step 1 (model, serializer, matcher) built on `feature/collections-model`; step 2 (the `/collection` page) on `feature/collection-page`; step 3 not started. Login and storage beyond the browser wait on the deployment question (see Later).
 
 ## Goal
 
@@ -120,7 +120,7 @@ Lives in a new `CollectionMatcher` service under `Services/`, pure C# with no UI
 - Middle: the entries, grouped by faction, each showing unit name, model count, a one-line summary of its pinned choices, and the note. An entry opens in place to edit, with `UnitConfigurator` in army-list mode and:
   - a **pin toggle** beside each physical option group, and a row of command pins;
   - the note field;
-  - the non-physical panels hidden (magic items, banner, lore, General, faction upgrades, modifiers) and points hidden.
+  - the non-physical panels hidden (magic items, banner, lore, General, faction upgrades, modifiers) and the points total hidden. Option labels keep the points the book prints beside them.
 
 The pin toggles need a hook in `UnitOptionsEditor`: a new optional parameter carrying the entry's pins and a callback for toggling one. When the parameter is not set the editor renders exactly as today, so the Builder is untouched. The hide-the-non-physical switch is a second optional parameter on `UnitConfigurator`, in the same way.
 

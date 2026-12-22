@@ -155,6 +155,28 @@ public class CollectionSerializerTests
     }
 
     [Fact]
+    public async Task CopyEntry_PinnedEntryWithNote_IsAnIndependentCopyWithANewId()
+    {
+        CollectionEntry original = await CollectionMatcherTests.SpearmenEntry(models: 20, pinnedChoice: "pikes");
+        original.Note = "half painted";
+        original.Pins.StandardBearer = true;
+
+        CollectionEntry? copy = await CreateSerializer().CopyEntryAsync(original);
+
+        Assert.NotNull(copy);
+        Assert.NotEqual(original.Id, copy.Id);
+        Assert.Equal("half painted", copy.Note);
+        Assert.Equal(original.Pins.OptionIndices, copy.Pins.OptionIndices);
+        Assert.True(copy.Pins.StandardBearer);
+        Assert.Equal(original.Configuration.SelectedUpgrades, copy.Configuration.SelectedUpgrades);
+
+        copy.Configuration.ModelCount = 5;
+        copy.Pins.OptionIndices.Clear();
+        Assert.Equal(20, original.Configuration.ModelCount);
+        Assert.NotEmpty(original.Pins.OptionIndices);
+    }
+
+    [Fact]
     public async Task Deserialize_ArmyListFile_IsRefused()
     {
         CollectionEntry spearmen = await CollectionMatcherTests.SpearmenEntry(models: 10);
