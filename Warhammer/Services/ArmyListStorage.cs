@@ -34,9 +34,11 @@ public static class ArmyListStorage
     public static string CollectionKey(string system) => $"warhammer.collection.{system}";
 
     /// <summary>
-    /// A saved collection set aside so an edit cannot overwrite it: one that would not open, one
-    /// that opened with entries skipped, or the one New replaced. The collection page offers it
-    /// for download until it is discarded. One per system: a later one takes its place.
+    /// The collection page's shelf: saved collections kept apart from the autosave so no edit
+    /// overwrites them, as a JSON array (see <see cref="Models.Domain.CollectionShelf"/>).
     /// </summary>
-    public static string CollectionSetAsideKey(string system) => $"warhammer.collection.set-aside.{system}";
+    public static string CollectionShelfKey(string system)
+    {
+        return $"warhammer.collection.shelved.{system}";
+    }
 }

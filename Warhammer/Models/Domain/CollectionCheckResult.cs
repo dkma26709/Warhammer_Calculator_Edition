@@ -3,7 +3,7 @@ namespace Warhammer.Models.Domain;
 /// <summary>How far a collection covers an army list, one line per list unit in list order.</summary>
 public sealed record CollectionCheckResult
 {
-    /// <summary>The validation code of a collection shortfall, so a page can replace its own.</summary>
+    /// <summary>The validation code of a collection shortfall, so the Builder can remove its earlier ones before adding new.</summary>
     public const string ShortIssueCode = "COLLECTION_SHORT";
 
     public required IReadOnlyList<UnitCoverage> Units { get; init; }
@@ -23,7 +23,7 @@ public sealed record CollectionCheckResult
             .Select(unit => new ValidationIssue(
                 ValidationSeverity.Warning,
                 ShortIssueCode,
-                $"Not in the collection: {unit.ListUnit.DisplayName} — {string.Join("; ", unit.Shortfalls)}.",
+                $"Not in the collection: {unit.ListUnit.DisplayName} — {string.Join("; ", unit.ShortfallTexts)}.",
                 unit.ListUnit))
             .ToList();
     }
@@ -41,8 +41,11 @@ public sealed record UnitCoverage
     /// <summary>The collection entries the models came from, in the order they were drawn.</summary>
     public required IReadOnlyList<CoverageDraw> Draws { get; init; }
 
-    /// <summary>Why the unit is not covered, in words a player reads ("needs a musician").</summary>
-    public required IReadOnlyList<string> Shortfalls { get; init; }
+    /// <summary>Why the unit is not covered, as data; empty when it is.</summary>
+    public required IReadOnlyList<CollectionShortfall> Shortfalls { get; init; }
+
+    /// <summary>The <see cref="Shortfalls"/> in the words a player reads ("needs a musician").</summary>
+    public IReadOnlyList<string> ShortfallTexts => Shortfalls.Select(ShortfallText.Describe).ToList();
 
     public bool IsCovered => ModelsSupplied >= ModelsNeeded && Shortfalls.Count == 0;
 }

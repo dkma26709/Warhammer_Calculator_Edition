@@ -11,6 +11,9 @@
 @inject CollectionSerializer Serializer
 @inject PortraitService Portraits
 @inject GameSystemService SystemService
+@inject ICollectionStore Store
+@inject CollectionLoader Loader
+@inject CollectionReplacer Replacer
 @inject IJSRuntime JS
 
 @* The models one player owns. Each entry is a unit set up with the Builder's own editor, plus
@@ -44,31 +47,48 @@
 
     @if (!string.IsNullOrEmpty(_statusMessage))
     {
-        <div class="alert @(_statusIsError ? "alert-danger" : "alert-info") py-1 px-2 small mt-3 mb-0" role="alert">
-            @_statusMessage
+        <div class="alert @(_statusIsError ? "alert-danger" : "alert-info") py-1 px-2 small mt-3 mb-0 d-flex flex-wrap align-items-center gap-2" role="alert">
+            @if (_statusIsError)
+            {
+                <StatusIcon Severity="ValidationSeverity.Error" />
+            }
+            <span>@_statusMessage</span>
+            @if (_unshelvedCopy is not null)
+            {
+                <button type="button" class="btn btn-sm btn-outline-light py-0 ms-auto"
+                        @onclick="DownloadUnshelvedCopy">Download it</button>
+            }
         </div>
     }
 
-    @if (_setAsideJson is not null)
+    @if (_shelf.Count > 0)
     {
-        <div class="alert alert-info py-1 px-2 small mt-3 mb-0 d-flex flex-wrap align-items-center gap-2" role="status">
-            <span>
-                An earlier saved collection is set aside, so no edit here overwrites it.
-                @(_setAsideReadable
-                    ? "Opening it replaces the collection on screen, so export that first to keep it."
-                    : "It will not open as it is; download it to keep it or fix it.")
-            </span>
-            <span class="ms-auto d-flex gap-1">
-                @if (_setAsideReadable)
+        <div class="alert alert-info py-1 px-2 small mt-3 mb-0" role="status">
+            <p class="mb-1">
+                Set aside, so no edit here overwrites them. Opening one sets aside the collection on
+                screen first. The newest @CollectionShelf.Capacity are kept.
+            </p>
+            @if (_shelfNotice is not null)
+            {
+                <p class="mb-1">@_shelfNotice</p>
+            }
+            <ul class="list-unstyled mb-0 d-flex flex-column gap-1">
+                @foreach (ShelvedCollection copy in _shelf)
                 {
-                    <button type="button" class="btn btn-sm btn-outline-primary py-0"
-                            @onclick="OpenSetAside">Open</button>
+                    string label = ShelvedLabel(copy);
+                    <li class="d-flex flex-wrap align-items-center gap-2" @key="copy.Id">
+                        <span>@label</span>
+                        <span class="ms-auto d-flex gap-1">
+                            <button type="button" class="btn btn-sm btn-outline-primary py-0" disabled="@(!_loaded)"
+                                    aria-label="Open @label" @onclick="() => OpenShelved(copy)">Open</button>
+                            <button type="button" class="btn btn-sm btn-outline-light py-0"
+                                    aria-label="Download @label" @onclick="() => DownloadShelved(copy)">Download</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0"
+                                    aria-label="Discard @label" @onclick="() => DiscardShelved(copy)">Discard</button>
+                        </span>
+                    </li>
                 }
-                <button type="button" class="btn btn-sm btn-outline-light py-0"
-                        @onclick="DownloadSetAside">Download</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary py-0"
-                        @onclick="DiscardSetAside">Discard</button>
-            </span>
+            </ul>
         </div>
     }
 </section>
@@ -76,7 +96,7 @@
 @if (!_loaded)
 {
     <div class="wr-page-pad">
-        <p class="wr-empty mb-0">Loading…</p>
+        <p class="wr-empty mb-0">@(_statusIsError ? "The collection is not open; see the message above." : "Loading…")</p>
     </div>
 }
 else
@@ -256,12 +276,12 @@ else
     private IReadOnlyList<Unit>? _browseUnits;
     private string? _statusMessage;
     private bool _statusIsError;
-    private string? _setAsideJson;
-    private bool _setAsideReadable;
+    private IReadOnlyList<ShelvedCollection> _shelf = [];
+    // A saved collection that could neither open cleanly nor be shelved; editing stays off until
+    // it is downloaded or room is made, since the next save would overwrite it.
+    private string? _unshelvedCopy;
+    private string? _shelfNotice;
 
-    private string StorageKey => ArmyListStorage.CollectionKey(SystemService.CurrentSystem);
-
-    private string SetAsideKey => ArmyListStorage.CollectionSetAsideKey(SystemService.CurrentSystem);
 
     /// <summary>Entries grouped by faction in display-name order, each group in add order.</summary>
     private IEnumerable<IGrouping<FactionKey, CollectionEntry>> EntriesByFaction =>
@@ -274,136 +294,123 @@ else
         await Repo.EnsureLoadedAsync();
         await Portraits.EnsureLoadedAsync();
         _collection = new Collection { System = SystemService.CurrentSystem };
-        await LoadFromStorageAsync();
-        if (_setAsideJson is null)
+
+        CollectionLoad load = await Loader.LoadAsync();
+        _shelf = load.Shelf;
+        _unshelvedCopy = load.UnshelvedCopy;
+        NoteDropped(load.Dropped);
+        if (load.Collection is not null)
         {
-            await OfferSetAsideAsync();
+            await UseCollectionAsync(load.Collection);
         }
 
-        _loaded = true;
+        if (load.Message is not null)
+        {
+            SetStatus(load.Message, load.IsError);
+        }
+
+        _loaded = load.CanEdit;
     }
 
-    private async Task LoadFromStorageAsync()
+    /// <summary>
+    /// Saves <paramref name="next"/> in place of the collection on screen and shows it. Nothing is
+    /// replaced when the one on screen cannot be set aside or the next cannot be saved.
+    /// </summary>
+    /// <returns>Whether it was replaced.</returns>
+    private async Task<bool> ReplaceCollectionAsync(Collection next, ShelfReason reason, Guid? openedCopyId = null)
     {
-        string? saved;
+        CollectionReplacement replacement = await Replacer.ReplaceAsync(_collection, next, reason, _shelf, openedCopyId);
+        _shelf = replacement.Shelf;
+        if (!replacement.Replaced)
+        {
+            SetStatus("There is no room in the browser's storage for both this collection and a set-aside copy of the one on screen, so nothing was replaced. Export or discard a set-aside copy, then try again.", isError: true);
+            return false;
+        }
+
+        NoteDropped(replacement.Dropped);
+        await UseCollectionAsync(next);
+        return true;
+    }
+
+    private void NoteDropped(ShelvedCollection? dropped)
+    {
+        if (dropped is not null)
+        {
+            _shelfNotice = $"The shelf was full, so its oldest copy ({ShelvedLabel(dropped)}) was let go.";
+        }
+    }
+
+    private async Task OpenShelved(ShelvedCollection copy)
+    {
+        // With editing off, the saved collection is not the one on screen, so nothing would set it
+        // aside before the opened copy was saved over it.
+        if (!_loaded)
+        {
+            return;
+        }
+
+        CollectionImportResult result;
         try
         {
-            saved = await JS.InvokeAsync<string?>("armyBuilder.loadLocal", StorageKey);
+            result = await Serializer.DeserializeAsync(copy.Json);
         }
-        catch
+        catch (CollectionDataUnavailableException ex)
         {
+            SetStatus($"{ex.Message} Nothing was opened.", isError: true);
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(saved))
-        {
-            return;
-        }
-
-        CollectionImportResult result = await Serializer.DeserializeAsync(saved);
         if (!result.Success)
         {
-            // Set aside, and the autosave cleared, so the next edit cannot overwrite the only copy.
-            await SetAsideAsync(saved, readable: false);
-            try
-            {
-                await JS.InvokeVoidAsync("armyBuilder.clearLocal", StorageKey);
-            }
-            catch
-            {
-            }
-
-            SetStatus($"Your saved collection could not be opened ({string.Join("; ", result.Errors)}).", isError: true);
+            SetStatus($"That copy could not be opened ({string.Join("; ", result.Errors)}). It stays set aside.", isError: true);
             return;
         }
 
-        await UseCollectionAsync(result.Collection!);
-        if (result.Warnings.Count > 0)
+        // A copy that opens with warnings would lose part of itself in the next save, so it stays
+        // on the shelf; one that opens cleanly is now the collection and leaves it.
+        bool keepCopy = result.Warnings.Count > 0;
+        if (!await ReplaceCollectionAsync(result.Collection!, ShelfReason.ReplacedByOpen, keepCopy ? null : copy.Id))
         {
-            // Entries were skipped; the next autosave would drop them for good, so the collection
-            // as saved is kept aside first.
-            await SetAsideAsync(saved, readable: true);
-            SetStatus($"Opened with warnings: {string.Join("; ", result.Warnings)}", isError: false);
+            return;
         }
+
+        string opened = $"Opened '{_collection.Name}': {EntryCountText(_collection.Entries.Count)}.";
+        SetStatus(keepCopy
+            ? $"{opened} Warnings: {CollectionLoader.JoinWarnings(result.Warnings)}. The copy stays set aside."
+            : opened, isError: false);
     }
 
-    private async Task SetAsideAsync(string json, bool readable)
+    private async Task DownloadShelved(ShelvedCollection copy)
     {
-        _setAsideJson = json;
-        _setAsideReadable = readable;
-        try
-        {
-            await JS.InvokeVoidAsync("armyBuilder.saveLocal", SetAsideKey, json);
-        }
-        catch
-        {
-            // Storage unavailable: the copy is still offered for download until the page closes.
-        }
+        string fileName = $"collection-{copy.Reason}-{copy.ShelvedAt.ToLocalTime():yyyy-MM-dd-HHmm}.json";
+        await JS.InvokeVoidAsync("armyBuilder.downloadJson", fileName, copy.Json);
     }
 
-    private async Task OfferSetAsideAsync()
+    private async Task DiscardShelved(ShelvedCollection copy)
     {
-        string? setAside;
-        try
+        IReadOnlyList<ShelvedCollection> shelf = CollectionShelf.Remove(_shelf, copy.Id);
+        if (!await Store.SaveShelfAsync(shelf))
         {
-            setAside = await JS.InvokeAsync<string?>("armyBuilder.loadLocal", SetAsideKey);
-        }
-        catch
-        {
+            SetStatus("The copy could not be discarded: the browser's storage refused the change.", isError: true);
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(setAside))
-        {
-            return;
-        }
-
-        CollectionImportResult result = await Serializer.DeserializeAsync(setAside);
-        _setAsideJson = setAside;
-        _setAsideReadable = result.Success;
+        _shelf = shelf;
     }
 
-    private async Task OpenSetAside()
+    private async Task DownloadUnshelvedCopy()
     {
-        if (_setAsideJson is null)
+        if (_unshelvedCopy is null)
         {
             return;
         }
 
-        CollectionImportResult result = await Serializer.DeserializeAsync(_setAsideJson);
-        if (!result.Success)
-        {
-            _setAsideReadable = false;
-            SetStatus($"The set-aside collection could not be opened ({string.Join("; ", result.Errors)}).", isError: true);
-            return;
-        }
-
-        await UseCollectionAsync(result.Collection!);
-        Save();
-        await DiscardSetAside();
-        SetStatus($"Opened '{_collection.Name}': {EntryCountText(_collection.Entries.Count)}.", isError: false);
+        await JS.InvokeVoidAsync("armyBuilder.downloadJson", "collection-saved.json", _unshelvedCopy);
     }
 
-    private async Task DownloadSetAside()
+    private static string ShelvedLabel(ShelvedCollection copy)
     {
-        if (_setAsideJson is null)
-        {
-            return;
-        }
-
-        await JS.InvokeVoidAsync("armyBuilder.downloadJson", "collection-set-aside.json", _setAsideJson);
-    }
-
-    private async Task DiscardSetAside()
-    {
-        _setAsideJson = null;
-        try
-        {
-            await JS.InvokeVoidAsync("armyBuilder.clearLocal", SetAsideKey);
-        }
-        catch
-        {
-        }
+        return $"{CollectionShelf.Describe(copy.Reason)}, {copy.ShelvedAt.ToLocalTime():d MMM HH:mm}";
     }
 
     /// <summary>Puts a loaded collection on screen, with the faction data its editors need.</summary>
@@ -444,8 +451,25 @@ else
             return;
         }
 
-        await EnsureExtrasAsync(faction);
-        _browseUnits = await Repo.GetUnitsAsync(faction);
+        IReadOnlyList<Unit> units;
+        try
+        {
+            await EnsureExtrasAsync(faction);
+            units = await Repo.GetUnitsAsync(faction);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            SetStatus($"{faction.ToDisplayName()} could not be loaded: {ex.Message}", isError: true);
+            return;
+        }
+
+        // Another faction picked while this one loaded wins; its units are the ones to show.
+        if (_browseFactionKey != key)
+        {
+            return;
+        }
+
+        _browseUnits = units;
     }
 
     private void AddEntry(Unit unit)
@@ -534,14 +558,11 @@ else
 
     private async Task SaveAsync()
     {
-        try
+        string json = Serializer.Serialize(_collection);
+        if (!await Store.SaveAsync(json))
         {
-            string json = Serializer.Serialize(_collection);
-            await JS.InvokeVoidAsync("armyBuilder.saveLocal", StorageKey, json);
-        }
-        catch
-        {
-            // Storage unavailable (private mode, quota): the collection stays on screen, unsaved.
+            SetStatus("Not saved: the browser's storage is full or unavailable. Export the collection to keep it.", isError: true);
+            await InvokeAsync(StateHasChanged);
         }
     }
 
@@ -567,15 +588,18 @@ else
                 return;
             }
 
-            await UseCollectionAsync(result.Collection!);
+            if (!await ReplaceCollectionAsync(result.Collection!, ShelfReason.ReplacedByImport))
+            {
+                return;
+            }
+
             string message = $"Imported '{_collection.Name}': {EntryCountText(_collection.Entries.Count)}.";
             if (result.Warnings.Count > 0)
             {
-                message += $" Warnings: {string.Join("; ", result.Warnings)}";
+                message += $" Warnings: {CollectionLoader.JoinWarnings(result.Warnings)}.";
             }
 
             SetStatus(message, isError: false);
-            Save();
         }
         catch (Exception ex)
         {
@@ -586,23 +610,13 @@ else
     private async Task NewCollection()
     {
         bool hadEntries = _collection.Entries.Count > 0;
-        if (hadEntries)
+        if (!await ReplaceCollectionAsync(new Collection { System = SystemService.CurrentSystem }, ShelfReason.ReplacedByNew))
         {
-            await SetAsideAsync(Serializer.Serialize(_collection), readable: true);
-        }
-
-        _collection = new Collection { System = SystemService.CurrentSystem };
-        _expanded.Clear();
-        try
-        {
-            await JS.InvokeVoidAsync("armyBuilder.clearLocal", StorageKey);
-        }
-        catch
-        {
+            return;
         }
 
         SetStatus(hadEntries
-            ? "New collection started. The previous one is set aside until you discard it."
+            ? "New collection started. The previous one is set aside above."
             : "New collection started.", isError: false);
     }
 

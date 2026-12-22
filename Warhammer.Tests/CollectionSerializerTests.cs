@@ -130,15 +130,41 @@ public class CollectionSerializerTests
     }
 
     [Fact]
+    public async Task Deserialize_OptionsChangedSinceSaved_KeepsTheEntryWithAWarning()
+    {
+        Collection original = CollectionMatcherTests.CollectionOf(await CollectionMatcherTests.SpearmenEntry(models: 10, pinnedChoice: "pikes"));
+        CollectionSerializer serializer = CreateSerializer();
+        JsonObject json = JsonNode.Parse(serializer.Serialize(original))!.AsObject();
+        json["entries"]![0]!["optionsFingerprint"] = "0000000000000000";
+
+        CollectionImportResult result = await serializer.DeserializeAsync(json.ToJsonString());
+
+        Assert.Single(result.Collection!.Entries);
+        Assert.Single(result.Collection.Entries[0].Pins.OptionIndices);
+        Assert.Contains("options have changed", Assert.Single(result.Warnings));
+    }
+
+    [Fact]
+    public async Task Deserialize_NoFingerprint_IsReadWithoutAWarning()
+    {
+        Collection original = CollectionMatcherTests.CollectionOf(await CollectionMatcherTests.SpearmenEntry(models: 10));
+        CollectionSerializer serializer = CreateSerializer();
+        JsonObject json = JsonNode.Parse(serializer.Serialize(original))!.AsObject();
+        Assert.NotNull(json["entries"]![0]!["optionsFingerprint"]);
+        json["entries"]![0]!.AsObject().Remove("optionsFingerprint");
+
+        CollectionImportResult result = await serializer.DeserializeAsync(json.ToJsonString());
+
+        Assert.Single(result.Collection!.Entries);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
     public async Task Deserialize_ArmyDataCannotBeFetched_ThrowsRatherThanCallingTheFileUnreadable()
     {
         string json = CreateSerializer().Serialize(CollectionMatcherTests.CollectionOf(await CollectionMatcherTests.SpearmenEntry(models: 10)));
-        string emptyFolder = Directory.CreateTempSubdirectory().FullName;
-        HttpClient http = new(new FileBasedHttpHandler(emptyFolder)) { BaseAddress = new Uri("http://localhost/") };
-        GameSystemService system = new();
-        system.Initialize(GameSystems.War);
-        GameDataRepository repo = new(new CoreRulesService(http, system), new FactionDataService(http, system), system);
-        CollectionSerializer serializer = new(repo, system, new ArmyListSerializer(repo, system));
+        using TemporaryFolder emptyFolder = new();
+        CollectionSerializer serializer = SerializerOver(emptyFolder.Path);
 
         await Assert.ThrowsAsync<CollectionDataUnavailableException>(() => serializer.DeserializeAsync(json));
     }
@@ -237,6 +263,65 @@ public class CollectionSerializerTests
         CollectionImportResult result = await serializer.DeserializeAsync(json.ToJsonString());
 
         Assert.Equal(CollectionDto.DefaultName, result.Collection!.Name);
+    }
+
+    [Fact]
+    public async Task RoundTrip_ChooseAnyPicksCommandGearAndCommandPins_ComeBackTheSame()
+    {
+        Unit unit = await CollectionMatcherTests.UnitNamed(FactionKey.Dwarfs, "Warriors");
+        CollectionEntry warriors = new() { Faction = FactionKey.Dwarfs, Configuration = new UnitConfiguration(unit) };
+        (int gearOptionIndex, _) = CollectionMatcherTests.FindChoice(unit, "equipment", "Shields");
+        warriors.Configuration.SelectedMultiUpgrades[gearOptionIndex] = [0, 1];
+        warriors.Pins.OptionIndices.Add(gearOptionIndex);
+        CollectionEntry spearmen = await CollectionMatcherTests.SpearmenEntry(models: 20);
+        spearmen.Configuration.HasChampion = true;
+        CollectionMatcherTests.GiveLeaderPistol(spearmen.Configuration);
+        spearmen.Pins.Champion = true;
+        spearmen.Pins.Musician = true;
+        spearmen.Pins.CommandUpgrades = true;
+        CollectionSerializer serializer = CreateSerializer();
+
+        CollectionImportResult result = await serializer.DeserializeAsync(
+            serializer.Serialize(CollectionMatcherTests.CollectionOf(warriors, spearmen)));
+
+        Assert.Empty(result.Warnings);
+        CollectionEntry loadedWarriors = result.Collection!.Entries[0];
+        Assert.Equal([0, 1], loadedWarriors.Configuration.SelectedMultiUpgrades[gearOptionIndex]);
+        Assert.Equal(warriors.Pins.OptionIndices, loadedWarriors.Pins.OptionIndices);
+        CollectionEntry loadedSpearmen = result.Collection.Entries[1];
+        Assert.Equal(spearmen.Configuration.SelectedCommandUpgrades, loadedSpearmen.Configuration.SelectedCommandUpgrades);
+        Assert.True(loadedSpearmen.Pins.Champion);
+        Assert.True(loadedSpearmen.Pins.Musician);
+        Assert.True(loadedSpearmen.Pins.CommandUpgrades);
+        Assert.False(loadedSpearmen.Pins.StandardBearer);
+    }
+
+    [Fact]
+    public async Task CopyEntry_CommandAndBattleStandard_AreCopied()
+    {
+        CollectionEntry spearmen = await CollectionMatcherTests.SpearmenEntry(models: 20);
+        spearmen.Configuration.HasChampion = true;
+        spearmen.Configuration.HasMusician = true;
+        CollectionEntry scarVeteran = await CollectionMatcherTests.ScarVeteranEntry(mount: null, pinMount: false);
+        scarVeteran.Configuration.Loadout.IsBattleStandardBearer = true;
+
+        CollectionEntry? spearmenCopy = await CreateSerializer().CopyEntryAsync(spearmen);
+        CollectionEntry? scarVeteranCopy = await CreateSerializer().CopyEntryAsync(scarVeteran);
+
+        Assert.True(spearmenCopy!.Configuration.HasChampion);
+        Assert.True(spearmenCopy.Configuration.HasMusician);
+        Assert.False(spearmenCopy.Configuration.HasStandardBearer);
+        Assert.True(scarVeteranCopy!.CanBeBattleStandardBearer);
+    }
+
+    /// <summary>A serializer whose army data is read from <paramref name="wwwroot"/>.</summary>
+    internal static CollectionSerializer SerializerOver(string wwwroot)
+    {
+        HttpClient http = new(new FileBasedHttpHandler(wwwroot)) { BaseAddress = new Uri("http://localhost/") };
+        GameSystemService system = new();
+        system.Initialize(GameSystems.War);
+        GameDataRepository repo = new(new CoreRulesService(http, system), new FactionDataService(http, system), system);
+        return new CollectionSerializer(repo, system, new ArmyListSerializer(repo, system));
     }
 
     private static CollectionSerializer CreateSerializer()

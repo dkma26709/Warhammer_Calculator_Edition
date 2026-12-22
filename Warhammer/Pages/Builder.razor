@@ -12,6 +12,7 @@
 @inject ArmyListSerializer Serializer
 @inject CollectionSerializer CollectionSerializer
 @inject CollectionMatcher CollectionMatcher
+@inject ICollectionStore CollectionStore
 @inject PortraitService Portraits
 @inject GameSystemService SystemService
 @inject NavigationManager Navigation
@@ -273,9 +274,12 @@ else
                                         }
                                         else
                                         {
-                                            <small class="text-warning fw-bold d-block" title="@string.Join("; ", coverage.Shortfalls)">
+                                            @* The count alone can read as covered (every model owned, but no Leader),
+                                               so a short unit says what is missing instead. *@
+                                            string shortfalls = string.Join("; ", coverage.ShortfallTexts);
+                                            <small class="text-warning fw-bold d-block" title="@shortfalls">
                                                 <StatusIcon Severity="ValidationSeverity.Warning" Size="12" />
-                                                covered @coverage.ModelsSupplied / @coverage.ModelsNeeded: @string.Join("; ", coverage.Shortfalls)
+                                                not covered: @shortfalls
                                             </small>
                                         }
                                     }
@@ -847,23 +851,24 @@ else
     /// <summary>Loads the collection the /collection page saved; a missing or unreadable one is simply not offered.</summary>
     private async Task LoadMyCollectionAsync()
     {
-        string? saved;
+        string? saved = await CollectionStore.LoadAsync();
+        if (saved is null)
+        {
+            return;
+        }
+
+        // The Builder only reads the collection, so a collection it cannot read or data it cannot
+        // fetch leaves the check off; the collection page is where either is dealt with.
+        CollectionImportResult result;
         try
         {
-            saved = await JS.InvokeAsync<string?>("armyBuilder.loadLocal",
-                ArmyListStorage.CollectionKey(SystemService.CurrentSystem));
+            result = await CollectionSerializer.DeserializeAsync(saved);
         }
-        catch
+        catch (CollectionDataUnavailableException)
         {
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(saved))
-        {
-            return;
-        }
-
-        CollectionImportResult result = await CollectionSerializer.DeserializeAsync(saved);
         if (result.Success)
         {
             _myCollection = result.Collection;

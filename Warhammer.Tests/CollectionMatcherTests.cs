@@ -37,7 +37,7 @@ public class CollectionMatcherTests
         CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
 
         Assert.False(result.IsBuildable);
-        string reason = Assert.Single(result.Units[0].Shortfalls);
+        string reason = Assert.Single(result.Units[0].ShortfallTexts);
         Assert.Contains("needs Shields", reason);
         Assert.Contains("pinned to Pikes", reason);
     }
@@ -77,7 +77,7 @@ public class CollectionMatcherTests
 
         UnitCoverage coverage = result.Units[0];
         Assert.Equal(16, coverage.ModelsSupplied);
-        Assert.Equal("4 models short: only 16 owned that fit", Assert.Single(coverage.Shortfalls));
+        Assert.Equal("4 models short: only 16 owned that fit", Assert.Single(coverage.ShortfallTexts));
     }
 
     [Fact]
@@ -93,7 +93,35 @@ public class CollectionMatcherTests
         Assert.True(result.Units[0].IsCovered);
         Assert.Equal(
             "14 models short: only 16 owned that fit, and 10 of them are used by other units",
-            Assert.Single(result.Units[1].Shortfalls));
+            Assert.Single(result.Units[1].ShortfallTexts));
+    }
+
+    [Fact]
+    public async Task Check_TooFewModelsAndSomeTaken_ReportsTheCountsAsData()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 16);
+        ArmyList list = await SpearmenList(
+            await SpearmenBlock(models: 10, choice: "Shields"),
+            await SpearmenBlock(models: 20, choice: "Shields"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
+
+        ModelsShort modelsShort = Assert.IsType<ModelsShort>(Assert.Single(result.Units[1].Shortfalls));
+        Assert.Equal(14, modelsShort.Count);
+        Assert.Equal(new TooFewFit { ModelsThatFit = 16, UsedByOtherUnits = 10 }, Assert.Single(modelsShort.Reasons));
+    }
+
+    [Fact]
+    public async Task Check_StandardMissing_ReportsTheRoleAsData()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 20);
+        owned.Pins.StandardBearer = true;
+        UnitConfiguration block = await SpearmenBlock(models: 20, choice: "Shields");
+        block.HasStandardBearer = true;
+
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
+
+        Assert.Equal(new MissingCommandModel(CommandRole.StandardBearer), Assert.Single(result.Units[0].Shortfalls));
     }
 
     [Fact]
@@ -103,7 +131,7 @@ public class CollectionMatcherTests
 
         CollectionCheckResult result = _matcher.Check(list, CollectionOf());
 
-        Assert.Contains("none in the collection", Assert.Single(result.Units[0].Shortfalls));
+        Assert.Contains("none in the collection", Assert.Single(result.Units[0].ShortfallTexts));
     }
 
     [Fact]
@@ -120,7 +148,7 @@ public class CollectionMatcherTests
         CollectionCheckResult result = _matcher.Check(await SpearmenList(first, second), CollectionOf(owned));
 
         Assert.True(result.Units[0].IsCovered);
-        Assert.Contains("needs a standard bearer", result.Units[1].Shortfalls);
+        Assert.Contains("needs a standard bearer", result.Units[1].ShortfallTexts);
     }
 
     [Fact]
@@ -133,7 +161,7 @@ public class CollectionMatcherTests
 
         CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
 
-        Assert.Contains("needs a standard bearer", result.Units[0].Shortfalls);
+        Assert.Contains("needs a standard bearer", result.Units[0].ShortfallTexts);
     }
 
     [Fact]
@@ -196,7 +224,7 @@ public class CollectionMatcherTests
 
         CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
 
-        Assert.Contains("needs Cold One, but 1 is pinned to none", Assert.Single(result.Units[0].Shortfalls));
+        Assert.Contains("needs Cold One, but 1 is pinned to none", Assert.Single(result.Units[0].ShortfallTexts));
     }
 
     [Fact]
@@ -230,7 +258,7 @@ public class CollectionMatcherTests
 
         CollectionCheckResult result = _matcher.Check(await LizardmenList(bsb), CollectionOf(owned));
 
-        Assert.Contains("carry the Battle Standard", Assert.Single(result.Units[0].Shortfalls));
+        Assert.Contains("carry the Battle Standard", Assert.Single(result.Units[0].ShortfallTexts));
     }
 
     [Theory]
@@ -256,7 +284,7 @@ public class CollectionMatcherTests
 
         CollectionCheckResult result = _matcher.Check(list, CollectionOf(lizardman));
 
-        Assert.Contains("none in the collection", Assert.Single(result.Units[0].Shortfalls));
+        Assert.Contains("none in the collection", Assert.Single(result.Units[0].ShortfallTexts));
     }
 
     [Fact]
@@ -270,7 +298,7 @@ public class CollectionMatcherTests
         CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
 
         Assert.True(result.Units[0].IsCovered);
-        Assert.Contains("used by other units", Assert.Single(result.Units[1].Shortfalls));
+        Assert.Contains("used by other units", Assert.Single(result.Units[1].ShortfallTexts));
     }
 
     [Fact]
@@ -408,7 +436,7 @@ public class CollectionMatcherTests
 
         CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(owned));
 
-        Assert.Equal(["needs a Leader"], result.Units[0].Shortfalls);
+        Assert.Equal(["needs a Leader"], result.Units[0].ShortfallTexts);
     }
 
     /// <summary>Crossbowmen may buy a magic standard, which is not gear a model is built with.</summary>
@@ -442,7 +470,7 @@ public class CollectionMatcherTests
     // ─── Builders over real WAR data ─────────────────────────
 
     /// <summary>Gives the unit's Leader the first gear its command option offers (a pistol, for Spearmen).</summary>
-    private static void GiveLeaderPistol(UnitConfiguration configuration)
+    internal static void GiveLeaderPistol(UnitConfiguration configuration)
     {
         int leaderOptionIndex = configuration.ResolvedUnit.Options.ToList()
             .FindIndex(option => option.Type == "command" && option.Role == "Leader");
@@ -579,6 +607,105 @@ public class CollectionMatcherTests
 
         // Both outcomes must occur, or the rounds above prove little.
         Assert.InRange(buildable, Rounds / 20, Rounds * 19 / 20);
+    }
+
+    [Fact]
+    public async Task Check_EveryModelButNoLeader_IsNotCovered()
+    {
+        CollectionEntry box = await BoxWithCommandPinned(models: 20, present: false);
+        UnitConfiguration block = await SpearmenBlock(models: 20, choice: "Shields");
+        block.HasChampion = true;
+
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(box));
+
+        UnitCoverage coverage = result.Units[0];
+        Assert.False(coverage.IsCovered);
+        Assert.Equal(20, coverage.ModelsSupplied);
+        Assert.Equal(["needs a Leader"], coverage.ShortfallTexts);
+    }
+
+    [Fact]
+    public async Task Check_FittingModelsTakenAndOthersPinnedElsewhere_NamesBothReasons()
+    {
+        ArmyList list = await SpearmenList(
+            await SpearmenBlock(models: 10, choice: "Shields"),
+            await SpearmenBlock(models: 10, choice: "Shields"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(
+            await SpearmenEntry(models: 10),
+            await SpearmenEntry(models: 10, pinnedChoice: "pikes")));
+
+        Assert.True(result.Units[0].IsCovered);
+        Assert.Equal(
+            "10 models short: needs Shields, but 10 are pinned to Pikes; the rest are used by other units",
+            Assert.Single(result.Units[1].ShortfallTexts));
+    }
+
+    [Fact]
+    public async Task Check_CommandGearPinnedWhereThereIsNone_ChangesNothing()
+    {
+        Unit crossbowmen = await UnitNamed(FactionKey.TheEmpire, "Crossbowmen");
+        UnitConfiguration owned = WithFullCommand(new UnitConfiguration(crossbowmen) { ModelCount = 10 });
+        CollectionEntry entry = new() { Faction = FactionKey.TheEmpire, Configuration = owned };
+        entry.Pins.CommandUpgrades = true;
+        UnitConfiguration block = WithFullCommand(new UnitConfiguration(crossbowmen) { ModelCount = 10 });
+
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(block), CollectionOf(entry));
+
+        Assert.True(result.IsBuildable);
+    }
+
+    /// <summary>A "choose any" group is one pin: the whole set of picks must match.</summary>
+    [Theory]
+    [InlineData(new[] { 0, 1 }, true)]
+    [InlineData(new[] { 1, 0 }, true)]
+    [InlineData(new[] { 0 }, false)]
+    public async Task Check_ChooseAnyGroupPinned_NeedsTheSameSetOfPicks(int[] listPicks, bool expected)
+    {
+        Unit warriors = await UnitNamed(FactionKey.Dwarfs, "Warriors");
+        (int optionIndex, _) = FindChoice(warriors, "equipment", "Shields");
+        CollectionEntry entry = new() { Faction = FactionKey.Dwarfs, Configuration = new UnitConfiguration(warriors) { ModelCount = 20 } };
+        entry.Configuration.SelectedMultiUpgrades[optionIndex] = [0, 1];
+        entry.Pins.OptionIndices.Add(optionIndex);
+        UnitConfiguration block = new(warriors) { ModelCount = 20 };
+        block.SelectedMultiUpgrades[optionIndex] = listPicks.ToList();
+
+        CollectionCheckResult result = _matcher.Check(ListOf(FactionKey.Dwarfs, [block]), CollectionOf(entry));
+
+        Assert.Equal(expected, result.IsBuildable);
+        Assert.Equal("Shields & Great weapons", entry.Configuration.DescribeChoicesIn(optionIndex));
+        if (!expected)
+        {
+            Assert.Contains("needs Shields, but 20 are pinned to Shields & Great weapons", Assert.Single(result.Units[0].ShortfallTexts));
+        }
+    }
+
+    [Fact]
+    public async Task Check_UpgradeGroupAndFlatUpgradePinned_AreNamedByWhatTheyBuy()
+    {
+        Unit beastlord = await UnitNamed(FactionKey.Beastmen, "Beastlord");
+        List<UnitOption> options = beastlord.Options.ToList();
+        int markOptionIndex = options.FindIndex(option => option.Type == "upgrade" && option.SubOptions is { Count: > 0 });
+        int ambushersOptionIndex = options.FindIndex(option => option.Upgrade == "Ambushers");
+        CollectionEntry entry = new() { Faction = FactionKey.Beastmen, Configuration = new UnitConfiguration(beastlord) };
+        entry.Configuration.SelectedUpgrades[markOptionIndex] = 0;
+        entry.Configuration.SelectedUpgrades[ambushersOptionIndex] = 0;
+        entry.Pins.OptionIndices.Add(markOptionIndex);
+        UnitConfiguration unmarked = new(beastlord);
+
+        CollectionCheckResult result = _matcher.Check(ListOf(FactionKey.Beastmen, [unmarked]), CollectionOf(entry));
+
+        Assert.Equal("Ambushers", entry.Configuration.DescribeChoicesIn(ambushersOptionIndex));
+        Assert.Equal("1 model short: needs none, but 1 is pinned to Mark of Khorne", Assert.Single(result.Units[0].ShortfallTexts));
+    }
+
+    [Fact]
+    public async Task DescribeChoicesIn_OptionTheUnitNoLongerHas_SaysSo()
+    {
+        UnitConfiguration spearmen = (await SpearmenEntry(models: 10)).Configuration;
+        spearmen.SelectedUpgrades[999] = 0;
+
+        Assert.Equal("an option the unit no longer has", spearmen.DescribeChoicesIn(999));
     }
 
     private static UnitConfiguration WithFullCommand(UnitConfiguration block)

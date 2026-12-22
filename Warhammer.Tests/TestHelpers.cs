@@ -36,8 +36,8 @@ public static class TestHelpers
     /// <see cref="CreateRepository"/> refuses.
     /// </summary>
     /// <remarks>
-    /// Every faction is loaded before the repository is handed out: tests run in parallel, and
-    /// the repository's caches are plain dictionaries, safe to read together but not to fill.
+    /// Every faction is loaded before the repository is handed out, so tests running in parallel
+    /// share one instance of each unit instead of each fetching its own.
     /// </remarks>
     public static GameDataRepository RepoFor(string systemKey)
     {

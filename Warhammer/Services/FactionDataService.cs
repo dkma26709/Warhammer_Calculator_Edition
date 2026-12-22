@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Warhammer.Models.Json;
@@ -8,8 +9,10 @@ public class FactionDataService
 {
     private readonly HttpClient _http;
     private readonly GameSystemService _system;
-    private readonly Dictionary<string, FactionData> _unitCache = new();
-    private readonly Dictionary<string, FactionExtrasData> _extrasCache = new();
+    // Concurrent: the browser runs one thread, but the test suite shares one loaded repository
+    // across test classes that xUnit runs in parallel, and a plain Dictionary corrupts under that.
+    private readonly ConcurrentDictionary<string, FactionData> _unitCache = new();
+    private readonly ConcurrentDictionary<string, FactionExtrasData> _extrasCache = new();
     private SystemManifest? _manifest;
 
     private static readonly JsonSerializerOptions JsonOptions = new()

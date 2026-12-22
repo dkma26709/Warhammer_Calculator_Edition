@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Warhammer.Models.Domain;
 using Warhammer.Models.Enums;
 using Warhammer.Models.Json;
@@ -17,7 +18,9 @@ public class GameDataRepository : IGameDataRepository
     private Dictionary<CloseCombatWeaponKey, Weapon>? _weapons;
     private Dictionary<ArmourKey, Armour>? _armour;
     private IReadOnlyList<FactionKey>? _factions;
-    private readonly Dictionary<FactionKey, IReadOnlyList<Unit>> _unitCache = new();
+    // Concurrent: the browser runs one thread, but the test suite shares one loaded repository
+    // across test classes that xUnit runs in parallel, and a plain Dictionary corrupts under that.
+    private readonly ConcurrentDictionary<FactionKey, IReadOnlyList<Unit>> _unitCache = new();
     private IReadOnlyList<MagicItemEntry>? _commonMagicItems;
     private CompositionRules? _composition;
     private Dictionary<BaseTroopType, TroopTypeRules>? _troopTypes;

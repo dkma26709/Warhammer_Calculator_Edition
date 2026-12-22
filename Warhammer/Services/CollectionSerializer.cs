@@ -268,6 +268,7 @@ public class CollectionSerializer
             Id = entry.Id,
             Faction = entry.Faction.ToJsonKey(),
             Unit = ArmyListSerializer.UnitToDto(entry.Configuration),
+            OptionsFingerprint = OptionFingerprint.Of(entry.Configuration.ResolvedUnit.Options),
             Pins = new CollectionPinsDto
             {
                 Options = entry.Pins.OptionIndices.Order().ToList(),
@@ -295,8 +296,18 @@ public class CollectionSerializer
             Note = entryDto.Note ?? "",
         };
 
-        CollectionPinsDto pinsDto = entryDto.Pins ?? new CollectionPinsDto();
         IReadOnlyList<UnitOption> options = configuration.ResolvedUnit.Options;
+
+        // Picks and pins are positions in the option list; if the data has moved them since the
+        // save, they may now name other choices. Kept as they are, with a warning to check.
+        bool optionsChanged = entryDto.OptionsFingerprint is not null
+            && entryDto.OptionsFingerprint != OptionFingerprint.Of(options);
+        if (optionsChanged)
+        {
+            warnings.Add($"'{configuration.DisplayName}': its options have changed in the army data since this collection was saved. Check its choices and pins.");
+        }
+
+        CollectionPinsDto pinsDto = entryDto.Pins ?? new CollectionPinsDto();
         foreach (int optionIndex in pinsDto.Options ?? [])
         {
             bool pinnable = optionIndex >= 0
