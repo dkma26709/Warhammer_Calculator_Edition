@@ -1,6 +1,6 @@
 # Collections — Design & Plan
 
-Status: PLAN, 2026-12-16. Step 1 (model, serializer, matcher) built on `feature/collections-model`; step 2 (the `/collection` page) on `feature/collection-page`; step 3 not started. Login and storage beyond the browser wait on the deployment question (see Later).
+Status: steps 1 to 3 built (model and matcher, the `/collection` page, the Builder check). Login and storage beyond the browser wait on the deployment question (see Later).
 
 ## Goal
 
@@ -128,7 +128,7 @@ Autosave on every change, as the Builder does.
 
 ### Builder (changed)
 
-- The validation band gets a **"Check against collection"** picker: none (default), my collection, or an imported one.
+- The validation band gets a **"Check against collection"** picker: none (default), my collection, or an imported one. Picking one shows what loading it skipped or warned about.
 - With a collection picked, each unit row shows *owned / needed* ("16 / 20"), and a short unit shows the shortfall reasons on hover or in the row's detail.
 - The shortfalls also appear as validation lines in the band, as warnings — a list you can't build yet is not an invalid list.
 

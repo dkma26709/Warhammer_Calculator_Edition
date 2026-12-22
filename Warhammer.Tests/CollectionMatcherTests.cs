@@ -77,7 +77,23 @@ public class CollectionMatcherTests
 
         UnitCoverage coverage = result.Units[0];
         Assert.Equal(16, coverage.ModelsSupplied);
-        Assert.Contains("4 models short", Assert.Single(coverage.Shortfalls));
+        Assert.Equal("4 models short: only 16 owned that fit", Assert.Single(coverage.Shortfalls));
+    }
+
+    [Fact]
+    public async Task Check_TooFewModelsAndSomeTakenByAnEarlierBlock_SaysHowManyWereTaken()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 16);
+        ArmyList list = await SpearmenList(
+            await SpearmenBlock(models: 10, choice: "Shields"),
+            await SpearmenBlock(models: 20, choice: "Shields"));
+
+        CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
+
+        Assert.True(result.Units[0].IsCovered);
+        Assert.Equal(
+            "14 models short: only 16 owned that fit, and 10 of them are used by other units",
+            Assert.Single(result.Units[1].Shortfalls));
     }
 
     [Fact]
@@ -180,7 +196,7 @@ public class CollectionMatcherTests
 
         CollectionCheckResult result = _matcher.Check(list, CollectionOf(owned));
 
-        Assert.Contains("needs Cold One, but 1 are pinned to none", Assert.Single(result.Units[0].Shortfalls));
+        Assert.Contains("needs Cold One, but 1 is pinned to none", Assert.Single(result.Units[0].Shortfalls));
     }
 
     [Fact]
@@ -255,6 +271,33 @@ public class CollectionMatcherTests
 
         Assert.True(result.Units[0].IsCovered);
         Assert.Contains("used by other units", Assert.Single(result.Units[1].Shortfalls));
+    }
+
+    [Fact]
+    public async Task ToValidationIssues_OneUnitShort_GivesOneWarningNamingItAndWhy()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 10);
+        UnitConfiguration covered = await SpearmenBlock(models: 10, choice: "Shields");
+        UnitConfiguration shortBlock = await SpearmenBlock(models: 10, choice: "Shields");
+        CollectionCheckResult result = _matcher.Check(await SpearmenList(covered, shortBlock), CollectionOf(owned));
+
+        List<ValidationIssue> issues = result.ToValidationIssues();
+
+        ValidationIssue issue = Assert.Single(issues);
+        Assert.Equal(ValidationSeverity.Warning, issue.Severity);
+        Assert.Same(shortBlock, issue.RelatedUnit);
+        Assert.Equal("Not in the collection: Spearmen — 10 models short: the rest are used by other units.", issue.Message);
+    }
+
+    [Fact]
+    public async Task ToValidationIssues_Buildable_IsEmpty()
+    {
+        CollectionEntry owned = await SpearmenEntry(models: 10);
+        CollectionCheckResult result = _matcher.Check(
+            await SpearmenList(await SpearmenBlock(models: 10, choice: "Shields")),
+            CollectionOf(owned));
+
+        Assert.Empty(result.ToValidationIssues());
     }
 
     [Fact]
