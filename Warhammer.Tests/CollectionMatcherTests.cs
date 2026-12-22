@@ -368,6 +368,17 @@ public class CollectionMatcherTests
         Assert.Equal(["needs a Leader"], result.Units[0].Shortfalls);
     }
 
+    /// <summary>Crossbowmen may buy a magic standard, which is not gear a model is built with.</summary>
+    [Theory]
+    [InlineData("Spearmen", true)]
+    [InlineData("Crossbowmen", false)]
+    public async Task OffersCommandGear_OnlyWhereACommandModelHasGearToChoose(string unitName, bool expected)
+    {
+        Unit unit = await UnitNamed(FactionKey.TheEmpire, unitName);
+
+        Assert.Equal(expected, new UnitConfiguration(unit).OffersCommandGear);
+    }
+
     [Fact]
     public async Task Check_CommandGearPinnedListLeaderWithIt_IsCovered()
     {

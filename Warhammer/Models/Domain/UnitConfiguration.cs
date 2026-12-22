@@ -1451,6 +1451,9 @@ public class UnitConfiguration
         }
     }
 
+    /// <summary>Whether any command model of the unit has gear of its own to choose.</summary>
+    public bool OffersCommandGear => Enum.GetValues<CommandRole>().Any(role => CommandUpgradesOffered(role).Any());
+
     /// <summary>The choice picked in a command sub-option, or null when nothing is picked there.</summary>
     public int? SelectedCommandChoice(int optionIndex, int subOptionIndex) =>
         SelectedCommandUpgrades
