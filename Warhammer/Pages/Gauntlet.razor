@@ -8,8 +8,12 @@
 @using Warhammer.Calculator
 
 @inject IGameDataRepository Repo
+@inject FactionPicker SubjectFaction
+@inject FactionPicker StagingFaction
 @inject CombatEngine CombatEngine
 @inject PortraitService Portraits
+
+<ErrorAlert Message="@_loadError" />
 
 <section class="wr-hero" aria-label="The gauntlet">
     <UnitHero Label="Subject" Side="attacker"
@@ -93,7 +97,7 @@
         <h2 id="gauntlet-opponents" class="wr-section-title text-defender">Opponents</h2>
 
         <div class="d-flex gap-2 align-items-center mb-2">
-            <select class="form-select form-select-sm" aria-label="Load a preset roster"
+            <select @key="_presetPickerKey" class="form-select form-select-sm" aria-label="Load a preset roster"
                     @onchange="OnPresetChanged">
                 <option value="">Load preset...</option>
                 <option value="Infantry">Infantry</option>
@@ -222,6 +226,9 @@
     // ── Shared data ──
     private IReadOnlyList<MagicItemEntry>? _commonMagicItems;
 
+    /// <summary>Why the last faction picked could not be loaded.</summary>
+    private string? _loadError;
+
     protected override async Task OnInitializedAsync()
     {
         await Repo.EnsureLoadedAsync();
@@ -233,20 +240,32 @@
 
     private async Task OnSubjectFactionSelected(string factionKey)
     {
+        _loadError = null;
         _subjectFactionKey = factionKey;
+        _subjectFactionUnits = null;
+        _subjectExtras = null;
         _subjectUnit = null;
         _subjectConfig = null;
         ClearResults();
 
-        if (!string.IsNullOrEmpty(factionKey) && FactionKeyExtensions.TryFromJsonKey(factionKey, out var fk))
+        if (string.IsNullOrEmpty(factionKey) || !FactionKeyExtensions.TryFromJsonKey(factionKey, out FactionKey faction))
         {
-            _subjectFactionUnits = await Repo.GetUnitsAsync(fk);
-            _subjectExtras = await Repo.GetFactionExtrasAsync(fk);
+            SubjectFaction.Cancel();
+            return;
         }
-        else
+
+        switch (await SubjectFaction.LoadAsync(faction))
         {
-            _subjectFactionUnits = null;
-            _subjectExtras = null;
+            case FactionLoadFailed failed:
+                // Back to no faction, so the same one can be picked again.
+                _subjectFactionKey = "";
+                _loadError = $"{failed.Reason}.";
+                break;
+
+            case FactionLoaded loaded:
+                _subjectFactionUnits = loaded.Units;
+                _subjectExtras = loaded.Extras;
+                break;
         }
     }
 
@@ -267,19 +286,31 @@
 
     private async Task OnStagingFactionSelected(string factionKey)
     {
+        _loadError = null;
         _stagingFactionKey = factionKey;
+        _stagingFactionUnits = null;
+        _stagingExtras = null;
         _stagingUnit = null;
         _stagingConfig = null;
 
-        if (!string.IsNullOrEmpty(factionKey) && FactionKeyExtensions.TryFromJsonKey(factionKey, out var fk))
+        if (string.IsNullOrEmpty(factionKey) || !FactionKeyExtensions.TryFromJsonKey(factionKey, out FactionKey faction))
         {
-            _stagingFactionUnits = await Repo.GetUnitsAsync(fk);
-            _stagingExtras = await Repo.GetFactionExtrasAsync(fk);
+            StagingFaction.Cancel();
+            return;
         }
-        else
+
+        switch (await StagingFaction.LoadAsync(faction))
         {
-            _stagingFactionUnits = null;
-            _stagingExtras = null;
+            case FactionLoadFailed failed:
+                // Back to no faction, so the same one can be picked again.
+                _stagingFactionKey = "";
+                _loadError = $"{failed.Reason}.";
+                break;
+
+            case FactionLoaded loaded:
+                _stagingFactionUnits = loaded.Units;
+                _stagingExtras = loaded.Extras;
+                break;
         }
     }
 
@@ -382,6 +413,8 @@
         ClearResults();
     }
 
+    private object _presetPickerKey = new();
+
     private async Task OnPresetChanged(ChangeEventArgs e)
     {
         var preset = e.Value?.ToString();
@@ -389,19 +422,34 @@
 
         if (!Enum.TryParse<BaseTroopType>(preset, out var targetType)) return;
 
+        _loadError = null;
+        List<OpponentEntry> presetOpponents = new();
         foreach (var fk in Repo.AllFactions)
         {
-            var units = await Repo.GetUnitsAsync(fk);
+            IReadOnlyList<Unit> units;
+            try
+            {
+                units = await Repo.GetUnitsAsync(fk);
+            }
+            catch (Exception ex)
+            {
+                _loadError = $"The preset was not added. {FactionPicker.DescribeFailure(fk, ex)}.";
+                // A fresh picker, so the same preset can be picked again.
+                _presetPickerKey = new object();
+                return;
+            }
+
             foreach (var unit in units)
             {
                 if (unit.BaseModel.TroopType.IsCharacter) continue;
                 if (unit.BaseModel.TroopType.BaseType != targetType) continue;
 
                 var config = new UnitConfiguration(unit);
-                _opponents.Add(new OpponentEntry(unit, config, fk.ToJsonKey()));
+                presetOpponents.Add(new OpponentEntry(unit, config, fk.ToJsonKey()));
             }
         }
 
+        _opponents.AddRange(presetOpponents);
         ClearResults();
     }
 

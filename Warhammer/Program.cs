@@ -16,6 +16,8 @@ builder.Services.AddScoped<GameSystemService>();
 builder.Services.AddScoped<CoreRulesService>();
 builder.Services.AddScoped<FactionDataService>();
 builder.Services.AddScoped<IGameDataRepository, GameDataRepository>();
+// Transient, so each picker on a page tracks its own load.
+builder.Services.AddTransient<FactionPicker>();
 builder.Services.AddTransient<CombatEngine>();
 builder.Services.AddSingleton<ArmyListValidator>();
 builder.Services.AddScoped<ArmyListSerializer>();

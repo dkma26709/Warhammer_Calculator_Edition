@@ -1,0 +1,14 @@
+@using Warhammer.Models.Domain
+
+@* A page's error line; nothing while there is no message. *@
+@if (!string.IsNullOrEmpty(Message))
+{
+    <div class="alert alert-danger d-flex align-items-center gap-2 py-1 px-2 small mt-3 mx-3 mb-0" role="alert">
+        <StatusIcon Severity="ValidationSeverity.Error" />
+        <span>@Message</span>
+    </div>
+}
+
+@code {
+    [Parameter] public string? Message { get; set; }
+}

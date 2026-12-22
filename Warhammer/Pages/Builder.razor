@@ -1,4 +1,5 @@
 @page "/builder"
+@implements IDisposable
 
 @using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.JSInterop
@@ -8,6 +9,7 @@
 @using Warhammer.Services
 
 @inject IGameDataRepository Repo
+@inject FactionPicker Faction
 @inject ArmyListValidator Validator
 @inject ArmyListSerializer Serializer
 @inject CollectionSerializer CollectionSerializer
@@ -25,7 +27,7 @@
             <div class="row g-2">
                 <div class="col-sm-7">
                     <label class="form-label small text-body-secondary" for="builder-faction">Faction</label>
-                    <select id="builder-faction" class="form-select form-select-sm" value="@(_loadingFactionKey ?? _factionKey)"
+                    <select id="builder-faction" class="form-select form-select-sm" value="@(Faction.Loading?.ToJsonKey() ?? _factionKey)"
                             @onchange="OnFactionChanged">
                         <option value="">-- Select Faction --</option>
                         @foreach (var f in Repo.AllFactions)
@@ -85,6 +87,11 @@
         </div>
     </div>
 
+    @if (Faction.Loading is { } loadingFaction)
+    {
+        <p class="small text-body-secondary mt-3 mb-0" role="status">Loading @loadingFaction.ToDisplayName()…</p>
+    }
+
     @if (!string.IsNullOrEmpty(_statusMessage))
     {
         <div class="alert @(_statusIsError ? "alert-danger" : "alert-info") py-1 px-2 small mt-3 mb-0" role="alert">
@@ -96,7 +103,8 @@
         </div>
     }
 
-    @if (_shelvedList != null)
+    @* Not while the saved list waits to be opened: opening this one would overwrite it. *@
+    @if (_shelvedList != null && _unopenedList == null)
     {
         <div class="alert alert-info py-1 px-2 small mt-3 mb-0 d-flex flex-wrap align-items-center gap-2" role="status">
             <span>
@@ -114,7 +122,23 @@
     }
 </section>
 
-@if (_factionKey == null)
+@if (_factionKey == null && Faction.Loading == null && _unopenedList is { } unopened)
+{
+    <div class="wr-page-pad">
+        <div class="alert @(unopened.Reason is null ? "alert-info" : "alert-danger") mb-0" role="alert">
+            <p class="d-flex align-items-center gap-2">
+                @if (unopened.Reason is not null)
+                {
+                    <StatusIcon Severity="ValidationSeverity.Error" />
+                    <span>@unopened.Reason.</span>
+                }
+                <span>Your saved list (@unopened.Faction.ToDisplayName()) is not open yet. Picking another faction, New or Import replaces it.</span>
+            </p>
+            <button type="button" class="btn btn-sm btn-outline-light" @onclick="RestoreAsync">Open my saved list</button>
+        </div>
+    </div>
+}
+else if (_factionKey == null && Faction.Loading == null)
 {
     <div class="wr-page-pad">
         <p class="wr-empty mb-0">Select a faction to begin.</p>
@@ -131,6 +155,8 @@ else
     var errorCount = _issues.Count(i => i.Severity == ValidationSeverity.Error);
     var warningCount = _issues.Count - errorCount;
 
+    @* Locked while another faction loads: that one replaces the list, edits and all. *@
+    <fieldset disabled="@(Faction.Loading != null)">
     @* ─── Validation, across the page ─────────────────────────────── *@
     <section class="wr-validation @(errorCount > 0 ? "is-error" : warningCount > 0 ? "is-warning" : "is-valid")"
              aria-label="Validation">
@@ -461,6 +487,7 @@ else
             </div>
         </section>
     </div>
+    </fieldset>
 }
 
 @code {
@@ -541,6 +568,20 @@ else
         await TryLoadFromStorage();
     }
 
+    /// <summary>
+    /// A saved list still in storage and not on screen, which the next autosave would overwrite.
+    /// The reason is why its faction would not load; null when the load was merely interrupted.
+    /// </summary>
+    private sealed record UnopenedList(FactionKey Faction, string? Reason);
+
+    private UnopenedList? _unopenedList;
+
+    private async Task RestoreAsync()
+    {
+        SetStatus("", isError: false);
+        await TryLoadFromStorage();
+    }
+
     private async Task TryLoadFromStorage()
     {
         string? saved;
@@ -558,13 +599,35 @@ else
         }
         catch { return; }
 
+        _unopenedList = null;
         if (!string.IsNullOrWhiteSpace(saved))
         {
+            if (Serializer.TryReadFaction(saved, out FactionKey savedFaction))
+            {
+                // Noted before the load: a pick that interrupts it must not make the list forgotten.
+                _unopenedList = new UnopenedList(savedFaction, null);
+                Task<FactionLoad> loading = Faction.LoadAsync(savedFaction);
+                // Blazor redraws only at the end of OnInitializedAsync, so show the loading line now.
+                StateHasChanged();
+                FactionLoad load = await loading;
+                if (load is not FactionLoaded)
+                {
+                    // Only while that note stands: an import that took over may have replaced the list.
+                    if (load is FactionLoadFailed failed && _unopenedList is not null)
+                    {
+                        _unopenedList = new UnopenedList(savedFaction, failed.Reason);
+                    }
+
+                    await OfferShelvedAsync();
+                    return;
+                }
+            }
+
+            _unopenedList = null;
             var result = await Serializer.DeserializeAsync(saved);
             if (result.Success && result.List != null)
             {
                 _armyList = result.List;
-                _loadingFactionKey = null;
                 _factionKey = result.List.Faction.ToJsonKey();
                 _pointsText = result.List.PointsTarget.ToString();
                 _factionUnits = await Repo.GetUnitsAsync(result.List.Faction);
@@ -632,7 +695,23 @@ else
         catch { return; }
         if (string.IsNullOrWhiteSpace(shelved)) return;
 
-        var result = await Serializer.DeserializeAsync(shelved);
+        // Not offered while its faction will not load: read without the extras, it would lose upgrades.
+        ImportResult result;
+        try
+        {
+            if (Serializer.TryReadFaction(shelved, out FactionKey faction))
+            {
+                await Repo.GetUnitsAsync(faction);
+                await Repo.GetFactionExtrasAsync(faction);
+            }
+
+            result = await Serializer.DeserializeAsync(shelved);
+        }
+        catch (Exception)
+        {
+            return;
+        }
+
         if (result.Success && result.List != null)
         {
             _shelvedList = result.List;
@@ -646,7 +725,8 @@ else
         _shelvedList = null;
 
         _armyList = list;
-        _loadingFactionKey = null;
+        Faction.Cancel();
+        _unopenedList = null;
         _factionKey = list.Faction.ToJsonKey();
         _pointsText = list.PointsTarget.ToString();
         _factionUnits = await Repo.GetUnitsAsync(list.Faction);
@@ -676,15 +756,14 @@ else
 
     // ─── Faction + points + name ──────────────────────────────────
 
-    /// <summary>The faction being fetched; the list keeps its own until that one has loaded.</summary>
-    private string? _loadingFactionKey;
-
+    /// <summary>Switches to an empty list of the picked faction once it has loaded; until then the list stays.</summary>
     private async Task OnFactionChanged(ChangeEventArgs e)
     {
         string? key = e.Value?.ToString();
+        SetStatus("", isError: false);
         if (string.IsNullOrEmpty(key) || !FactionKeyExtensions.TryFromJsonKey(key, out FactionKey faction))
         {
-            _loadingFactionKey = null;
+            Faction.Cancel();
             _factionKey = null;
             _factionUnits = null;
             _factionExtras = null;
@@ -693,38 +772,42 @@ else
             return;
         }
 
-        _loadingFactionKey = key;
-        IReadOnlyList<Unit> units;
-        FactionExtrasData extras;
-        try
+        // Back to the list's own faction while another loads: keep the list.
+        if (key == _factionKey)
         {
-            units = await Repo.GetUnitsAsync(faction);
-            extras = await Repo.GetFactionExtrasAsync(faction);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            if (_loadingFactionKey == key)
-            {
-                _loadingFactionKey = null;
-                SetStatus($"{faction.ToDisplayName()} could not be loaded, so your list is unchanged: {ex.Message}", isError: true);
-            }
-
+            Faction.Cancel();
             return;
         }
 
-        // Another faction picked while this one loaded wins.
-        if (_loadingFactionKey != key)
+        // The faction of a saved list that would not open: open that list, not an empty one over it.
+        if (_factionKey is null && _unopenedList?.Faction == faction)
         {
+            await RestoreAsync();
             return;
         }
 
-        _loadingFactionKey = null;
-        _factionKey = key;
-        _factionUnits = units;
-        _factionExtras = extras;
-        _expanded.Clear();
-        _armyList = _armyList with { Faction = faction, Units = new() };
-        Revalidate();
+        switch (await Faction.LoadAsync(faction))
+        {
+            case FactionLoadFailed failed:
+                SetStatus($"{failed.Reason}. Nothing was changed.", isError: true);
+                break;
+
+            case FactionLoaded loaded:
+                _unopenedList = null;
+                _factionKey = key;
+                _factionUnits = loaded.Units;
+                _factionExtras = loaded.Extras;
+                _expanded.Clear();
+                _armyList = _armyList with { Faction = faction, Units = new() };
+                Revalidate();
+                break;
+        }
+    }
+
+    /// <summary>A faction still loading must not replace the saved list after the page is left.</summary>
+    public void Dispose()
+    {
+        Faction.Close();
     }
 
     private async Task OnPointsInput(ChangeEventArgs e)
@@ -1057,6 +1140,21 @@ else
             await using var stream = e.File.OpenReadStream(maxAllowedSize: 2 * 1024 * 1024);
             using var reader = new StreamReader(stream);
             var json = await reader.ReadToEndAsync();
+            if (Serializer.TryReadFaction(json, out FactionKey importedFaction))
+            {
+                FactionLoad load = await Faction.LoadAsync(importedFaction);
+                if (load is FactionLoadSuperseded)
+                {
+                    return;
+                }
+
+                if (load is FactionLoadFailed failed)
+                {
+                    SetStatus($"Import failed: {failed.Reason}. Nothing was changed.", isError: true);
+                    return;
+                }
+            }
+
             var result = await Serializer.DeserializeAsync(json);
 
             if (!result.Success)
@@ -1066,7 +1164,7 @@ else
             }
 
             _armyList = result.List!;
-            _loadingFactionKey = null;
+            _unopenedList = null;
             _factionKey = _armyList.Faction.ToJsonKey();
             _pointsText = _armyList.PointsTarget.ToString();
             _factionUnits = await Repo.GetUnitsAsync(_armyList.Faction);
@@ -1086,6 +1184,8 @@ else
 
     private async Task NewList()
     {
+        Faction.Cancel();
+        _unopenedList = null;
         _armyList = new ArmyList
         {
             Faction = _armyList.Faction,

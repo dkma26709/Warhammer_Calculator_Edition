@@ -8,6 +8,7 @@
 @using Warhammer.Services
 
 @inject IGameDataRepository Repo
+@inject FactionPicker BrowseFaction
 @inject CollectionSerializer Serializer
 @inject PortraitService Portraits
 @inject GameSystemService SystemService
@@ -448,28 +449,23 @@ else
         _browseUnits = null;
         if (_browseFactionKey is null || !FactionKeyExtensions.TryFromJsonKey(_browseFactionKey, out FactionKey faction))
         {
+            BrowseFaction.Cancel();
             return;
         }
 
-        IReadOnlyList<Unit> units;
-        try
+        switch (await BrowseFaction.LoadAsync(faction))
         {
-            await EnsureExtrasAsync(faction);
-            units = await Repo.GetUnitsAsync(faction);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            SetStatus($"{faction.ToDisplayName()} could not be loaded: {ex.Message}", isError: true);
-            return;
-        }
+            case FactionLoadFailed failed:
+                // Back to no faction, so the same one can be picked again.
+                _browseFactionKey = null;
+                SetStatus($"{failed.Reason}.", isError: true);
+                break;
 
-        // Another faction picked while this one loaded wins; its units are the ones to show.
-        if (_browseFactionKey != key)
-        {
-            return;
+            case FactionLoaded loaded:
+                _extrasByFaction[faction] = loaded.Extras;
+                _browseUnits = loaded.Units;
+                break;
         }
-
-        _browseUnits = units;
     }
 
     private void AddEntry(Unit unit)
