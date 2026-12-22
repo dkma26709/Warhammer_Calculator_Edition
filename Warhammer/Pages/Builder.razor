@@ -25,7 +25,7 @@
             <div class="row g-2">
                 <div class="col-sm-7">
                     <label class="form-label small text-body-secondary" for="builder-faction">Faction</label>
-                    <select id="builder-faction" class="form-select form-select-sm" value="@_factionKey"
+                    <select id="builder-faction" class="form-select form-select-sm" value="@(_loadingFactionKey ?? _factionKey)"
                             @onchange="OnFactionChanged">
                         <option value="">-- Select Faction --</option>
                         @foreach (var f in Repo.AllFactions)
@@ -88,6 +88,10 @@
     @if (!string.IsNullOrEmpty(_statusMessage))
     {
         <div class="alert @(_statusIsError ? "alert-danger" : "alert-info") py-1 px-2 small mt-3 mb-0" role="alert">
+            @if (_statusIsError)
+            {
+                <StatusIcon Severity="ValidationSeverity.Error" />
+            }
             @_statusMessage
         </div>
     }
@@ -560,6 +564,7 @@ else
             if (result.Success && result.List != null)
             {
                 _armyList = result.List;
+                _loadingFactionKey = null;
                 _factionKey = result.List.Faction.ToJsonKey();
                 _pointsText = result.List.PointsTarget.ToString();
                 _factionUnits = await Repo.GetUnitsAsync(result.List.Faction);
@@ -641,6 +646,7 @@ else
         _shelvedList = null;
 
         _armyList = list;
+        _loadingFactionKey = null;
         _factionKey = list.Faction.ToJsonKey();
         _pointsText = list.PointsTarget.ToString();
         _factionUnits = await Repo.GetUnitsAsync(list.Faction);
@@ -670,21 +676,54 @@ else
 
     // ─── Faction + points + name ──────────────────────────────────
 
+    /// <summary>The faction being fetched; the list keeps its own until that one has loaded.</summary>
+    private string? _loadingFactionKey;
+
     private async Task OnFactionChanged(ChangeEventArgs e)
     {
-        var key = e.Value?.ToString();
-        _factionKey = string.IsNullOrEmpty(key) ? null : key;
-        _factionUnits = null;
-        _factionExtras = null;
-        _expanded.Clear();
-
-        if (_factionKey != null && FactionKeyExtensions.TryFromJsonKey(_factionKey, out var fk))
+        string? key = e.Value?.ToString();
+        if (string.IsNullOrEmpty(key) || !FactionKeyExtensions.TryFromJsonKey(key, out FactionKey faction))
         {
-            _armyList = _armyList with { Faction = fk, Units = new() };
-            _factionUnits = await Repo.GetUnitsAsync(fk);
-            _factionExtras = await Repo.GetFactionExtrasAsync(fk);
+            _loadingFactionKey = null;
+            _factionKey = null;
+            _factionUnits = null;
+            _factionExtras = null;
+            _expanded.Clear();
+            Revalidate();
+            return;
         }
 
+        _loadingFactionKey = key;
+        IReadOnlyList<Unit> units;
+        FactionExtrasData extras;
+        try
+        {
+            units = await Repo.GetUnitsAsync(faction);
+            extras = await Repo.GetFactionExtrasAsync(faction);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (_loadingFactionKey == key)
+            {
+                _loadingFactionKey = null;
+                SetStatus($"{faction.ToDisplayName()} could not be loaded, so your list is unchanged: {ex.Message}", isError: true);
+            }
+
+            return;
+        }
+
+        // Another faction picked while this one loaded wins.
+        if (_loadingFactionKey != key)
+        {
+            return;
+        }
+
+        _loadingFactionKey = null;
+        _factionKey = key;
+        _factionUnits = units;
+        _factionExtras = extras;
+        _expanded.Clear();
+        _armyList = _armyList with { Faction = faction, Units = new() };
         Revalidate();
     }
 
@@ -1027,6 +1066,7 @@ else
             }
 
             _armyList = result.List!;
+            _loadingFactionKey = null;
             _factionKey = _armyList.Faction.ToJsonKey();
             _pointsText = _armyList.PointsTarget.ToString();
             _factionUnits = await Repo.GetUnitsAsync(_armyList.Faction);

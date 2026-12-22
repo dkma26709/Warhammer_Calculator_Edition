@@ -47,6 +47,14 @@
 </nav>
 
 @code {
+    private ErrorBoundary? _errorBoundary;
+
+    /// <summary>Another page starts clean: the boundary would otherwise keep showing the last page's error.</summary>
+    protected override void OnParametersSet()
+    {
+        _errorBoundary?.Recover();
+    }
+
     private async Task OnSystemChanged(ChangeEventArgs e)
     {
         var key = e.Value?.ToString();
@@ -59,4 +67,24 @@
     }
 }
 
-@Body
+<ErrorBoundary @ref="_errorBoundary">
+    <ChildContent>
+        @Body
+    </ChildContent>
+    <ErrorContent Context="exception">
+        <div class="wr-page-pad">
+            <div class="alert alert-danger" role="alert">
+                <h1 class="h5 d-flex align-items-center gap-2">
+                    <StatusIcon Severity="ValidationSeverity.Error" Size="18" />
+                    This page ran into an error
+                </h1>
+                <p>The other pages still work. Opening this one again starts it afresh; a list or collection comes back as it was last saved in this browser.</p>
+                <button type="button" class="btn btn-sm btn-outline-light" @onclick="() => _errorBoundary?.Recover()">Open it again</button>
+                <details class="mt-3 small">
+                    <summary>Details</summary>
+                    @exception.Message
+                </details>
+            </div>
+        </div>
+    </ErrorContent>
+</ErrorBoundary>
