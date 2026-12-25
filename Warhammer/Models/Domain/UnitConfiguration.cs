@@ -29,6 +29,18 @@ public class UnitConfiguration
     public int ModelCount { get; set; }
     public int Frontage { get; set; }
 
+    /// <summary>
+    /// LOSING FRENZY: the unit was beaten in combat, so it has no Frenzy left. Set by the multi-round
+    /// simulation between rounds and reset with <see cref="ModelCount"/>; never part of a saved list.
+    /// </summary>
+    public bool FrenzyLost { get; set; }
+
+    // "Can never lose" their Frenzy: two characters' own rules, whose text the conversion drops, and three items', which
+    // no modifier can state. The Warriors of Chaos' Berserker Sword is another, dearer sword, without Frenzy.
+    private bool NeverLosesFrenzy => ResolvedUnit.Name is "Skarbrand" or "Durthu Oakheart"
+        || SelectedMagicItems.Any(i => i.Name is "Basha's Bloodaxe" or "Faithless Charm"
+            || i is { Name: "Berserker Sword", PointsCost: 10 });
+
     /// <summary>Army-builder state (custom name, wizard config, banner, General/BSB, faction upgrades).</summary>
     public ArmyLoadout Loadout { get; } = new();
 
@@ -581,8 +593,55 @@ public class UnitConfiguration
             .Concat(FactionAbilityModifiers)
             .Concat(Modifiers);
 
-    /// <summary>Aggregate of all modifiers — stat bonuses summed, booleans ORed, invulnerable saves combined.</summary>
+    /// <summary>
+    /// Aggregate of all modifiers — stat bonuses summed, booleans ORed, invulnerable saves combined. The rider's
+    /// (<see cref="FighterProfile"/>'s); a mount has <see cref="WholeModelModifier"/>.
+    /// </summary>
     public UnitModifier AggregateModifier => UnitModifier.Aggregate(AllModifiers);
+
+    /// <summary>
+    /// The modifiers on rider and mount alike: faction abilities and standalone modifiers. WAR's Cavalry notes: magic
+    /// items "only apply to the rider", but any other effect on characteristics or dice rolls "affect both the rider and
+    /// mount". Its rule grants are still the rider's alone, as a unit's special rules are.
+    /// </summary>
+    public UnitModifier WholeModelModifier => UnitModifier.Aggregate(FactionAbilityModifiers.Concat(Modifiers));
+
+    /// <summary>
+    /// The rules its modifiers grant, as WAR names them ("Magical Ward (5+)"), repeats included. A modifier that lists
+    /// its rules by name itself is left out: <see cref="EffectiveSpecialRules"/> names those.
+    /// </summary>
+    public IReadOnlyList<string> GrantedRuleNames => AllModifiers
+        .Select(m => m.RuleOverrides)
+        .OfType<ParsedSpecialRules>()
+        .Where(r => r.AllRuleNames.Count == 0)
+        .SelectMany(NamesOf)
+        .ToList();
+
+    // Every rule ModifierEditor or a faction ability can grant.
+    private static IEnumerable<string> NamesOf(ParsedSpecialRules rules)
+    {
+        if (rules.WardSave is { } ward) yield return $"Magical Ward ({ward}+)";
+        if (rules.Regeneration is { } regeneration) yield return $"Regeneration ({regeneration}+)";
+        if (rules.ArmourPiercing is { } piercing) yield return $"Armour Piercing ({piercing})";
+        if (rules.MultipleWounds is { } wounds) yield return $"Multiple Wounds ({wounds})";
+        if (rules.MultipleWoundsRoll is { } roll) yield return $"Multiple Wounds ({roll})";
+        if (rules.KillingBlow) yield return "Killing Blow";
+        if (rules.HeroicKillingBlow) yield return "Heroic Killing Blow";
+        if (rules.FlamingAttacks) yield return "Flaming Attacks";
+        if (rules.PoisonedAttacks) yield return "Poisoned Attacks";
+        if (rules.MagicalAttacks) yield return "Magical Attacks";
+        if (rules.IgnoresArmourSaves) yield return "Ignores Armour Saves";
+        if (rules.AlwaysStrikesFirst) yield return "Always Strikes First";
+        if (rules.AlwaysStrikesLast) yield return "Always Strikes Last";
+        if (rules.Hatred) yield return rules.HatredTarget is { } target ? $"Hatred ({target})" : "Hatred";
+        if (rules.Frenzy) yield return "Frenzy";
+        if (rules.DevastatingCharge) yield return "Devastating Charge";
+        if (rules.Fear) yield return "Fear";
+        if (rules.Terror) yield return "Terror";
+        if (rules.Ethereal) yield return "Ethereal";
+        // The Shadows Coil and the Willow Aspect: "attacks against the model suffer -1 To Hit", which has no rule name.
+        if (rules.Minus1ToBeHit) yield return "Attackers suffer -1 To Hit";
+    }
 
     private ParsedSpecialRules? _unitRules;
 
@@ -603,11 +662,16 @@ public class UnitConfiguration
         get
         {
             var aggregate = AggregateModifier;
-            return aggregate.RuleOverrides != null
+            return WithoutLostFrenzy(aggregate.RuleOverrides != null
                 ? UnitRules.Merge(aggregate.RuleOverrides)
-                : UnitRules;
+                : UnitRules);
         }
     }
+
+    private ParsedSpecialRules WithoutLostFrenzy(ParsedSpecialRules rules) =>
+        FrenzyLost && rules.Frenzy && !NeverLosesFrenzy
+            ? rules with { Frenzy = false, SecondFrenzy = false }
+            : rules;
 
     // ─── Constructors ────────────────────────────────────────────
 
@@ -919,7 +983,7 @@ public class UnitConfiguration
     public int EffectiveStrength(Weapon? weapon, bool isCharging, int combatRound,
         int weaponMightyBlow = 0)
     {
-        int baseS = (FighterProfile.S ?? 3) + (AggregateModifier.StrengthBonus ?? 0);
+        int baseS = UnitModifier.Modified(FighterProfile.S ?? 3, AggregateModifier.StrengthBonus);
         int s = weapon?.Strength.Resolve(baseS) ?? baseS;
         return ApplyMightyBlow(s, isCharging, combatRound, weaponMightyBlow);
     }
@@ -973,56 +1037,69 @@ public class UnitConfiguration
         return Math.Max(modifiedSave, 2);
     }
 
-    /// <summary>Best WS for combat (max of rider/mount for split profiles), including modifier bonuses.</summary>
-    public int BestWS => SplitProfileMax(p => p.WS, 1) + (AggregateModifier.WeaponSkillBonus ?? 0);
+    /// <summary>
+    /// The WS attackers hit against: the higher of the fighter's with every bonus and, for a split profile, the other
+    /// profile's with the <see cref="WholeModelModifier"/>'s.
+    /// </summary>
+    public int BestWS => HighestOf(FighterProfile, CrewFightsAsRider ? PrimaryProfile : MountProfile, p => p.WS, 1, m => m.WeaponSkillBonus);
 
-    /// <summary>Best T for combat (max of rider/mount for split profiles), including modifier bonuses.</summary>
-    public int BestT => SplitProfileMax(p => p.T, 3) + (AggregateModifier.ToughnessBonus ?? 0);
+    /// <summary>The T attackers wound against: the higher of the rider's with every bonus and the mount's with the <see cref="WholeModelModifier"/>'s.</summary>
+    public int BestT => HighestOf(PrimaryProfile, MountProfile, p => p.T, 3, m => m.ToughnessBonus);
 
     /// <summary>
-    /// A model's Wounds: the rider's with the modifiers' Wounds bonus, or the mount's where higher for split profiles
-    /// (a missing W counts as 1). Items apply to the rider, so the bonus never raises the mount's. At least 1: a penalty
-    /// cannot field a model that is already slain.
+    /// A model's Wounds: the higher of the rider's with every bonus and the mount's with the <see cref="WholeModelModifier"/>'s
+    /// (a missing W counts as 1), as items apply to the rider. At least 1: a penalty cannot field a model that is already slain.
     /// </summary>
-    public int BestW
+    public int BestW => Math.Max(1, HighestOf(PrimaryProfile, MountProfile, p => p.W, 1, m => m.WoundsBonus));
+
+    // WAR's Cavalry notes: "always use the highest Weapon Skill, Toughness and Wounds value from either the rider or the mount".
+    private int HighestOf(ProfileEntry rider, ProfileEntry? other,
+        Func<ProfileEntry, int?> stat, int missing, Func<UnitModifier, int?> bonus)
     {
-        get
-        {
-            int rider = (PrimaryProfile.W ?? 1) + (AggregateModifier.WoundsBonus ?? 0);
-            return Math.Max(1, HasMount ? Math.Max(rider, MountProfile!.W ?? 1) : rider);
-        }
+        int riders = UnitModifier.Modified(stat(rider) ?? missing, bonus(AggregateModifier));
+        return other is null
+            ? riders
+            : Math.Max(riders, UnitModifier.Modified(stat(other) ?? missing, bonus(WholeModelModifier)));
     }
 
     /// <summary>
+    /// The Strength of the model's body (<see cref="BodyProfile"/>), which its impact hits and Stomp strike at: with the
+    /// <see cref="WholeModelModifier"/>'s bonus, and its magic items' where the body is the fighter, a magic weapon's never.
+    /// </summary>
+    public int BodyStrength => UnitModifier.Modified(BodyProfile.S ?? PrimaryProfile.S ?? 3,
+        BodyIsTheMount || CrewFightsAsRider ? WholeModelModifier.StrengthBonus : BonusWithoutMagicWeapon(m => m.StrengthBonus));
+
+    /// <summary>PARRY's "the model's own Strength value": its fighter's with every bonus but a magic weapon's.</summary>
+    public int OwnStrength => UnitModifier.Modified(FighterProfile.S ?? 3, BonusWithoutMagicWeapon(m => m.StrengthBonus));
+
+    /// <summary>
     /// CHARACTERISTIC TESTS: the Initiative a model tests against, the highest of its values, its fighter's (the crew's
-    /// where it fights in the body's place) with its Initiative bonus, or the other profile's; null where it has none,
-    /// which always fails. A weapon's bonus is left out: a weapon's characteristic bonuses "cannot be used for characteristic tests".
+    /// where it fights in the body's place) with its Initiative bonus, or the other profile's with the
+    /// <see cref="WholeModelModifier"/>'s; null where it has none, which always fails. A weapon's bonus is left out: a weapon's characteristic bonuses "cannot be used for characteristic tests".
     /// </summary>
     public int? InitiativeForTests
     {
         get
         {
-            int? rider = FighterProfile.I is int i ? i + TestInitiativeBonus : null;
+            int? rider = FighterProfile.I is int i
+                ? UnitModifier.Modified(i, BonusWithoutMagicWeapon(m => m.InitiativeBonus)) : null;
             var other = CrewFightsAsRider ? PrimaryProfile : MountProfile;
-            if (other?.I is int otherI && otherI > (rider ?? 0))
-                return otherI;
-            return rider;
+            if (other?.I is not int printed) return rider;
+            int others = UnitModifier.Modified(printed, WholeModelModifier.InitiativeBonus);
+            return others > (rider ?? 0) ? others : rider;
         }
     }
 
-    // The Initiative bonus a test may use: every modifier's but a magic weapon's.
-    private int TestInitiativeBonus
+    // One bonus summed over every modifier but a magic weapon's, which counts only when striking with the weapon.
+    private int BonusWithoutMagicWeapon(Func<UnitModifier, int?> bonus)
     {
-        get
-        {
-            int bonus = 0;
-            foreach (var item in SelectedMagicItems)
-                if (item.Category != MagicItemCategories.MagicWeapon)
-                    bonus += item.Modifier.InitiativeBonus ?? 0;
-            foreach (var modifier in FactionAbilityModifiers.Concat(Modifiers))
-                bonus += modifier.InitiativeBonus ?? 0;
-            return bonus;
-        }
+        int sum = 0;
+        foreach (var item in SelectedMagicItems)
+            if (item.Category != MagicItemCategories.MagicWeapon)
+                sum += bonus(item.Modifier) ?? 0;
+        foreach (var modifier in FactionAbilityModifiers.Concat(Modifiers))
+            sum += bonus(modifier) ?? 0;
+        return sum;
     }
 
     /// <summary>
@@ -1040,14 +1117,6 @@ public class UnitConfiguration
                     return true;
             return false;
         }
-    }
-
-    private int SplitProfileMax(Func<ProfileEntry, int?> stat, int fallback)
-    {
-        int primary = stat(PrimaryProfile) ?? fallback;
-        if (HasMount)
-            return Math.Max(primary, stat(MountProfile!) ?? fallback);
-        return primary;
     }
 
     /// <summary>
@@ -1083,8 +1152,12 @@ public class UnitConfiguration
     /// (Bloodletter only)"); the unit's own and modifier rules win, and flags OR.
     /// </summary>
     public ParsedSpecialRules FighterRules => CrewFightsAsRider
-        ? EffectiveSpecialRules.Merge(MountSpecialRules)
+        ? WithoutLostFrenzy(EffectiveSpecialRules.Merge(MountSpecialRules))
         : EffectiveSpecialRules;
+
+    /// <summary>FLAMING ATTACKS: a model of the unit that fights has them, its fighter or a mount with attacks of its own.</summary>
+    public bool FightsWithFlamingAttacks =>
+        FighterRules.FlamingAttacks || (MountSpecialRules.FlamingAttacks && MountAttacks() > 0);
 
     /// <summary>The Leadership the unit tests with: its fighter's, else the priced profile's, else 7.</summary>
     public int Leadership => FighterProfile.Ld ?? PrimaryProfile.Ld ?? 7;
@@ -1193,28 +1266,29 @@ public class UnitConfiguration
 
     /// <summary>
     /// Calculate total attacks from this unit against an opponent, at <see cref="FighterProfile"/>'s A.
-    /// Weapon rules can provide extra attacks and Fight in Extra Ranks.
+    /// Weapon rules can provide extra attacks and Fight in Extra Ranks. <paramref name="temporaryFrenzy"/> is Primal
+    /// Fury's, one more source of Frenzy for the round.
     /// </summary>
     public int TotalAttacks(bool isCharging, int combatRound,
-        int weaponExtraAttacks = 0, int weaponFiER = 0, int? attacksOverride = null)
+        int weaponExtraAttacks = 0, int weaponFiER = 0, int? attacksOverride = null, bool temporaryFrenzy = false)
     {
         // A body that cannot strike makes no attacks, whatever would add to them: a chariot's, a War
         // Altar's. A "*" in A with a WS (a Giant's) still makes one.
         if (attacksOverride is null && MakesNoAttacks(FighterProfile)) return 0;
-        int attacks = (attacksOverride ?? FighterProfile.A ?? 1) + (AggregateModifier.AttacksBonus ?? 0);
+        int bonus = AggregateModifier.AttacksBonus ?? 0;
 
         var rules = FighterRules;
 
-        // Frenzy: +1 Attack
-        if (rules.Frenzy)
-            attacks += 1;
+        // FRENZY: +1 Attack, "an additional +1" from two or more sources, however many
+        bonus += Math.Min(2, rules.FrenzyAttacks + (temporaryFrenzy ? 1 : 0));
 
         // Devastating Charge: +1 Attack on charge
         if (isCharging && rules.DevastatingCharge)
-            attacks += 1;
+            bonus += 1;
 
-        // Weapon extra attacks (e.g., Two Hand Weapons: +1 Attack)
-        attacks += weaponExtraAttacks;
+        // Weapon extra attacks (e.g., Two Hand Weapons: +1 Attack), on top of the characteristic
+        int attacks = Math.Max(0,
+            UnitModifier.Modified(attacksOverride ?? FighterProfile.A ?? 1, bonus) + weaponExtraAttacks);
 
         // Front rank: full attacks
         int frontRankModels = ModelsInFrontRank;
@@ -1243,15 +1317,16 @@ public class UnitConfiguration
     }
 
     /// <summary>
-    /// Calculate mount attacks including supporting ranks. None where the crew has already
+    /// Calculate mount attacks including supporting ranks, with the <see cref="WholeModelModifier"/>'s Attacks bonus. None where the crew has already
     /// fought as the rider (<see cref="CrewFightsAsRider"/>).
     /// </summary>
     public int MountAttacks()
     {
         if (!HasMount || CrewFightsAsRider) return 0;
         // A "–" in A makes no attacks: the Palanquin under Glutos, the Anvil of Doom under Thorek,
-        // Settra's Chariot of the Gods.
-        int mountA = MountProfile!.A ?? 0;
+        // Settra's Chariot of the Gods. No bonus gives it one.
+        if (MountProfile!.A is not int printed) return 0;
+        int mountA = UnitModifier.Modified(printed, WholeModelModifier.AttacksBonus);
 
         int frontAttacks = ModelsInFrontRank * mountA;
 

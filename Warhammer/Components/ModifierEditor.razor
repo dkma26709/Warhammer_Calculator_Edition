@@ -90,14 +90,14 @@
     @* ── Roll Modifiers ── *@
     <div class="row g-1">
         <div class="col">
-            <label class="form-label mb-0 text-body-secondary" style="font-size:0.7rem">To-Hit mod</label>
-            <input type="number" class="form-control form-control-sm"
-                   value="@_toHitMod" @onchange="e => OnStatChanged(e, v => _toHitMod = v)" />
+            <label class="form-label mb-0 text-body-secondary" style="font-size:0.7rem" title="+1 turns a 4+ into a 3+">To Hit</label>
+            <input type="number" class="form-control form-control-sm" title="+1 turns a 4+ into a 3+"
+                   value="@_toHitBonus" @onchange="e => OnStatChanged(e, v => _toHitBonus = v)" />
         </div>
         <div class="col">
-            <label class="form-label mb-0 text-body-secondary" style="font-size:0.7rem">To-Wound mod</label>
-            <input type="number" class="form-control form-control-sm"
-                   value="@_toWoundMod" @onchange="e => OnStatChanged(e, v => _toWoundMod = v)" />
+            <label class="form-label mb-0 text-body-secondary" style="font-size:0.7rem" title="+1 turns a 4+ into a 3+">To Wound</label>
+            <input type="number" class="form-control form-control-sm" title="+1 turns a 4+ into a 3+"
+                   value="@_toWoundBonus" @onchange="e => OnStatChanged(e, v => _toWoundBonus = v)" />
         </div>
         <div class="col pt-3">
             <label class="form-check form-check-inline mb-0 small">
@@ -122,8 +122,8 @@
     private bool _killingBlow, _heroicKillingBlow, _flamingAttacks, _poisonedAttacks, _magicalAttacks;
     private bool _ignoresArmour, _alwaysStrikesFirst, _alwaysStrikesLast;
     private bool _hatred, _frenzy, _devastatingCharge, _fear, _terror, _ethereal;
-    // Roll mods
-    private int _toHitMod, _toWoundMod;
+    // Roll modifiers, in WAR's sign: +1 is easier, where the stored modifier is -1
+    private int _toHitBonus, _toWoundBonus;
     private bool _rerollHit, _rerollWound;
 
     protected override void OnParametersSet()
@@ -140,8 +140,8 @@
         _attacks = m.AttacksBonus ?? 0;
         _wounds = m.WoundsBonus ?? 0;
         _armourSave = m.ArmourSaveBonus ?? 0;
-        _toHitMod = m.ToHitModifier ?? 0;
-        _toWoundMod = m.ToWoundModifier ?? 0;
+        _toHitBonus = m.ToHitBonus ?? 0;
+        _toWoundBonus = m.ToWoundBonus ?? 0;
         _rerollHit = m.RerollFailedToHit;
         _rerollWound = m.RerollFailedToWound;
 
@@ -206,8 +206,8 @@
             AttacksBonus = _attacks != 0 ? _attacks : null,
             WoundsBonus = _wounds != 0 ? _wounds : null,
             ArmourSaveBonus = _armourSave != 0 ? _armourSave : null,
-            ToHitModifier = _toHitMod != 0 ? _toHitMod : null,
-            ToWoundModifier = _toWoundMod != 0 ? _toWoundMod : null,
+            ToHitModifier = _toHitBonus != 0 ? -_toHitBonus : null,
+            ToWoundModifier = _toWoundBonus != 0 ? -_toWoundBonus : null,
             RerollFailedToHit = _rerollHit,
             RerollFailedToWound = _rerollWound,
             RuleOverrides = rules,

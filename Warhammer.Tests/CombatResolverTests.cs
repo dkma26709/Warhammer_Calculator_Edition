@@ -908,14 +908,14 @@ public class CombatResolverTests
 
     // ─── Initiative bonuses (#105) ──────────────────────────────────
 
-    // A penalty never takes a Swordmaster below I1, as the weapon's modifiers never take anyone else.
+    // MODEL PROFILES: characteristics run "from 0 to 10", so a penalty can take a Swordmaster to I0.
     [Fact]
-    public void RiderInitiative_IsAtLeastOne_ForASwordmasterToo()
+    public void RiderInitiative_CanBeZero_ForASwordmasterToo()
     {
         var swordmasters = new UnitConfiguration(TestHelpers.MakeUnit(i: 5, specialRules: "Swordmaster")) { ModelCount = 10, Frontage = 5 };
         swordmasters.Modifiers.Add(new UnitModifier { Label = "Curse", Source = "Manual", InitiativeBonus = -5 });
 
-        Assert.Equal(1, CombatResolver.RiderInitiative(swordmasters,
+        Assert.Equal(0, CombatResolver.RiderInitiative(swordmasters,
             CombatResolver.ResolveWeapon(swordmasters, TestHelpers.Repo).Rules, false, false, 1));
     }
 

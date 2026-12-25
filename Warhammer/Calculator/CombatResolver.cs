@@ -1,6 +1,7 @@
 using Warhammer.Calculator.Models;
 using Warhammer.Models.Domain;
 using Warhammer.Models.Enums;
+using Warhammer.Models.Json;
 using Warhammer.Services;
 
 namespace Warhammer.Calculator;
@@ -194,7 +195,7 @@ public class CombatResolver
 
         if (attacker.FighterRules.Deathblow && attModelsKilledInMelee > 0)
         {
-            int deathblowWounds = ResolveDeathblows(attacker, defender, attModelsKilledInMelee, context, rng);
+            int deathblowWounds = ResolveDeathblows(groups.Find(g => g.IsAttackerSide && !g.IsMountAttack)!, attModelsKilledInMelee, context, rng);
             int capped = Math.Min(deathblowWounds, defenderState.TotalRemainingHP);
             defenderState.ApplyCasualties(capped);
             attackerWoundsDealt += capped;
@@ -203,7 +204,7 @@ public class CombatResolver
 
         if (defender.FighterRules.Deathblow && defModelsKilledInMelee > 0)
         {
-            int deathblowWounds = ResolveDeathblows(defender, attacker, defModelsKilledInMelee, context, rng);
+            int deathblowWounds = ResolveDeathblows(groups.Find(g => !g.IsAttackerSide && !g.IsMountAttack)!, defModelsKilledInMelee, context, rng);
             int capped = Math.Min(deathblowWounds, attackerState.TotalRemainingHP);
             attackerState.ApplyCasualties(capped);
             defenderWoundsDealt += capped;
@@ -298,17 +299,24 @@ public class CombatResolver
 
     /// <summary>
     /// The Initiative a unit's rider strikes at, its fighter's (<see cref="UnitConfiguration.FighterProfile"/>) with the
-    /// modifiers' Initiative bonus: its weapon's modifiers apply, except to a Swordmaster, who keeps its profile Initiative.
+    /// modifiers' Initiative bonus and the charge's +1: its weapon's modifiers apply on top, except to a Swordmaster.
     /// </summary>
     public static int RiderInitiative(UnitConfiguration unit, ParsedWeaponRules weaponRules,
         bool isCharging, bool isBeingCharged, int combatRound)
     {
-        int baseI = (unit.FighterProfile.I ?? 1) + (unit.AggregateModifier.InitiativeBonus ?? 0);
-        // At least I1, as the weapon's modifiers leave it: a penalty cannot take a Swordmaster below.
+        int baseI = StrikingInitiative(unit.FighterProfile, unit.AggregateModifier, isCharging);
         return unit.FighterRules.Swordmaster
-            ? Math.Max(1, baseI)
+            ? baseI
             : weaponRules.ApplyToInitiative(baseI, isCharging, isBeingCharged, combatRound);
     }
+
+    /// <summary>The Initiative a unit's mount strikes at: its own, with the bonuses the whole model has and the charge's +1.</summary>
+    public static int MountInitiative(UnitConfiguration unit, bool isCharging) =>
+        StrikingInitiative(unit.MountProfile!, unit.WholeModelModifier, isCharging);
+
+    // STRIKING ORDER: "Models that charged the same turn add +1 to their Initiative."
+    private static int StrikingInitiative(ProfileEntry striker, UnitModifier modifier, bool isCharging) =>
+        UnitModifier.Modified(striker.I ?? 1, (modifier.InitiativeBonus ?? 0) + (isCharging ? 1 : 0));
 
     private List<AttackGroup> BuildAttackGroups(
         UnitConfiguration attacker, UnitConfiguration defender, CombatContext context)
@@ -370,7 +378,7 @@ public class CombatResolver
             Weapon = null,
             IsMountAttack = true,
             IsAttackerSide = isAttackerSide,
-            Initiative = unit.MountProfile!.I ?? 1,
+            Initiative = MountInitiative(unit, context.IsCharging(isAttackerSide)),
             // WAR's Cavalry notes: a rider's Always Strikes First is not its mount's; Always Strikes Last is the whole model's.
             HasASF = unit.MountSpecialRules.AlwaysStrikesFirst,
             HasASL = unit.EffectiveSpecialRules.AlwaysStrikesLast || unit.MountSpecialRules.AlwaysStrikesLast,
@@ -406,45 +414,47 @@ public class CombatResolver
 
     // ─── Deathblow ─────────────────────────────────────────────────
 
-    private int ResolveDeathblows(UnitConfiguration deathblower, UnitConfiguration target,
-        int slainCount, CombatContext context, Random rng)
+    // The deathblower is the rider of its side's attack group, whose Initiatives the re-rolls compare.
+    private int ResolveDeathblows(AttackGroup group, int slainCount, CombatContext context, Random rng)
     {
+        var (deathblower, target) = (group.Unit, group.Opponent);
         var targetRules = target.EffectiveSpecialRules;
         var deathblowerRules = deathblower.FighterRules;
+        var modifier = deathblower.AggregateModifier;
+        bool strikesFirst = deathblowerRules.AlwaysStrikesFirst && !deathblowerRules.AlwaysStrikesLast;
+        bool strikesLast = deathblowerRules.AlwaysStrikesLast && !deathblowerRules.AlwaysStrikesFirst;
 
-        int targetWS = target.BestWS;
-        if (targetRules.Minus1WSToAttackers)
-            targetWS = Math.Max(1, targetWS + 1);
-        int toHitNeeded = _repo.GetToHitRequirement(deathblower.FighterProfile.WS ?? 1, targetWS).FirstRoll ?? 6;
-        if (targetRules.Minus1ToBeHit)
-            toHitNeeded = Math.Min(toHitNeeded + 1, 6);
-        int strength = deathblower.FighterProfile.S ?? 3;
-        var toWoundNeeded = _repo.GetToWoundRequirement(strength, target.BestT);
-        int strengthMod = _repo.GetArmourSaveModifier(strength);
-
-        if (!toWoundNeeded.CanSucceed) return 0;
-        int defBaseArmour = _attackResolver.ComputeBaseArmour(target);
-
-        // DEATHBLOW: "a single Attack back", an ordinary close combat attack, so its invulnerable saves are melee's, combined.
+        // DEATHBLOW: "a single Attack back", an ordinary close combat attack, so it hits, wounds and is saved as melee's.
         bool magical = deathblowerRules.HasMagicalAttacks || deathblower.MagicWeaponMakesAttacksMagical;
+        int toHitNeeded = AttackResolver.ToHitNeeded(_repo, deathblower.FighterProfile, modifier, target, targetRules);
+        bool hatred = AttackResolver.HatredRerolls(deathblowerRules,
+            context.GetOpponentFactionKey(group.IsAttackerSide), isFirstRound: context.CombatRound == 1);
+        var hitReroll = AttackResolver.ToHitReroll(deathblowerRules, modifier, hatred,
+            strikesFirst, strikesLast, group.Initiative, group.CachedEffectiveDefenderI);
+
+        int strength = UnitModifier.Modified(deathblower.FighterProfile.S ?? 3, modifier.StrengthBonus);
+        var toWoundNeeded = AttackResolver.ToWoundNeeded(_repo, strength, deathblowerRules, modifier, magical, target, targetRules);
+        if (!toWoundNeeded.CanSucceed) return 0;
+        var woundReroll = AttackResolver.ToWoundReroll(deathblowerRules, modifier, targetRules);
+
+        int armourSave = AttackResolver.ArmourSaveNeeded(deathblowerRules, armourPiercing: 0,
+            _repo.GetArmourSaveModifier(strength), target, targetRules, _attackResolver.ComputeBaseArmour(target));
+
         int wardVal = AttackResolver.MagicalWardAgainst(targetRules, magical);
         bool flamingNegatesRegen = deathblowerRules.FlamingAttacks && !targetRules.ImmunityFlamingAttacks;
         int regenVal = flamingNegatesRegen ? 7 : targetRules.Regeneration ?? 7;
         int parryVal = _attackResolver.ComputeDefenderParry(target, strength);
         // Struck as the model is slain, never before the target: Elven Grace's Dodge (6+) applies, as against a Stomp.
-        bool strikesFirst = deathblowerRules.AlwaysStrikesFirst && !deathblowerRules.AlwaysStrikesLast;
         int dodgeVal = AttackResolver.DodgeAgainst(targetRules, strikesFirst, afterTheTargetStrikes: true);
         int ward = InvulnerableSave.Combine(wardVal, regenVal, parryVal, dodgeVal);
 
         int wounds = 0;
         for (int i = 0; i < slainCount; i++)
         {
-            int hitRoll = rng.Next(1, 7);
-            if (hitRoll != 6 && (hitRoll == 1 || hitRoll < toHitNeeded)) continue;
+            if (!AttackResolver.RollHit(toHitNeeded, hitReroll, rng).Hit) continue;
 
-            if (!toWoundNeeded.Roll(rng).Success) continue;
+            if (!AttackResolver.RollWound(toWoundNeeded, woundReroll, rng).Wounded) continue;
 
-            int armourSave = target.EffectiveArmourSaveFast(defBaseArmour, 0, strengthMod);
             if (armourSave <= 6 && rng.Next(1, 7) >= armourSave) continue;
 
             if (ward <= 6 && rng.Next(1, 7) >= ward) continue;
@@ -483,7 +493,7 @@ public class CombatResolver
             stompHits += stomperRules.Stomp ?? DiceRoller.Roll(stomperRules.StompRoll!, rng);
 
         // The Stomp is the monster's, which its troop type grants: Imrik stomps at his Star Dragon's S7.
-        int strength = stomper.BodyProfile.S ?? stomper.PrimaryProfile.S ?? 3;
+        int strength = stomper.BodyStrength;
         // The body's own rules arm it, not a rider's: Azhag's Mighty Blow is not his Skullmuncha's.
         var bodyRules = stomper.BodyRules;
         if (context.CombatRound == 1 && bodyRules.MightyBlow.HasValue)
@@ -530,8 +540,11 @@ public class CombatResolver
         var unitRules = unit.EffectiveSpecialRules;
         var opponentRules = opponent.EffectiveSpecialRules;
 
+        int unitUS = unit.ModelCount * unit.UnitStrengthPerModel;
+        int oppUS = opponent.ModelCount * opponent.UnitStrengthPerModel;
+
         double fearBonus = 0;
-        bool causesFear = unitRules.Fear || unitRules.Terror;
+        bool causesFear = unitRules.Fear || unitRules.Terror || CausesFearByFlames(unit, opponent, opponentRules);
 
         if (!causesFear && opponentRules.FearElves)
         {
@@ -544,14 +557,10 @@ public class CombatResolver
         {
             // "If the majority of the models in a unit cause Fear, they also gain the
             // Immunity (Fear) special rule, and thus the Combat Resolution bonus of their
-            // Fear-causing enemies is ignored for that unit." ImmunityFear already covers
-            // both routes to that: the rule stated on the entry, and causing Fear itself.
-            if (!opponentRules.ImmunityFear)
-            {
-                int unitUS = unit.ModelCount * unit.UnitStrengthPerModel;
-                int oppUS = opponent.ModelCount * opponent.UnitStrengthPerModel;
+            // Fear-causing enemies is ignored for that unit." HasFearImmunity covers every
+            // route to that: the rule stated on the entry, causing Fear, and Immunity (Psychology).
+            if (!opponentRules.HasFearImmunity)
                 fearBonus = unitUS >= 2 * oppUS ? 2 : 1;
-            }
         }
 
         return new MutableBreakdown
@@ -560,9 +569,18 @@ public class CombatResolver
             RankBonus = unit.RankBonusFor(isCharging),
             StandardBearer = unit.HasStandardBearer ? 1 : 0,
             ChargeBonus = isCharging ? 1 : 0,
-            FearBonus = fearBonus
+            FearBonus = fearBonus,
+            // OUTNUMBER: "+1 combat result for having more Unit Strength than your enemy".
+            OutnumberBonus = unitUS > oppUS ? 1 : 0
         };
     }
+
+    // FLAMING ATTACKS: they "cause Fear in War Beasts, Cavalry, Chariots and Flammable creatures".
+    private static bool CausesFearByFlames(UnitConfiguration unit, UnitConfiguration opponent, ParsedSpecialRules opponentRules) =>
+        (opponentRules.Flammable
+            || opponent.TroopType.BaseType is BaseTroopType.WarBeasts or BaseTroopType.Cavalry or BaseTroopType.Chariot)
+        && !opponentRules.ImmunityFlamingAttacks
+        && unit.FightsWithFlamingAttacks;
 
     // ─── Types ─────────────────────────────────────────────────────
 

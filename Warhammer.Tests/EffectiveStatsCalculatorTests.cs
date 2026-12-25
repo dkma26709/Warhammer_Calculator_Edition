@@ -250,8 +250,9 @@ public class EffectiveStatsCalculatorTests
     {
         var (greatswords, hammerers) = await Matchup();
 
-        var attacker = Calculator.Compute(greatswords, hammerers, ChargeState.Neither, isAttackerSide: true);
-        var defender = Calculator.Compute(hammerers, greatswords, ChargeState.Neither, isAttackerSide: false);
+        // The factions as the page passes them: the Hammerers' Ancestral Grudge is not against the Empire.
+        var attacker = Calculator.Compute(greatswords, hammerers, ChargeState.Neither, isAttackerSide: true, FactionKey.Dwarfs.ToJsonKey());
+        var defender = Calculator.Compute(hammerers, greatswords, ChargeState.Neither, isAttackerSide: false, FactionKey.TheEmpire.ToJsonKey());
 
         Assert.Equal("5 in base contact · 10 attacks at S5 · hits on 4+ · wounds on 3+ · I2, strikes first",
             attacker.FightSummary(defender));

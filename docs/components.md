@@ -77,12 +77,12 @@ One side of the Matchup hero band: portrait, name, stat line and special rules, 
 | Part | Description |
 |------|-------------|
 | Base contact | Models in geometric contact |
-| Attacks at S | Including mount, Frenzy, weapon bonuses; Strength with weapon + Mighty Blow, as the engine strikes (`AttackResolver.ComputeEffectiveStrength`) |
-| Hits on | Needed roll (WS vs WS table) |
-| Wounds on | Needed roll (S vs T table), "(poison)" when poisoned; "cannot wound" when the chart says n/a |
+| Attacks at S | Including mount, Attacks bonus, Frenzy, weapon bonuses; Strength with weapon + Mighty Blow, as the engine strikes (`AttackResolver.ComputeEffectiveStrength`) |
+| Hits on | Needed roll as the engine makes it (`AttackResolver.ToHitNeeded`: WS vs WS table, every to-hit modifier), with its re-roll in brackets: "(re-roll misses)", "(re-roll 1s)", "(re-roll hits)". Primal Fury's, which needs a test, is not stated; a Hatred is stated only against its foe (the page passes the opponent's faction) |
+| Wounds on | Needed roll as the engine makes it (`AttackResolver.ToWoundNeeded`: S vs T table, poison, Vampiric, modifiers), with "(poison)" and "(re-roll failures)", "(re-roll 1s)" or "(re-roll successes)"; "cannot wound" when the chart says n/a |
 | Impact hits | If charging (count shown) |
-| Armour / ward | Vs opponent's strength + AP; the ward, Regeneration, Parry and Dodge usable against the opponent's attacks, combined (`InvulnerableSave`, never better than 4+ by combining); left out when there is none |
-| I, strike order | Initiative with the modifiers' Initiative bonus and the weapon modifier (`CombatResolver.RiderInitiative`); strike order left out when either side has a mount |
+| Armour / ward | Vs opponent's strength + AP, none against Ignores Armour Saves and only Natural Armour's against Lightning Attacks; the ward, Regeneration, Parry and Dodge usable against the opponent's attacks, combined (`InvulnerableSave`, never better than 4+ by combining); left out when there is none |
+| I, strike order | Initiative with the modifiers' Initiative bonus, the charge's +1 and the weapon modifier (`CombatResolver.RiderInitiative`); strike order left out when either side has a mount |
 
 ### ResultsPanel
 
@@ -92,7 +92,7 @@ Sections:
 1. **Headline stats** — average wounds dealt and win percentage per side
 2. **Win/Draw/Loss bar** — stacked percentage visualisation
 3. **Wound distribution charts** — bar histograms for each side
-4. **Combat resolution breakdown** — table of wounds + rank + standard + charge + fear
+4. **Combat resolution breakdown** — table of wounds + rank + standard + charge + fear + outnumber
 5. **Points exchange** — investment, average points destroyed, efficiency ratio; identifies points winner vs CR winner
 6. **CR distribution chart** — histogram of combat resolution differences
 
@@ -104,7 +104,9 @@ Simple table: M / WS / BS / S / T / W / I / A / Ld. Shows `*` for null values. T
 
 ### SpecialRuleBadges
 
-**Parameters:** `Rules`
+**Parameters:** `Rules`, `Granted`
+
+The unit's own rules, then those its modifiers grant (`UnitConfiguration.GrantedRuleNames`: a custom modifier's or a faction ability's, repeats included, since a second source counts; an item that names its rules is already in `Rules`).
 
 Colour-coded badges:
 - **Red:** Offensive rules (KB, Hatred, Frenzy, Poison, Flaming, MW, AP, etc.)

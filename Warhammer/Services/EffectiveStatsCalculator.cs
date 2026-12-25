@@ -15,8 +15,13 @@ public sealed record EffectiveStats
     public bool HasMount { get; init; }
     public int EffectiveStrength { get; init; }
     public int EffectiveInitiative { get; init; }
+    /// <summary>The roll to hit with every modifier, as the engine rolls it; <see cref="ToWoundNeeded"/> to wound, poison included.</summary>
     public int ToHitNeeded { get; init; }
+    /// <summary>The To Hit re-roll, without Primal Fury's, which depends on a test each round.</summary>
+    public RerollKind ToHitReroll { get; init; }
     public RollRequirement ToWoundNeeded { get; init; }
+    public RerollKind ToWoundReroll { get; init; }
+    /// <summary>Poisoned Attacks the opponent is not immune to.</summary>
     public bool HasPoison { get; init; }
     public int ArmourSave { get; init; }
     public int WardSave { get; init; }
@@ -43,10 +48,9 @@ public sealed record EffectiveStats
         {
             $"{BaseContact} in base contact",
             attacks,
-            $"hits on {ToHitNeeded}+",
-            // Poison's to-wound step is not applied here yet, so "cannot wound" carries no poison tag.
+            $"hits on {ToHitNeeded}+{Tag(RerollText(ToHitReroll, "misses", "hits"))}",
             ToWoundNeeded.CanSucceed
-                ? $"wounds on {ToWoundNeeded}{(HasPoison ? " (poison)" : "")}"
+                ? $"wounds on {ToWoundNeeded}{Tag(HasPoison ? "poison" : null, RerollText(ToWoundReroll, "failures", "successes"))}"
                 : "cannot wound",
         };
         if (ImpactHits != null) parts.Add($"{ImpactHits} impact hit{(ImpactHits == "1" ? "" : "s")}");
@@ -62,6 +66,21 @@ public sealed record EffectiveStats
         return string.Join(" · ", parts);
     }
 
+    // What applies to a roll, in brackets after it; nothing when nothing does.
+    private static string Tag(params string?[] notes)
+    {
+        var stated = string.Join(", ", notes.OfType<string>());
+        return stated.Length > 0 ? $" ({stated})" : "";
+    }
+
+    private static string? RerollText(RerollKind reroll, string failures, string successes) => reroll switch
+    {
+        RerollKind.Ones => "re-roll 1s",
+        RerollKind.Failures => $"re-roll {failures}",
+        RerollKind.Successes => $"re-roll {successes}",
+        _ => null,
+    };
+
     // Same rule as the engine: higher priority strikes first, equal priority simultaneously.
     private static string StrikeOrder(int mine, int theirs) =>
         mine > theirs ? "strikes first" : mine < theirs ? "strikes last" : "strikes simultaneously";
@@ -72,8 +91,10 @@ public sealed record EffectiveStats
 /// </summary>
 public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
 {
+    /// <param name="opponentFactionKey">The opponent's faction, for a Hatred that names its foe; null counts it against anyone.</param>
     public EffectiveStats Compute(
-        UnitConfiguration unit, UnitConfiguration opponent, ChargeState charge, bool isAttackerSide)
+        UnitConfiguration unit, UnitConfiguration opponent, ChargeState charge, bool isAttackerSide,
+        string? opponentFactionKey = null)
     {
         var context = new CombatContext { Charge = charge, CombatRound = 1 };
         bool isCharging = context.IsCharging(isAttackerSide);
@@ -95,12 +116,18 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
             weapon.Rules.ExtraAttacks, weapon.Rules.FightInExtraRanks ?? 0);
         int mountAttacks = unit.MountAttacks();
 
-        // To-hit
-        int attackerWS = unit.FighterProfile.WS ?? 1;
-        int toHitNeeded = repo.GetToHitRequirement(attackerWS, opponent.BestWS).FirstRoll ?? 6;
+        // The rules on each side: those arming a unit's own attacks (a crew's where it fights in its body's place), and those it defends with
+        var fighterRules = unit.FighterRules;
+        var unitRules = unit.EffectiveSpecialRules;
+        var opponentRules = opponent.FighterRules;
+        var opponentDefence = opponent.EffectiveSpecialRules;
+        var modifier = unit.AggregateModifier;
 
-        // To-wound
-        var toWoundNeeded = repo.GetToWoundRequirement(effectiveS, opponent.BestT);
+        // To-hit and to-wound, by the helpers the engine rolls by
+        int toHitNeeded = AttackResolver.ToHitNeeded(repo, unit.FighterProfile, modifier, opponent, opponentDefence);
+        var toWoundNeeded = AttackResolver.ToWoundNeeded(repo, effectiveS, fighterRules, modifier,
+            fighterRules.HasMagicalAttacks || unit.MagicWeaponMakesAttacksMagical, opponent, opponentDefence);
+        var toWoundReroll = AttackResolver.ToWoundReroll(fighterRules, modifier, opponentDefence);
 
         // Armour save (this unit's save vs opponent's attacks)
         var opponentWeapon = CombatResolver.ResolveWeapon(opponent, repo);
@@ -110,13 +137,10 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
         bool opponentIsBeingCharged = context.IsHoldingAgainstCharge(!isAttackerSide);
         int opponentS = AttackResolver.ComputeEffectiveStrength(opponent, unit, opponentWeapon, opponentWeapon.Rules,
             opponent.FighterProfile, isMountAttack: false, opponentIsCharging, opponentIsBeingCharged, context.CombatRound);
-        int opponentAP = opponent.FighterRules.ArmourPiercing ?? 0;
-        int strengthMod = repo.GetArmourSaveModifier(opponentS);
-        int armourSave = unit.EffectiveArmourSave(opponentS, opponentAP, strengthMod);
+        int armourSave = AttackResolver.ArmourSaveNeeded(opponentRules, opponentRules.ArmourPiercing ?? 0,
+            repo.GetArmourSaveModifier(opponentS), unit, unitRules, unit.ComputeBaseArmourModifier());
 
         // The invulnerable save the engine rolls against the opponent's rider's ordinary wounds, each save as it limits itself.
-        var unitRules = unit.EffectiveSpecialRules;
-        var opponentRules = opponent.FighterRules;
         // The ward: one worse against Magical Attacks.
         int wardValue = AttackResolver.MagicalWardAgainst(unitRules,
             opponentRules.HasMagicalAttacks || opponent.MagicWeaponMakesAttacksMagical);
@@ -142,12 +166,15 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
         // Base contact
         int baseContact = BaseContactCalculator.ModelsInBaseContact(unit, opponent);
 
-        // The rules arming the unit's own attacks, a crew's where it fights in its body's place
-        var fighterRules = unit.FighterRules;
-
         // Strike order, by the formula the engine sorts its attack groups with
         int strikePriority = CombatResolver.StrikePriority(
             effectiveI, fighterRules.AlwaysStrikesFirst, fighterRules.AlwaysStrikesLast);
+
+        var toHitReroll = AttackResolver.ToHitReroll(fighterRules, modifier,
+            AttackResolver.HatredRerolls(fighterRules, opponentFactionKey, isFirstRound: true),
+            strikesFirst: fighterRules.AlwaysStrikesFirst && !fighterRules.AlwaysStrikesLast,
+            strikesLast: fighterRules.AlwaysStrikesLast && !fighterRules.AlwaysStrikesFirst,
+            effectiveI, opponentI);
 
         return new EffectiveStats
         {
@@ -159,8 +186,10 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
             EffectiveStrength = effectiveS,
             EffectiveInitiative = effectiveI,
             ToHitNeeded = toHitNeeded,
+            ToHitReroll = toHitReroll,
             ToWoundNeeded = toWoundNeeded,
-            HasPoison = fighterRules.PoisonedAttacks,
+            ToWoundReroll = toWoundReroll,
+            HasPoison = AttackResolver.PoisonApplies(fighterRules, opponentDefence),
             ArmourSave = armourSave,
             WardSave = bestWard,
             ImpactHits = impactHits,

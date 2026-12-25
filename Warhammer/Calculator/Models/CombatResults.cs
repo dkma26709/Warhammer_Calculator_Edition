@@ -25,6 +25,7 @@ public record CombatResBreakdown
     public double StandardBearer { get; init; }
     public double ChargeBonus { get; init; }
     public double FearBonus { get; init; }
+    public double OutnumberBonus { get; init; }
     public double MusicianBonus { get; init; }
 }
 
@@ -63,10 +64,11 @@ public struct MutableBreakdown
     public int StandardBearer;
     public int ChargeBonus;
     public double FearBonus;
+    public int OutnumberBonus;
     public int MusicianBonus;
 
     public readonly int Total() =>
-        Wounds + RankBonus + StandardBearer + ChargeBonus + (int)FearBonus + MusicianBonus;
+        Wounds + RankBonus + StandardBearer + ChargeBonus + (int)FearBonus + OutnumberBonus + MusicianBonus;
 }
 
 public record WoundDistributionEntry

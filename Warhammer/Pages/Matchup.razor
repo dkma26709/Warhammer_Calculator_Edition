@@ -136,9 +136,9 @@
 
     // Each side's numbers against the other, for the hero band; null until both are chosen.
     private EffectiveStats? AttackerStats => _attackerConfig != null && _defenderConfig != null
-        ? StatsCalculator.Compute(_attackerConfig, _defenderConfig, _chargeState, isAttackerSide: true) : null;
+        ? StatsCalculator.Compute(_attackerConfig, _defenderConfig, _chargeState, isAttackerSide: true, _defenderFactionKey) : null;
     private EffectiveStats? DefenderStats => _attackerConfig != null && _defenderConfig != null
-        ? StatsCalculator.Compute(_defenderConfig, _attackerConfig, _chargeState, isAttackerSide: false) : null;
+        ? StatsCalculator.Compute(_defenderConfig, _attackerConfig, _chargeState, isAttackerSide: false, _attackerFactionKey) : null;
 
     // --- Common magic items (loaded once) ---
     private IReadOnlyList<MagicItemEntry>? _commonMagicItems;

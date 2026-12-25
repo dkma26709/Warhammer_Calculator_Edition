@@ -64,6 +64,9 @@ public readonly record struct DiceExpression(int Count, int Sides, int Modifier)
         return Math.Max(total, 0);
     }
 
+    /// <summary>The most it can roll: 6 for a D6, 4 for a D3+1.</summary>
+    public int Maximum => Math.Max(Count * Sides + Modifier, 0);
+
     /// <summary>
     /// The sum of <paramref name="n"/> independent rolls of this expression: three models' D3 are
     /// 3D3, two models' D6+1 are 2D6+2.

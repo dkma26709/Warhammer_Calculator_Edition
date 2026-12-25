@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Warhammer.Models.Domain;
 
 /// <summary>
@@ -38,11 +40,22 @@ public record UnitModifier
 
     // ─── Roll modifiers (Tier 3 mechanics) ────────────────────────
 
-    /// <summary>Modifier to the to-hit roll needed (negative = easier to hit, e.g. -1 means hit on one lower).</summary>
+    /// <summary>
+    /// Added to the score needed to hit, so negative is easier: -1 turns a 4+ into a 3+. The saved
+    /// lists' sign, the opposite of the rulebook's: show and enter <see cref="ToHitBonus"/> instead.
+    /// </summary>
     public int? ToHitModifier { get; init; }
 
-    /// <summary>Modifier to the to-wound roll needed (negative = easier to wound).</summary>
+    /// <summary>Added to the score needed to wound, as <see cref="ToHitModifier"/> to hit; shown as <see cref="ToWoundBonus"/>.</summary>
     public int? ToWoundModifier { get; init; }
+
+    /// <summary>MODIFYING DICE ROLLS: the to-hit modifier in WAR's sign, where +1 turns a 4+ into a 3+.</summary>
+    [JsonIgnore]
+    public int? ToHitBonus => -ToHitModifier;
+
+    /// <summary>The to-wound modifier in WAR's sign, as <see cref="ToHitBonus"/>.</summary>
+    [JsonIgnore]
+    public int? ToWoundBonus => -ToWoundModifier;
 
     /// <summary>Fixed to-wound threshold overriding the S vs T table (e.g. 3 = "always wounds on 3+").</summary>
     public int? FixedToWound { get; init; }
@@ -63,6 +76,13 @@ public record UnitModifier
     /// Only set fields that the modifier grants — null fields are ignored during merge.
     /// </summary>
     public ParsedSpecialRules? RuleOverrides { get; init; }
+
+    /// <summary>
+    /// MODEL PROFILES: a characteristic with a bonus or penalty, which "cannot go below 0 or rise above 10"
+    /// (a printed value past 10 stands). Weapons are exempt, so their modifiers go on top of this.
+    /// </summary>
+    public static int Modified(int printed, int? bonus) =>
+        bonus is null or 0 ? printed : Math.Clamp(printed + bonus.Value, 0, Math.Max(10, printed));
 
     /// <summary>
     /// Aggregate multiple modifiers into a single combined modifier.

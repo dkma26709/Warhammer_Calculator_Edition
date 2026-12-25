@@ -37,8 +37,8 @@ public class CombatEngine
         long totalAttackerCR = 0;
         long totalDefenderCR = 0;
 
-        double sumAttWounds = 0, sumAttRank = 0, sumAttStd = 0, sumAttCharge = 0, sumAttFear = 0, sumAttMusician = 0;
-        double sumDefWounds = 0, sumDefRank = 0, sumDefStd = 0, sumDefCharge = 0, sumDefFear = 0, sumDefMusician = 0;
+        double sumAttWounds = 0, sumAttRank = 0, sumAttStd = 0, sumAttCharge = 0, sumAttFear = 0, sumAttOutnumber = 0, sumAttMusician = 0;
+        double sumDefWounds = 0, sumDefRank = 0, sumDefStd = 0, sumDefCharge = 0, sumDefFear = 0, sumDefOutnumber = 0, sumDefMusician = 0;
 
         var distribution = new Dictionary<int, int>();
         var attackerWoundDist = new Dictionary<int, int>();
@@ -58,6 +58,7 @@ public class CombatEngine
             sumAttStd += result.AttackerBreakdown.StandardBearer;
             sumAttCharge += result.AttackerBreakdown.ChargeBonus;
             sumAttFear += result.AttackerBreakdown.FearBonus;
+            sumAttOutnumber += result.AttackerBreakdown.OutnumberBonus;
             sumAttMusician += result.AttackerBreakdown.MusicianBonus;
 
             sumDefWounds += result.DefenderBreakdown.Wounds;
@@ -65,6 +66,7 @@ public class CombatEngine
             sumDefStd += result.DefenderBreakdown.StandardBearer;
             sumDefCharge += result.DefenderBreakdown.ChargeBonus;
             sumDefFear += result.DefenderBreakdown.FearBonus;
+            sumDefOutnumber += result.DefenderBreakdown.OutnumberBonus;
             sumDefMusician += result.DefenderBreakdown.MusicianBonus;
 
             int diff = result.AttackerCombatRes - result.DefenderCombatRes;
@@ -98,6 +100,7 @@ public class CombatEngine
                 StandardBearer = Math.Round(sumAttStd / n, 2),
                 ChargeBonus = Math.Round(sumAttCharge / n, 2),
                 FearBonus = Math.Round(sumAttFear / n, 2),
+                OutnumberBonus = Math.Round(sumAttOutnumber / n, 2),
                 MusicianBonus = Math.Round(sumAttMusician / n, 2)
             },
             AvgDefenderBreakdown = new CombatResBreakdown
@@ -107,6 +110,7 @@ public class CombatEngine
                 StandardBearer = Math.Round(sumDefStd / n, 2),
                 ChargeBonus = Math.Round(sumDefCharge / n, 2),
                 FearBonus = Math.Round(sumDefFear / n, 2),
+                OutnumberBonus = Math.Round(sumDefOutnumber / n, 2),
                 MusicianBonus = Math.Round(sumDefMusician / n, 2)
             },
             Distribution = distribution
@@ -184,8 +188,8 @@ public class CombatEngine
         var roundTotalDefWounds = new long[maxRounds];
         var roundTotalAttCR = new long[maxRounds];
         var roundTotalDefCR = new long[maxRounds];
-        var roundSumAttBreakdown = new double[maxRounds, 6]; // Wounds,Rank,Std,Charge,Fear,Musician
-        var roundSumDefBreakdown = new double[maxRounds, 6];
+        var roundSumAttBreakdown = new double[maxRounds, 7]; // Wounds,Rank,Std,Charge,Fear,Musician,Outnumber
+        var roundSumDefBreakdown = new double[maxRounds, 7];
 
         // Per-round break test accumulators
         var roundAttTested = new int[maxRounds];
@@ -210,6 +214,7 @@ public class CombatEngine
             {
                 var attackerState = new CombatUnitState(origAttModels, attW);
                 var defenderState = new CombatUnitState(origDefModels, defW);
+                attacker.FrenzyLost = defender.FrenzyLost = false;
 
                 CombatOutcome outcome = CombatOutcome.MaxRoundsReached;
                 bool outcomeDecided = false;
@@ -252,6 +257,7 @@ public class CombatEngine
                     roundSumAttBreakdown[ri, 3] += result.AttackerBreakdown.ChargeBonus;
                     roundSumAttBreakdown[ri, 4] += result.AttackerBreakdown.FearBonus;
                     roundSumAttBreakdown[ri, 5] += result.AttackerBreakdown.MusicianBonus;
+                    roundSumAttBreakdown[ri, 6] += result.AttackerBreakdown.OutnumberBonus;
 
                     roundSumDefBreakdown[ri, 0] += result.DefenderBreakdown.Wounds;
                     roundSumDefBreakdown[ri, 1] += result.DefenderBreakdown.RankBonus;
@@ -259,6 +265,7 @@ public class CombatEngine
                     roundSumDefBreakdown[ri, 3] += result.DefenderBreakdown.ChargeBonus;
                     roundSumDefBreakdown[ri, 4] += result.DefenderBreakdown.FearBonus;
                     roundSumDefBreakdown[ri, 5] += result.DefenderBreakdown.MusicianBonus;
+                    roundSumDefBreakdown[ri, 6] += result.DefenderBreakdown.OutnumberBonus;
 
                     roundCRDist[ri][diff] = roundCRDist[ri].GetValueOrDefault(diff) + 1;
                     roundAttWoundDist[ri][result.AttackerWoundsDealt] = roundAttWoundDist[ri].GetValueOrDefault(result.AttackerWoundsDealt) + 1;
@@ -347,6 +354,9 @@ public class CombatEngine
                                     }
                                     break;
                             }
+
+                            // LOSING FRENZY: a unit beaten in combat has none in the rounds it fights on.
+                            loserUnit.FrenzyLost = true;
                         }
                     }
 
@@ -363,6 +373,7 @@ public class CombatEngine
         {
             attacker.ModelCount = origAttModels;
             defender.ModelCount = origDefModels;
+            attacker.FrenzyLost = defender.FrenzyLost = false;
         }
 
         sw.Stop();
@@ -400,7 +411,8 @@ public class CombatEngine
                     StandardBearer = Average(roundSumAttBreakdown[r, 2], reached),
                     ChargeBonus = Average(roundSumAttBreakdown[r, 3], reached),
                     FearBonus = Average(roundSumAttBreakdown[r, 4], reached),
-                    MusicianBonus = Average(roundSumAttBreakdown[r, 5], reached)
+                    MusicianBonus = Average(roundSumAttBreakdown[r, 5], reached),
+                    OutnumberBonus = Average(roundSumAttBreakdown[r, 6], reached)
                 },
                 AvgDefenderBreakdown = new CombatResBreakdown
                 {
@@ -409,7 +421,8 @@ public class CombatEngine
                     StandardBearer = Average(roundSumDefBreakdown[r, 2], reached),
                     ChargeBonus = Average(roundSumDefBreakdown[r, 3], reached),
                     FearBonus = Average(roundSumDefBreakdown[r, 4], reached),
-                    MusicianBonus = Average(roundSumDefBreakdown[r, 5], reached)
+                    MusicianBonus = Average(roundSumDefBreakdown[r, 5], reached),
+                    OutnumberBonus = Average(roundSumDefBreakdown[r, 6], reached)
                 },
                 Distribution = roundCRDist[r]
                     .OrderBy(kv => kv.Key)

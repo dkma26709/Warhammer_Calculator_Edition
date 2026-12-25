@@ -520,12 +520,12 @@ public class UnitConfigurationTests
     private static UnitModifier Bonus(int? wounds = null, int? initiative = null) =>
         new() { Label = "Item", Source = "Manual", WoundsBonus = wounds, InitiativeBonus = initiative };
 
-    // An item's +1 Wound raises the rider's W3 to 4; a split profile still takes the higher of rider and mount.
+    // A custom modifier's +1 Wound is the rider's and the mount's alike (WAR's Cavalry notes); a split profile takes the higher.
     [Theory]
     [InlineData(null, 4)]  // on foot
-    [InlineData(6, 6)]     // the rider's 4 below its mount's 6
-    [InlineData(2, 4)]     // the rider's 4 above its mount's 2
-    public void BestW_AddsTheWoundsBonusToTheRider(int? mountW, int expected)
+    [InlineData(6, 7)]     // the rider's 4 below its mount's 7
+    [InlineData(2, 4)]     // the rider's 4 above its mount's 3
+    public void BestW_AddsTheWoundsBonusToRiderAndMount(int? mountW, int expected)
     {
         var mount = mountW is int w ? new ProfileEntry { Name = "Dragon", M = 6, WS = 6, S = 7, T = 6, W = w, I = 3, A = 4 } : null;
         var unit = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Monster", w: 3, unitSize: "1",
@@ -572,7 +572,7 @@ public class UnitConfigurationTests
         Assert.Equal(7, CombatResolver.RiderInitiative(unit, CombatResolver.ResolveWeapon(unit, TestHelpers.Repo).Rules, false, false, 1));
     }
 
-    // CHARACTERISTIC TESTS take the highest value, so a faster mount's Initiative stands over the rider's with its bonus.
+    // CHARACTERISTIC TESTS take the highest value, a faster mount's over the rider's; a custom modifier raises both (WAR's Cavalry notes).
     [Fact]
     public void InitiativeForTests_TakesTheHigherOfRiderAndMount()
     {
@@ -580,10 +580,10 @@ public class UnitConfigurationTests
         var knight = new UnitConfiguration(TestHelpers.MakeUnit(troopType: "Cavalry", i: 3, unitSize: "5+", baseSize: "25x50",
             mountProfile: horse)) { ModelCount = 5, Frontage = 5 };
         knight.Modifiers.Add(Bonus(initiative: 1));
-        Assert.Equal(5, knight.InitiativeForTests);
+        Assert.Equal(6, knight.InitiativeForTests);
 
         knight.Modifiers.Add(Bonus(initiative: 2));
-        Assert.Equal(6, knight.InitiativeForTests);
+        Assert.Equal(8, knight.InitiativeForTests);
     }
 
     // MAGICAL ATTACKS: a selected magic weapon makes a character's attacks magical, not a rank-and-file unit's (its champion's).

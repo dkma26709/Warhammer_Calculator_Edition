@@ -166,8 +166,8 @@ public static class Armoury
         Bonus(m.InitiativeBonus, "I");
         Bonus(m.AttacksBonus, "A");
         Bonus(m.ArmourSaveBonus, "armour save");
-        Bonus(m.ToHitModifier, "to hit");
-        Bonus(m.ToWoundModifier, "to wound");
+        Bonus(m.ToHitBonus, "to hit");
+        Bonus(m.ToWoundBonus, "to wound");
         if (m.FixedToHit is int hit) parts.Add($"hits on {hit}+");
         if (m.FixedToWound is int wound) parts.Add($"wounds on {wound}+");
         if (m.RerollFailedToHit) parts.Add("re-roll failed hits");
