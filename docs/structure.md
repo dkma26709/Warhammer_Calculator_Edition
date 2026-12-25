@@ -21,7 +21,7 @@
 │   │   │
 │   │   └── Domain/                 # Business logic models
 │   │       ├── UnitConfiguration.cs     # Unit + user config + computed combat stats
-│   │       ├── ParsedSpecialRules.cs    # 32 typed special rule properties
+│   │       ├── ParsedSpecialRules.cs    # Typed special rule properties
 │   │       ├── ParsedWeaponRules.cs     # Weapon-specific modifiers
 │   │       └── TroopTypeInfo.cs         # Troop type enum + combat properties
 │   │

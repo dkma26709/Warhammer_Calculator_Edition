@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Warhammer.Calculator;
 using Warhammer.Models.Enums;
 using Warhammer.Models.Json;
 using Warhammer.Services;
@@ -137,6 +138,16 @@ public class UnitConfiguration
 
     /// <summary>True when the magic line speaks of the model "who is a Wizard", so only a bought level makes it one.</summary>
     private bool IsWizardOnlyOnceBought => UnitEntry.Magic is { } magic && ConditionalWizard.IsMatch(magic);
+
+    private bool? _isWizard;
+
+    /// <summary>
+    /// A Wizard by its entry, as a Hatred of Wizards means it: its magic line gives it a level, whatever that calls the
+    /// model. A level bought as an option is not seen.
+    /// </summary>
+    // Two entries' lines are another model's: the Warlock Master's, and Bloab's, whom the engine does not field.
+    public bool IsWizard => _isWizard ??= UnitEntry.Magic is not null && !IsWizardOnlyOnceBought
+        && ResolvedUnit.Name is not ("Warlock Engineer" or "The Maggoth Lords");
 
     // A sentence starts the text or a line (after a bullet list of lores), or follows a full stop or colon.
     private static readonly Regex FixedWizardLevel =
@@ -655,7 +666,8 @@ public class UnitConfiguration
 
     /// <summary>
     /// Base special rules, with the troop type's granted rules, merged with all modifier rule
-    /// overrides. Use this instead of <see cref="SpecialRules"/> in combat calculations.
+    /// overrides, and the ward of its mount beside a save of the rider's own. Use this instead of
+    /// <see cref="SpecialRules"/> in combat calculations.
     /// </summary>
     public ParsedSpecialRules EffectiveSpecialRules
     {
@@ -664,7 +676,7 @@ public class UnitConfiguration
             var aggregate = AggregateModifier;
             return WithoutLostFrenzy(aggregate.RuleOverrides != null
                 ? UnitRules.Merge(aggregate.RuleOverrides)
-                : UnitRules);
+                : UnitRules).WithMountsWard(MountSpecialRules.MagicalWard);
         }
     }
 
@@ -1090,6 +1102,32 @@ public class UnitConfiguration
         }
     }
 
+    /// <summary>THE RED THIRST restores a Wound "up to their starting value (excluding additional Wounds from mounts)": the rider's own.</summary>
+    public int RiderWounds => UnitModifier.Modified(PrimaryProfile.W ?? 1, AggregateModifier.WoundsBonus);
+
+    private static readonly Regex BloodlessType = new(@"\b(?:Animated Construct|Daemon|Forest Spirit|Vampire)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>THE RED THIRST: "does not work against Animated Constructs, Daemons, Forest Spirits or Vampires", by rule or by troop type.</summary>
+    public bool IsBloodless =>
+        SpecialRules.AnimatedConstruct || SpecialRules.Daemonic || SpecialRules.ForestSpirit || SpecialRules.Vampiric
+        || BloodlessType.IsMatch(UnitEntry.TroopType ?? "");
+
+    /// <summary>
+    /// CURSE OF THE NECROPOLIS: the hits a model removed from play causes, "D6 Strength 5 hits (if the model was a Tomb
+    /// King), D6 Strength 4 hits (if the model was a Tomb Prince) or D3 Strength 3 Hits (if the model was a Mummy)", which
+    /// its name or troop type says; null without the rule.
+    /// </summary>
+    public (string Hits, int Strength)? NecropolisCurse =>
+        !SpecialRules.CurseOfTheNecropolis ? null
+        : IsCalled("Tomb King") ? ("D6", 5)
+        : IsCalled("Tomb Prince") ? ("D6", 4)
+        : ("D3", 3);
+
+    private bool IsCalled(string title) =>
+        ResolvedUnit.Name.Contains(title, StringComparison.OrdinalIgnoreCase)
+        || UnitEntry.TroopType?.Contains(title, StringComparison.OrdinalIgnoreCase) == true;
+
     // One bonus summed over every modifier but a magic weapon's, which counts only when striking with the weapon.
     private int BonusWithoutMagicWeapon(Func<UnitModifier, int?> bonus)
     {
@@ -1135,9 +1173,10 @@ public class UnitConfiguration
     /// profile fights as that crew, and the body's WS and A are "–" (a Tiranoc Chariot, a Bolt Thrower).
     /// The crew then makes the unit's attacks with its weapon and rules, and no second attack.
     /// </summary>
-    public bool CrewFightsAsRider =>
-        MountRole == MountRole.Crew && MountProfile != null && MakesNoAttacks(PrimaryProfile)
-        && !string.IsNullOrWhiteSpace(UnitEntry.Crew);
+    public bool CrewFightsAsRider => CrewFightsInTheBodysPlace(UnitEntry, PrimaryProfile, MountRole);
+
+    private static bool CrewFightsInTheBodysPlace(UnitEntry entry, ProfileEntry primary, MountRole role) =>
+        role == MountRole.Crew && MakesNoAttacks(primary) && !string.IsNullOrWhiteSpace(entry.Crew);
 
     /// <summary>
     /// The profile whose WS, S, I and A the unit's own attacks use: the crew where
@@ -1151,16 +1190,28 @@ public class UnitConfiguration
     /// rules the book scopes to the crew where it fights in the body's place ("Killing Blow
     /// (Bloodletter only)"); the unit's own and modifier rules win, and flags OR.
     /// </summary>
-    public ParsedSpecialRules FighterRules => CrewFightsAsRider
+    public ParsedSpecialRules FighterRules => WithEnsorcelledWeapons(CrewFightsAsRider
         ? WithoutLostFrenzy(EffectiveSpecialRules.Merge(MountSpecialRules))
-        : EffectiveSpecialRules;
+        : EffectiveSpecialRules);
+
+    private static readonly ParsedSpecialRules EnsorcelledHandWeapon = new() { ArmourPiercing = 1, MagicalAttacks = true };
+
+    // ENSORCELLED WEAPONS: "the Armour Piercing (1) and Magical Attacks special rules when using hand weapons", one or two.
+    private ParsedSpecialRules WithEnsorcelledWeapons(ParsedSpecialRules rules) =>
+        rules.EnsorcelledWeapons && SelectedWeapon is CloseCombatWeaponKey.HandWeapon or CloseCombatWeaponKey.TwoAdditionalHandWeapons
+            ? rules.Merge(EnsorcelledHandWeapon)
+            : rules;
 
     /// <summary>FLAMING ATTACKS: a model of the unit that fights has them, its fighter or a mount with attacks of its own.</summary>
     public bool FightsWithFlamingAttacks =>
         FighterRules.FlamingAttacks || (MountSpecialRules.FlamingAttacks && MountAttacks() > 0);
 
-    /// <summary>The Leadership the unit tests with: its fighter's, else the priced profile's, else 7.</summary>
-    public int Leadership => FighterProfile.Ld ?? PrimaryProfile.Ld ?? 7;
+    /// <summary>
+    /// The Leadership the unit tests with: its fighter's, else the priced profile's, else 7. A MIXED UNIT's tests "are taken
+    /// using the unit's highest Leadership value", its handlers' or its champion's included.
+    /// </summary>
+    public int Leadership =>
+        (SpecialRules.MixedUnit ? UnitEntry.Profiles.Max(p => p.Ld) : FighterProfile.Ld ?? PrimaryProfile.Ld) ?? 7;
 
     /// <summary>
     /// The model's body, whose Strength its impact hits and Stomp are struck at: the mount where
@@ -1178,8 +1229,8 @@ public class UnitConfiguration
     /// </summary>
     public ParsedSpecialRules BodyRules => BodyIsTheMount ? MountSpecialRules : EffectiveSpecialRules;
 
-    // Whether the priced model rides its body: a mount with T or W, not one that is part of the model.
-    private bool BodyIsTheMount =>
+    /// <summary>Whether the priced model rides its body: a mount with T or W, not one that is part of the model.</summary>
+    public bool BodyIsTheMount =>
         MountRole == MountRole.Mount && MountProfile is { } mount && !IsPartOfAModel(mount);
 
     /// <summary>Full rows, an incomplete rear row not counted; supporting attacks count <see cref="SupportingModels"/>, the rank bonus and Steadfast <see cref="CompleteRanks"/>.</summary>
@@ -1265,19 +1316,57 @@ public class UnitConfiguration
     public int ModelsInFrontRank => Math.Min(Frontage, ModelCount);
 
     /// <summary>
-    /// Calculate total attacks from this unit against an opponent, at <see cref="FighterProfile"/>'s A.
-    /// Weapon rules can provide extra attacks and Fight in Extra Ranks. <paramref name="temporaryFrenzy"/> is Primal
-    /// Fury's, one more source of Frenzy for the round.
+    /// The unit's own attacks against an opponent, at <see cref="FighterProfile"/>'s A (see <see cref="AttackingModels"/>
+    /// for the parameters). RANDOM ATTACKS replace A, rolled with <paramref name="rng"/> "separately for each model".
     /// </summary>
     public int TotalAttacks(bool isCharging, int combatRound,
-        int weaponExtraAttacks = 0, int weaponFiER = 0, int? attacksOverride = null, bool temporaryFrenzy = false)
+        int weaponExtraAttacks = 0, int weaponFiER = 0, Random? rng = null, bool temporaryFrenzy = false)
     {
+        var rules = FighterRules;
         // A body that cannot strike makes no attacks, whatever would add to them: a chariot's, a War
         // Altar's. A "*" in A with a WS (a Giant's) still makes one.
-        if (attacksOverride is null && MakesNoAttacks(FighterProfile)) return 0;
-        int bonus = AggregateModifier.AttacksBonus ?? 0;
+        if (rules.RandomAttacksRoll is null && rules.RandomAttacks is null && MakesNoAttacks(FighterProfile)) return 0;
 
-        var rules = FighterRules;
+        var models = AttackingModels(rules, isCharging, weaponExtraAttacks, weaponFiER, temporaryFrenzy);
+        if (rng is null || rules.RandomAttacksRoll is not { } roll)
+            return models.Total(rules.RandomAttacks ?? FighterProfile.A ?? 1);
+
+        int attacks = 0;
+        for (int i = 0; i < models.Fighting + models.Supporting; i++)
+            attacks += models.OfOne(DiceRoller.Roll(roll, rng), isSupporting: i >= models.Fighting);
+        return attacks;
+    }
+
+    /// <summary>
+    /// The models that strike and what each adds to its Attacks: <paramref name="Bonus"/> to the characteristic,
+    /// <paramref name="WeaponAttacks"/> on top of it, a supporting model at most <paramref name="SupportCap"/>.
+    /// </summary>
+    public readonly record struct StrikingModels(int Fighting, int Supporting, int SupportCap, int Bonus, int WeaponAttacks)
+    {
+        /// <summary>One model's attacks at <paramref name="characteristic"/> A.</summary>
+        public int OfOne(int characteristic, bool isSupporting)
+        {
+            // Weapon extra attacks (e.g., Two Hand Weapons: +1 Attack) go on top of the characteristic
+            int attacks = Math.Max(0, UnitModifier.Modified(characteristic, Bonus) + WeaponAttacks);
+            return isSupporting ? Math.Min(attacks, SupportCap) : attacks;
+        }
+
+        /// <summary>Every model's attacks at one <paramref name="characteristic"/> A.</summary>
+        public int Total(int characteristic) =>
+            Fighting * OfOne(characteristic, isSupporting: false) + Supporting * OfOne(characteristic, isSupporting: true);
+    }
+
+    /// <summary>
+    /// The unit's models that strike this round. Weapon rules can provide extra attacks and Fight in Extra Ranks.
+    /// <paramref name="temporaryFrenzy"/> is Primal Fury's, one more source of Frenzy for the round.
+    /// </summary>
+    public StrikingModels AttackingModels(bool isCharging, int weaponExtraAttacks, int weaponFiER) =>
+        AttackingModels(FighterRules, isCharging, weaponExtraAttacks, weaponFiER, temporaryFrenzy: false);
+
+    private StrikingModels AttackingModels(ParsedSpecialRules rules, bool isCharging,
+        int weaponExtraAttacks, int weaponFiER, bool temporaryFrenzy)
+    {
+        int bonus = AggregateModifier.AttacksBonus ?? 0;
 
         // FRENZY: +1 Attack, "an additional +1" from two or more sources, however many
         bonus += Math.Min(2, rules.FrenzyAttacks + (temporaryFrenzy ? 1 : 0));
@@ -1285,14 +1374,6 @@ public class UnitConfiguration
         // Devastating Charge: +1 Attack on charge
         if (isCharging && rules.DevastatingCharge)
             bonus += 1;
-
-        // Weapon extra attacks (e.g., Two Hand Weapons: +1 Attack), on top of the characteristic
-        int attacks = Math.Max(0,
-            UnitModifier.Modified(attacksOverride ?? FighterProfile.A ?? 1, bonus) + weaponExtraAttacks);
-
-        // Front rank: full attacks
-        int frontRankModels = ModelsInFrontRank;
-        int frontRankAttacks = frontRankModels * attacks;
 
         // Fight in Extra Ranks (unit special rules + weapon, use best)
         int extraRanks = Math.Max(rules.FightInExtraRanks ?? 0, weaponFiER);
@@ -1310,14 +1391,13 @@ public class UnitConfiguration
             : TroopType.NonSplitSupportingAttacks;
         // "up to 2 Supporting Attacks rather than 1": the lance raises the type's figure, never lowers it.
         int maxSupportAttacks = lanceCharging ? Math.Max(typeSupportAttacks, LanceSupportingAttacks) : typeSupportAttacks;
-        int supportAttacksPerModel = Math.Min(attacks, maxSupportAttacks);
-        int supportAttacks = SupportingModels(maxSupportRanks) * supportAttacksPerModel;
 
-        return frontRankAttacks + supportAttacks;
+        return new StrikingModels(ModelsInFrontRank, SupportingModels(maxSupportRanks), maxSupportAttacks, bonus, weaponExtraAttacks);
     }
 
     /// <summary>
-    /// Calculate mount attacks including supporting ranks, with the <see cref="WholeModelModifier"/>'s Attacks bonus. None where the crew has already
+    /// Calculate mount attacks including supporting ranks, with the <see cref="WholeModelModifier"/>'s Attacks bonus and
+    /// a Frenzy of the mount's own ("Frenzy (Ripperdactyl only)"), lost with the unit's. None where the crew has already
     /// fought as the rider (<see cref="CrewFightsAsRider"/>).
     /// </summary>
     public int MountAttacks()
@@ -1326,7 +1406,8 @@ public class UnitConfiguration
         // A "–" in A makes no attacks: the Palanquin under Glutos, the Anvil of Doom under Thorek,
         // Settra's Chariot of the Gods. No bonus gives it one.
         if (MountProfile!.A is not int printed) return 0;
-        int mountA = UnitModifier.Modified(printed, WholeModelModifier.AttacksBonus);
+        int frenzy = FrenzyLost ? 0 : MountSpecialRules.FrenzyAttacks;
+        int mountA = UnitModifier.Modified(printed, (WholeModelModifier.AttacksBonus ?? 0) + frenzy);
 
         int frontAttacks = ModelsInFrontRank * mountA;
 
@@ -1394,19 +1475,19 @@ public class UnitConfiguration
     /// one model, "Mighty Blow (2) (War Boars only)", belongs to whichever profile that name picks
     /// out; one naming a profile that does not fight (a handler, a chariot's beasts, a third crew
     /// profile) is applied nowhere, since the engine fields no model for it to arm. The second
-    /// profile gets only what the book scopes to it, and nothing where it does not fight.
+    /// profile gets only what the book scopes to it, and a Daemon's alignment, which its mount or
+    /// crew shares; nothing where it does not fight. <paramref name="faction"/>'s part of DAEMONIC is added.
     /// </summary>
     public static (ParsedSpecialRules Base, ParsedSpecialRules Second) ScopeRules(
-        UnitEntry entry, ProfileEntry primary, ProfileEntry? secondProfile, MountRole role)
+        UnitEntry entry, ProfileEntry primary, ProfileEntry? secondProfile, MountRole role, FactionKey faction)
     {
-        var parsed = ParsedSpecialRules.ParseScoped(entry.SpecialRules);
-
         // Match against EVERY profile, not just the two that fight. A unit of Slaves lists
         // "Murderous Prowess (Slave Master only)" and has profiles Slave and Slave Master; offered
         // only the Slave, the scope half-matches it on the shared word and arms all twenty slaves
         // with their champion's rule. Offered both, it picks the Slave Master — a profile the
         // engine fields no fighter for, so the rule correctly goes nowhere.
         var profileNames = entry.Profiles.Select(p => p.Name).ToList();
+        var parsed = ParsedSpecialRules.ParseScoped(entry.SpecialRules, profileNames);
         var baseRules = parsed.UnitWide;
         var secondRules = new ParsedSpecialRules();
         foreach (var scoped in parsed.Scoped)
@@ -1421,7 +1502,36 @@ public class UnitConfiguration
                 secondRules = secondRules.Merge(scoped.Rules);
         }
 
+        baseRules = WithArmysDaemonic(baseRules, faction, entry.Name);
+        secondRules = WithArmysDaemonic(secondRules, faction, entry.Name);
+
+        // CAVALRY: "If either the rider or the mount has" Fear "then the whole model has it"; the Daemon of Nurgle's foe is in base contact with the whole model too.
+        if (secondRules.Fear)
+            baseRules = baseRules with { Fear = true, ImmunityFear = true };
+        if (secondRules.Minus1WSToAttackers)
+            baseRules = baseRules with { Minus1WSToAttackers = true };
+
+        // "A Daemon (including any mount they have)": its alignment arms the second profile too, unless that fights with the unit's rules already.
+        bool shared = baseRules.Alignment != DaemonAlignment.None || (baseRules.Daemonic && faction == FactionKey.DaemonsOfChaos);
+        if (shared && role != MountRole.None && secondRules.Alignment == DaemonAlignment.None && !CrewFightsInTheBodysPlace(entry, primary, role))
+            // Its ward is left out: the model has it by the unit's rules, once (EffectiveSpecialRules combines a mount's own).
+            secondRules = secondRules.Merge(ParsedSpecialRules.OfAlignment(baseRules.Alignment) with { WardSave = null });
+
         return (baseRules, secondRules);
+    }
+
+    // DAEMONIC beyond what it gives in every army: Fear for the Daemons and Warriors of Chaos; Unbreakable, with Daemonic Instability, for all but the Warriors.
+    private static ParsedSpecialRules WithArmysDaemonic(ParsedSpecialRules rules, FactionKey faction, string unitName)
+    {
+        if (!rules.Daemonic) return rules;
+
+        if (faction is FactionKey.DaemonsOfChaos or FactionKey.WarriorsOfChaos)
+            rules = rules with { Fear = true, ImmunityFear = true };
+        // The Warriors' Daemon Prince has Daemonic Instability by a rule of his own, which the conversion drops.
+        if (faction is FactionKey.DaemonsOfChaos or FactionKey.ChaosDwarfs or FactionKey.Skaven
+            || (faction == FactionKey.WarriorsOfChaos && unitName == "Daemon Prince"))
+            rules = rules with { Unbreakable = true, DaemonicInstability = true };
+        return rules;
     }
 
     // A profile with neither T nor W ("–" in the book) cannot be wounded apart from the model it

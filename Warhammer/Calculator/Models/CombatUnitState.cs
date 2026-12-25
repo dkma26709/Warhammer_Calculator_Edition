@@ -57,6 +57,13 @@ public struct CombatUnitState
         return modelsKilled;
     }
 
+    /// <summary>The front model recovers one Wound, if it has lost some and has fewer than <paramref name="most"/>.</summary>
+    public void RecoverWound(int most)
+    {
+        if (CurrentModelCount > 0 && WoundsOnPartialModel < Math.Min(most, WoundsPerModel))
+            WoundsOnPartialModel++;
+    }
+
     /// <summary>Total remaining wound points across all models, at most <see cref="int.MaxValue"/>.</summary>
     public readonly int TotalRemainingHP =>
         CurrentModelCount > 0

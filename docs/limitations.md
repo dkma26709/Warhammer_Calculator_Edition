@@ -11,10 +11,12 @@
   (`CombatEngine.SimulateMultiRound`, `MultiRoundResult`); a multi-round fight stops once its
   outcome is decided, and each round's figures average over the fights still going
 - Full to-hit / to-wound / armour save / ward save pipeline
-- **70 typed special-rule properties** on `ParsedSpecialRules`, with defined interactions
-- **Break tests, Steadfast, Stubborn, Unbreakable and Unstable** (`BreakTestResolver`); Steadfast
-  compares complete ranks after the first, with Ogre Charge's and Lance Formation's charge bonuses
-- **Fleeing and pursuit**, 2D6 each, Swiftstride re-rolling 1s (`FleeAndPursueResolver`)
+- **86 typed special-rule properties** on `ParsedSpecialRules`, with defined interactions
+- **Break tests, Steadfast, Stubborn, Unbreakable, Unstable and Daemonic Instability** (`BreakTestResolver`); Steadfast
+  compares complete ranks after the first, with Ogre Charge's and Lance Formation's charge bonuses;
+  a Mixed Unit tests on the highest Leadership of its profiles
+- **Fleeing and pursuit**, 2D6 each, Swiftstride re-rolling 1s and the Mark of Slaanesh a pursuer's
+  lowest die (`FleeAndPursueResolver`)
 - Killing Blow and Heroic Killing Blow with eligibility checks; saved by Magical Ward, Parry and
   Dodge combined, never armour or Regeneration
 - Multiple Wounds (fixed and dice-based), each wound worked out on a model at its starting Wounds, the
@@ -22,16 +24,20 @@
 - Impact Hits (the unit's own, its troop type's such as a Chariot's D6, or those the book scopes to
   its mount, rolled for each front-rank model) and Stomps (one for each fighting-rank model) vs
   eligible targets
-- **Random Attacks are rolled**, not approximated — `DiceRoller.Roll(rules.RandomAttacksRoll)`
+- **Random Attacks are rolled** for each model, fighting and supporting (`UnitConfiguration.TotalAttacks`)
+- **Deathblow** as one ordinary close combat attack with the model's weapon and rules
+- **Daemonic and its four alignments**, by army; the Curse of the Necropolis, the Red Thirst and the
+  Virtue of Discipline
 - Strike order: ASF / ASL / Initiative priority, with +1 Initiative for a unit in the turn it charges
-- Re-rolls: Hatred (round 1), ASF (if I > opponent), Flaming vs Flammable; a mount's only by the rules
+- Re-rolls: Hatred (round 1, against the army or kind of unit it names), ASF (if I > opponent), Flaming vs Flammable; a mount's only by the rules
   scoped to it and by modifiers that are not magic items, Always Strikes Last being the whole model's.
   No die is re-rolled twice, and a granted re-roll cancels against a forced one of successes
-- **A rule from a second source** (`ParsedSpecialRules.Merge`): Frenzy's further Attack, Hatred's
+- **A rule from a second source** (`ParsedSpecialRules.Merge`), two differently named rules of one unit
+  included: Frenzy's further Attack, Hatred's
   re-rolls in every round, Poisoned Attacks' re-roll of failures to wound, Killing Blow on a 5+
 - **Modifiers as WAR has them**: magic items on the rider alone, other modifiers on rider and mount;
   characteristics kept within 0 to 10; roll modifiers netted before the roll is clamped
-- **Losing Frenzy**: a unit beaten in a round has none in later rounds, but for Skarbrand, Durthu
+- **Losing Frenzy**: a unit beaten in a round has none in later rounds, its mount's own included, but for Skarbrand, Durthu
   Oakheart and the bearers of Basha's Bloodaxe, the Faithless Charm and the common Berserker Sword,
   which "can never lose" it: no parsed rule or modifier says so, so the engine names them
 - Primal Fury: a Leadership test every round on the fighter's Leadership, never the mount's (SPLIT
@@ -106,17 +112,21 @@
   model at S, T or W 0 is not slain (W stays at least 1), and one at WS 0 rolls on the chart
 - **Frenzy a banner or an upgrade keeps** — the Banner of Rage, Witchbrew and Blood Fever also say a unit
   "can never lose" it, but banners and faction upgrades are builder state, which the engine does not read
-- **Frenzy the book scopes to a mount** (Ripperdactyl, Grimhorn and Iron Rhinox) — its mount gets no Attack from it
-- **Exceptions to outnumbering** — the Eagle Banner, the Knights of the Black Bear, the Virtue of Discipline
-  and the Neckwringer deny the enemy its bonus, and the Banner of the Swarm makes it +2
-- **What arms a Deathblow** — it strikes without its weapon's Strength, and without Armour Piercing, Killing
-  Blow or Multiple Wounds, which the rule's "a single Attack back" does not rule out
+- **Exceptions to outnumbering** — the Eagle Banner, the Knights of the Black Bear and the Neckwringer
+  deny the enemy its bonus, and the Banner of the Swarm makes it +2
+- **A Daemon of Nurgle's -1 Weapon Skill** — the rule's is for enemy models in base contact; the engine takes
+  it off the supporting ones too
+- **A Wizard level bought as an option** — a Hatred of Wizards sees only a unit that is a Wizard by its entry
+- **The Red Thirst of several Vampires** — a unit of them (Vargheists) rolls one die a phase, as the engine
+  does not know which of its models slew
+- **Ensorcelled Weapons bought as an option** (Chosen, Knights, Skullreapers, Skullcrushers, Rot Knights) have no
+  effect; only the Varanguard's, listed among their rules, do
 - **Charging a War Machine** — the charger keeps its charge bonuses, which the rulebook takes away
 - **Magic Resistance** — named by 39 wap-v2 and 88 wap-v3 units, no typed property, no effect
 - **~25 further named rules have no typed property**, so they reach the badges and the roster sheet
   but the engine cannot act on them. The ones the data names most often: Strider (68/74 units),
   Loner (40/9), Aquatic (20/21), Stupidity (14/14), Expendable (11/10), Inspiring Presence (2/10),
-  plus Hidden, Sniper, Weapon Team, Animated Construct and Mixed Unit. Most are movement, shooting
+  plus Hidden, Sniper and Weapon Team. Most are movement, shooting
   or deployment rules with no close-combat effect, which is why they were never prioritised —
   Stupidity, Inspiring Presence and Loner are the ones that touch Leadership and could matter now
   that break tests exist. The abandoned `seperate_weapons` branch enumerates all of them.

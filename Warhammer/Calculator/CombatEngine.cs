@@ -170,6 +170,10 @@ public class CombatEngine
         int origDefModels = defender.ModelCount;
         int attW = attacker.BestW;
         int defW = defender.BestW;
+        bool attThirsts = attacker.SpecialRules.RedThirst && !defender.IsBloodless;
+        bool defThirsts = defender.SpecialRules.RedThirst && !attacker.IsBloodless;
+        int attRiderW = attacker.RiderWounds;
+        int defRiderW = defender.RiderWounds;
 
         var outcomeCounts = new Dictionary<CombatOutcome, int>();
         long totalRoundsPlayed = 0;
@@ -290,7 +294,7 @@ public class CombatEngine
                             ref var loserState = ref (attackerLost ? ref attackerState : ref defenderState);
                             var loserUnit = attackerLost ? attacker : defender;
                             var winnerUnit = attackerLost ? defender : attacker;
-                            var winnerState = attackerLost ? ref defenderState : ref attackerState;
+                            ref var winnerState = ref (attackerLost ? ref defenderState : ref attackerState);
 
                             // Steadfast compares complete ranks after the first, which a charge can add to.
                             int loserRanks = loserUnit.SteadfastRanks(loserState.CurrentModelCount,
@@ -323,7 +327,7 @@ public class CombatEngine
                                     bool fleerSwift = loserRules.Swiftstride;
                                     bool pursuerSwift = winnerRules.Swiftstride;
 
-                                    var fleeResult = FleeAndPursueResolver.Resolve(fleerSwift, pursuerSwift, rng);
+                                    var fleeResult = FleeAndPursueResolver.Resolve(fleerSwift, pursuerSwift, rng, winnerRules.MarkOfSlaanesh);
 
                                     outcome = (attackerLost, fleeResult) switch
                                     {
@@ -342,12 +346,17 @@ public class CombatEngine
                                         int cappedUnstable = Math.Min(
                                             breakResult.UnstableWoundsDealt,
                                             loserState.TotalRemainingHP);
-                                        loserState.ApplyCasualties(cappedUnstable);
+                                        int crumbled = loserState.ApplyCasualties(cappedUnstable);
+                                        // CURSE OF THE NECROPOLIS on the winner, too late for the combat resolution.
+                                        resolver.ResolveCurses(loserUnit, crumbled, ref loserState,
+                                            winnerUnit, 0, ref winnerState, rng);
 
-                                        if (loserState.CurrentModelCount <= 0)
+                                        bool loserGone = loserState.CurrentModelCount <= 0;
+                                        bool winnerGone = winnerState.CurrentModelCount <= 0;
+                                        if (loserGone || winnerGone)
                                         {
-                                            outcome = attackerLost
-                                                ? CombatOutcome.AttackerWipedOut
+                                            outcome = loserGone && winnerGone ? CombatOutcome.BothWipedOut
+                                                : loserGone == attackerLost ? CombatOutcome.AttackerWipedOut
                                                 : CombatOutcome.DefenderWipedOut;
                                             outcomeDecided = true; roundOfOutcome = round;
                                         }
@@ -358,6 +367,13 @@ public class CombatEngine
                             // LOSING FRENZY: a unit beaten in combat has none in the rounds it fights on.
                             loserUnit.FrenzyLost = true;
                         }
+                    }
+
+                    // THE RED THIRST: "Roll a D6 at the end of each Close Combat phase" in which its Vampire slew a model.
+                    if (!outcomeDecided)
+                    {
+                        if (attThirsts && result.AttackerSlewAModel && rng.Next(1, 7) >= 5) attackerState.RecoverWound(attRiderW);
+                        if (defThirsts && result.DefenderSlewAModel && rng.Next(1, 7) >= 5) defenderState.RecoverWound(defRiderW);
                     }
 
                     // Models left after the break test, Unstable wounds included: the next round starts with these.

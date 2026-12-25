@@ -11,6 +11,10 @@ public sealed record EffectiveStats
 {
     public int BaseContact { get; init; }
     public int TotalAttacks { get; init; }
+    /// <summary>RANDOM ATTACKS: what each model rolls with its bonuses, "D6+1"; null where <see cref="TotalAttacks"/> is the number.</summary>
+    public string? AttacksRoll { get; init; }
+    /// <summary>The models that strike, supporting ones included.</summary>
+    public int StrikingModels { get; init; }
     public int MountAttacks { get; init; }
     public bool HasMount { get; init; }
     public int EffectiveStrength { get; init; }
@@ -41,7 +45,9 @@ public sealed record EffectiveStats
     /// </summary>
     public string FightSummary(EffectiveStats? opponent)
     {
-        var attacks = $"{TotalAttacks} attack{(TotalAttacks == 1 ? "" : "s")} at S{EffectiveStrength}";
+        var attacks = AttacksRoll is null
+            ? $"{TotalAttacks} attack{(TotalAttacks == 1 ? "" : "s")} at S{EffectiveStrength}"
+            : $"{AttacksRoll} attacks{(StrikingModels > 1 ? " per model" : "")} at S{EffectiveStrength}";
         if (HasMount) attacks += $" (+{MountAttacks} mount)";
 
         var parts = new List<string>
@@ -114,6 +120,7 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
         // Total attacks
         int totalAttacks = unit.TotalAttacks(isCharging, context.CombatRound,
             weapon.Rules.ExtraAttacks, weapon.Rules.FightInExtraRanks ?? 0);
+        var striking = unit.AttackingModels(isCharging, weapon.Rules.ExtraAttacks, weapon.Rules.FightInExtraRanks ?? 0);
         int mountAttacks = unit.MountAttacks();
 
         // The rules on each side: those arming a unit's own attacks (a crew's where it fights in its body's place), and those it defends with
@@ -123,8 +130,13 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
         var opponentDefence = opponent.EffectiveSpecialRules;
         var modifier = unit.AggregateModifier;
 
+        // RANDOM ATTACKS, with what the engine adds to each model's roll
+        string? attacksRoll = DiceExpression.TryParse(fighterRules.RandomAttacksRoll, out var dice)
+            ? (dice with { Modifier = dice.Modifier + striking.Bonus + striking.WeaponAttacks }).ToString()
+            : null;
+
         // To-hit and to-wound, by the helpers the engine rolls by
-        int toHitNeeded = AttackResolver.ToHitNeeded(repo, unit.FighterProfile, modifier, opponent, opponentDefence);
+        int toHitNeeded = AttackResolver.ToHitNeeded(repo, unit.FighterProfile, modifier, unitRules, opponent, opponentDefence);
         var toWoundNeeded = AttackResolver.ToWoundNeeded(repo, effectiveS, fighterRules, modifier,
             fighterRules.HasMagicalAttacks || unit.MagicWeaponMakesAttacksMagical, opponent, opponentDefence);
         var toWoundReroll = AttackResolver.ToWoundReroll(fighterRules, modifier, opponentDefence);
@@ -171,7 +183,7 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
             effectiveI, fighterRules.AlwaysStrikesFirst, fighterRules.AlwaysStrikesLast);
 
         var toHitReroll = AttackResolver.ToHitReroll(fighterRules, modifier,
-            AttackResolver.HatredRerolls(fighterRules, opponentFactionKey, isFirstRound: true),
+            AttackResolver.HatredRerolls(fighterRules, opponentFactionKey, opponent, isFirstRound: true),
             strikesFirst: fighterRules.AlwaysStrikesFirst && !fighterRules.AlwaysStrikesLast,
             strikesLast: fighterRules.AlwaysStrikesLast && !fighterRules.AlwaysStrikesFirst,
             effectiveI, opponentI);
@@ -180,6 +192,8 @@ public sealed class EffectiveStatsCalculator(IGameDataRepository repo)
         {
             BaseContact = baseContact,
             TotalAttacks = totalAttacks,
+            AttacksRoll = attacksRoll,
+            StrikingModels = striking.Fighting + striking.Supporting,
             MountAttacks = mountAttacks,
             // A crew that fights as the rider makes no second attack, as the engine fields none.
             HasMount = unit.HasMount && !unit.CrewFightsAsRider,
