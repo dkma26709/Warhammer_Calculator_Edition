@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using Warhammer.Models.Domain;
+using Warhammer.Models.Enums;
 
 namespace Warhammer.Calculator.Models;
 
@@ -13,7 +15,7 @@ public static class FactionRaces
         ["beastmen"] = ["Beastmen", "Beastman", Destruction],
         ["bretonnia"] = ["Bretonnia", "Bretonnians", "Human", Order],
         ["chaos-dwarfs"] = ["Chaos Dwarfs", "Chaos Dwarf", Destruction],
-        ["daemons-of-chaos"] = ["Daemons", "Daemon", "Daemons of Chaos", Destruction],
+        ["daemons-of-chaos"] = ["Daemons", "Daemon", "Daemons of Chaos", "Chaos", Destruction],
         ["dark-elves"] = ["Dark Elves", "Dark Elf", "Elves", "Elf", Destruction],
         ["dogs-of-war"] = ["Dogs of War"],
         ["dwarfs"] = ["Dwarfs", "Dwarf", "Dwarves", Order],
@@ -37,39 +39,57 @@ public static class FactionRaces
     private static readonly HashSet<string> ElfFactions =
         ["dark-elves", "high-elves", "wood-elves"];
 
+    // Each target string is split, in lower case, once and not on every attack of the simulation loop; tests fight in parallel.
+    private static readonly ConcurrentDictionary<string, string[]> SplitTargets = new();
+
     /// <summary>
-    /// Check if the opponent faction matches a Hatred target string.
-    /// Target can be comma-separated (e.g., "Orcs, Goblins, Trolls, Skaven").
-    /// Returns true if any target keyword matches any of the opponent's race keywords.
+    /// Whether a Hatred's target, which can be comma-separated ("Chaos, Undead, Wizards"), names the opponent: its
+    /// army, or what <paramref name="opponent"/> itself is (see <see cref="NamesTheUnit"/>). A Hatred naming no foe
+    /// counts against all, and one naming an army against an unknown one.
     /// </summary>
-    public static bool HatredApplies(string? hatredTarget, string? opponentFactionKey)
+    public static bool HatredApplies(string? hatredTarget, string? opponentFactionKey, UnitConfiguration? opponent = null)
     {
-        if (string.IsNullOrWhiteSpace(hatredTarget) || string.IsNullOrWhiteSpace(opponentFactionKey))
-            return true;
+        if (string.IsNullOrWhiteSpace(hatredTarget)) return true;
 
-        if (!RaceKeywords.TryGetValue(opponentFactionKey, out var opponentRaces))
-            return false;
-
-        var targets = hatredTarget.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var targets = SplitTargets.GetOrAdd(hatredTarget,
+            t => t.ToLowerInvariant().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
         foreach (var target in targets)
         {
-            foreach (var race in opponentRaces)
+            if (opponent is not null && NamesTheUnit(target, opponent) is { } named)
             {
-                if (string.Equals(target, race, StringComparison.OrdinalIgnoreCase))
-                    return true;
+                if (named) return true;
+            }
+            else if (string.IsNullOrWhiteSpace(opponentFactionKey)
+                || (RaceKeywords.TryGetValue(opponentFactionKey, out var races) && races.Contains(target, StringComparer.OrdinalIgnoreCase)))
+            {
+                return true;
             }
         }
 
         return false;
     }
 
+    /// <summary>
+    /// Whether a target that is a kind of unit names <paramref name="opponent"/>: a Daemonic alignment of the whole unit
+    /// ("Daemons of Khorne"), "Wizards", or a troop type ("Monstrous Creatures"); null for a target that is an army or race.
+    /// </summary>
+    private static bool? NamesTheUnit(string target, UnitConfiguration opponent) => target switch
+    {
+        "daemons of khorne" => opponent.SpecialRules.Alignment == DaemonAlignment.Khorne,
+        "daemons of nurgle" => opponent.SpecialRules.Alignment == DaemonAlignment.Nurgle,
+        "daemons of slaanesh" => opponent.SpecialRules.Alignment == DaemonAlignment.Slaanesh,
+        "daemons of tzeentch" => opponent.SpecialRules.Alignment == DaemonAlignment.Tzeentch,
+        "wizards" => opponent.IsWizard,
+        _ => BaseTroopTypeExtensions.TryFromTypeName(target, out var type) ? opponent.TroopType.BaseType == type : null,
+    };
+
     /// <summary>How many of the sources of Hatred in <paramref name="rules"/> name the opponent; one naming no foe counts against all.</summary>
-    public static int HatredSources(ParsedSpecialRules rules, string? opponentFactionKey)
+    public static int HatredSources(ParsedSpecialRules rules, string? opponentFactionKey, UnitConfiguration? opponent = null)
     {
         if (!rules.Hatred) return 0;
-        int sources = HatredApplies(rules.HatredTarget, opponentFactionKey) ? 1 : 0;
+        int sources = HatredApplies(rules.HatredTarget, opponentFactionKey, opponent) ? 1 : 0;
         foreach (var target in rules.OtherHatredTargets)
-            if (HatredApplies(target, opponentFactionKey))
+            if (HatredApplies(target, opponentFactionKey, opponent))
                 sources++;
         return sources;
     }

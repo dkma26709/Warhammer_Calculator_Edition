@@ -400,7 +400,7 @@ public class GameDataRepository : IGameDataRepository
         var mountRole = UnitConfiguration.ResolveMountRole(entry, primaryProfile, troopType, secondProfile);
 
         // A rule the book scopes to one model arms only that model, never the whole unit.
-        var (specialRules, mountRules) = UnitConfiguration.ScopeRules(entry, primaryProfile, secondProfile, mountRole);
+        var (specialRules, mountRules) = UnitConfiguration.ScopeRules(entry, primaryProfile, secondProfile, mountRole, faction);
 
         var (weaponKeys, armourKeys) = ResolveEquipmentKeys(entry.Equipment);
         var weapons = ResolveWeaponList(weaponKeys);

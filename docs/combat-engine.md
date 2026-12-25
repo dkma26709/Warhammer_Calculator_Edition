@@ -43,7 +43,7 @@ Each group calls `AttackResolver.ResolveAttacks()`, passing its own Initiative a
 
 ### Phase 3.5: Deathblow
 
-Each model with Deathblow slain in melee makes "a single Attack back" (`CombatResolver.ResolveDeathblows`): an ordinary close combat attack at its fighter's WS and S with their bonuses, rolling to hit, to wound and against armour with the requirements and re-rolls of its other attacks (Poisoned Attacks, Vampiric, roll modifiers; not its weapon's Strength, Armour Piercing or Killing Blow), then against the target's invulnerable saves combined as in melee: the Magical Ward, one worse when the deathblow is magical (Magical Attacks, or a character's magic weapon); Regeneration, unless the deathblower has Flaming Attacks and the target lacks Immunity (Flaming Attacks); Parry, off at the target's Strength +3 or for a mounted target (`AttackResolver.ComputeDefenderParry`, as in melee); and Dodge, barred by the deathblower's Always Strikes First, with Elven Grace's 6+, as a deathblow never strikes before the target.
+Each model with Deathblow slain in melee makes "a single Attack back" (`CombatResolver.ResolveDeathblows`): an ordinary close combat attack, struck through `AttackResolver.ResolveAttacks` as its unit's riders strike, with the weapon's Strength, Armour Piercing, Killing Blow, Multiple Wounds and other rules, the same re-rolls, and the target's saves as in melee. It is one attack whatever the model's A: no Frenzy, extra or Random Attacks, no Primal Fury test, no Tree Whack, and none of the additional attacks of Predatory Fighter or a Daemon of Slaanesh. Elven Grace's Dodge (6+) applies, as a Deathblow never strikes before the target, and a model slain by a Deathblow makes none in answer.
 
 ### Phase 4: Stomps (Always Strikes Last)
 
@@ -52,6 +52,10 @@ Each model with Deathblow slain in melee makes "a single Attack back" (`CombatRe
 - **Hits:** each model in the fighting rank (`ModelsInFrontRank`) makes its own Stomp, as WAR's STOMP gives it to "a model with this special rule": the rule's bracket, a fixed count or a roll made for each model. A unit with no models left makes none
 - Wounds at the Strength of the model's body (`UnitConfiguration.BodyStrength`, as for impact hits: a ridden monster's, not its rider's) + the body's Mighty Blow (round 1). The body's rules (`UnitConfiguration.BodyRules`) also decide Flaming Attacks: Azhag the Slaughterer's Mighty Blow (1) is his, not his Skullmuncha's
 - **Saves:** as for impact hits: armour, then the Magical Ward, Dodge and Regeneration combined, which Flaming and Magical Attacks leave unaffected; no Parry. Elven Grace's Dodge (6+) counts here too, as the Stomp strikes after the target; it does not count against Impact Hits, which land before any blow
+
+### Phase 4.5: Curse of the Necropolis
+
+Every model with the rule lost in the round, however it was slain, causes its hits on the enemy unit (`CombatResolver.ResolveCurses`): D6 at Strength 5 for a Tomb King, D6 at Strength 4 for a Tomb Prince, D3 at Strength 3 for a Mummy (`UnitConfiguration.NecropolisCurse`, by the entry's name or troop type). The wounds ignore armour saves; the Magical Ward, not lowered, and Regeneration combined save them, Parry and Dodge do not, as no one strikes. They count for combat resolution. Both sides' curses land together, and one that slays a cursed enemy sets off that one's. Models lost to Unstable or Daemonic Instability wounds after the combat resolution curse too (`CombatEngine.SimulateMultiRound`), too late to count for it.
 
 ### Phase 5: Combat Resolution
 
@@ -64,17 +68,19 @@ Wounds are capped at the target unit's total wound pool (`ModelCount` × `UnitCo
 | Standard Bearer | +1 if present |
 | Charge Bonus | +1 if charging this round |
 | Fear Bonus | +1 if unit causes Fear/Terror and the opponent is not immune to Fear; +2 if unit strength >= 2x opponent |
-| Outnumber | +1 for more Unit Strength than the opponent, counted after the round's casualties |
+| Outnumber | +1 for more Unit Strength than the opponent, counted after the round's casualties; never against the Virtue of Discipline (Duke Alberic) |
 
 Immunity to Fear (`ParsedSpecialRules.HasFearImmunity`): the rule itself, causing Fear or Terror, or the Immunity (Psychology) that Frenzy and Unbreakable give, Unstable units being Unbreakable. A unit whose fighting models have Flaming Attacks causes Fear in War Beasts, Cavalry, Chariots and Flammable units without Immunity (Flaming Attacks).
 
 Winner (`RoundResult.Winner`): WIPEOUT first, so a side wiped out loses whatever it scored and both wiped out is a draw; otherwise the higher CR total, a tie broken by a musician on one side only. `CombatEngine` counts wins and draws by it; the CR-difference distribution stays the raw difference.
 
-The loser takes a Break test (`BreakTestResolver`), Steadfast on its unmodified Leadership when its complete ranks after the first outnumber the winner's (`UnitConfiguration.SteadfastRanks`). In a turn it charges, a unit with Ogre Charge counts one more rank, whether it tests or won, and a unit in Lance Formation doubles its own ranks after the first when it tests. An Unstable unit (Ethereal ones included, `ParsedSpecialRules.IsUnstable`) takes wounds instead. A broken unit flees 2D6 and the winner pursues 2D6, catching it on an equal or higher roll; a unit with Swiftstride re-rolls each 1 (`FleeAndPursueResolver`).
+The loser takes a Break test (`BreakTestResolver`), Steadfast on its unmodified Leadership when its complete ranks after the first outnumber the winner's (`UnitConfiguration.SteadfastRanks`). In a turn it charges, a unit with Ogre Charge counts one more rank, whether it tests or won, and a unit in Lance Formation doubles its own ranks after the first when it tests. An Unstable unit (Ethereal ones included, `ParsedSpecialRules.IsUnstable`) takes wounds instead. A unit with Daemonic Instability takes the test, Cold-blooded, Stubborn and Steadfast as normal, and one failed by n costs it n wounds with no saves, never flight; it replaces Unstable. The Leadership tested on never goes below 0; it is the fighter's own (`UnitConfiguration.Leadership`), or for a Mixed Unit the highest of the entry's profiles: a Hellcannon tests on its handlers' 9. An Animated Construct is Unbreakable, and Undead, which adds Fear and Unstable, crumbles. A broken unit flees 2D6 and the winner pursues 2D6, catching it on an equal or higher roll; a unit with Swiftstride re-rolls each 1, and a pursuer with the Mark of Slaanesh its lowest die when that shows 3 or less and Swiftstride has not re-rolled it (`FleeAndPursueResolver`).
 
 `CombatEngine.SimulateMultiRound` stops an iteration after the round that decides its outcome (a side wiped out, by Unstable wounds too, or broken), that round's stats and Break test still counting. Each `RoundSummary` averages over the iterations that fought the round (`IterationsReached`; `PctStillFighting` is their share of all iterations), and a round none reached reports zeros.
 
-A unit beaten in a round (the lower combat result) has no Frenzy in the rounds it fights on, second source and Fear immunity included (`UnitConfiguration.FrenzyLost`, reset for each iteration like `ModelCount`). Skarbrand, Durthu Oakheart and the bearers of three items, who "can never lose" theirs, keep it (`NeverLosesFrenzy`), and Primal Fury's temporary Frenzy comes anew each round.
+The Red Thirst: at the end of a round both units fight on from, a Vampire whose own blows, not its mount's, slew a model in it recovers one lost Wound on a D6 of 5+, up to the rider's starting Wounds (`UnitConfiguration.RiderWounds`) and never bringing a model back. Animated Constructs (Undead among them), Daemons, Forest Spirits and Vampires give none (`UnitConfiguration.IsBloodless`).
+
+A unit beaten in a round (the lower combat result) has no Frenzy in the rounds it fights on, second source, Fear immunity and a mount's own Frenzy included (`UnitConfiguration.FrenzyLost`, reset for each iteration like `ModelCount`). Skarbrand, Durthu Oakheart and the bearers of three items, who "can never lose" theirs, keep it (`NeverLosesFrenzy`), and Primal Fury's temporary Frenzy comes anew each round.
 
 ---
 
@@ -85,10 +91,36 @@ A `UnitModifier` comes from a magic item, a faction ability or the user (`Modifi
 - **Whose it is.** WAR's Cavalry notes: magic items "only apply to the rider", while any other effect on characteristics or dice rolls affects "both the rider and mount". The rider fights with `UnitConfiguration.AggregateModifier`, the mount with `WholeModelModifier`, which leaves the magic items out; the rules a modifier grants are the rider's alone. In defence `BestWS`, `BestT` and `BestW` take the higher of rider and mount, each with its own bonuses.
 - **0 to 10.** `UnitModifier.Modified` keeps a modified characteristic in MODEL PROFILES' range; what a weapon, Mighty Blow or an extra hand weapon adds goes on top.
 - **Sign.** `ToHitModifier` and `ToWoundModifier` are added to the score needed, so -1 is easier, and saved lists keep that; the UI shows and takes WAR's sign (`ToHitBonus`, `ToWoundBonus`), where +1 turns a 4+ into a 3+.
-- **A second source.** `ParsedSpecialRules.Merge` joins two sources of rules, and a rule both have counts as "from two or more different sources": Frenzy gains one more Attack however many, Hatred re-rolls in every round (each source keeping its own target, `FactionRaces.HatredSources`), Poisoned Attacks re-rolls failures to wound, and Killing Blow or Heroic Killing Blow takes effect on a 5+. A rule listed twice in one list is one source (`Parse`).
+- **A second source.** `ParsedSpecialRules.Merge` joins two sources of rules, and a rule both have counts as "from two or more different sources", be they a unit's rules and an item's or two differently named rules in one list (Hatred and Ancestral Grudge, Frenzy and the Mark of Khorne, Poisoned Attacks and Daemon of Nurgle; `ParsedSpecialRules.GivenBy`): Frenzy gains one more Attack however many, Hatred re-rolls in every round (each source keeping its own target, `FactionRaces.HatredSources`), Poisoned Attacks re-rolls failures to wound, and Killing Blow or Heroic Killing Blow takes effect on a 5+. A rule listed twice in one list is one source, a repeated Hatred against every foe it names.
+- **Whom a Hatred names.** `FactionRaces.HatredApplies` compares each target with the opposing army and, where it is a kind of unit, with the opposing unit itself: "Daemons of Khorne" and the other three with its alignment, a troop type with its base type, "Wizards" with an entry that is one (`UnitConfiguration.IsWizard`).
 - **Clashes.** Of two Multiple Wounds the one with the highest maximum is used, a fixed value on a tie; Ignores Armour Saves beats Lightning Attacks' exception for Natural Armour.
 
+Ensorcelled Weapons give the riders' attacks Armour Piercing (1) and Magical Attacks while they fight with one or two hand weapons (`UnitConfiguration.FighterRules`).
+
 The rolls needed and their re-rolls come from shared helpers in `AttackResolver` (`ToHitNeeded`, `ToWoundNeeded`, `ToHitReroll`, `ToWoundReroll`, `ArmourSaveNeeded`), used by the rider's and the mount's attacks, the Deathblow and `EffectiveStatsCalculator`, so the Matchup page states what the engine rolls.
+
+---
+
+## Daemons
+
+`ParsedSpecialRules` reads what Daemonic gives in every army, Magical Attacks and a Magical Ward (5+), and `UnitConfiguration.ScopeRules` adds the army's part:
+
+| Army | Beside Magical Attacks and Magical Ward (5+) |
+|------|------|
+| Daemons of Chaos | Fear, Unbreakable, Daemonic Instability; "including mounts" |
+| Chaos Dwarfs, Skaven | Unbreakable, Daemonic Instability |
+| Warriors of Chaos | Fear; Daemonic Instability only by a model's own rule (Gelgus Pust, and the Daemon Prince, named in the code as the data drops his) |
+
+An alignment implies Daemonic, which counts once however it is stated ("Daemonic, Daemon of Tzeentch" is a 5+ and a 6+, a 4+), and its values add to the entry's others:
+
+| Alignment | Hatred of the Daemons of | Beside it |
+|------|------|------|
+| Khorne | Slaanesh | Mighty Blow (1) |
+| Nurgle | Tzeentch | Poisoned Attacks; the enemy's WS is 1 lower, never below 0, striking and struck |
+| Slaanesh | Khorne | Armour Piercing (1); one additional attack for each unsaved wound, before Multiple Wounds, which makes no further ones |
+| Tzeentch | Nurgle | Magical Ward (6+) |
+
+A unit-wide alignment arms the second profile's attacks as well, mount or crew, unless that crew fights as the rider and has the unit's rules already. An alignment scoped to the mount arms the mount's attacks alone; its Fear and Nurgle's Weapon Skill penalty hold for the whole model. Its ward combines with an invulnerable save of the rider's own, whether from its rules, an item or a modifier (Cavalry: "If the rider and the mount both have armour saves or invulnerable saves these may be combined as normal"; `ParsedSpecialRules.WithMountsWard`): the Fatemasters' Mark of Tzeentch and Disc make a 4+. A mount's ward alone saves nobody, and one the two share by a rule of the whole unit counts once. "Daemonic (Daemonic Steed)" is the Varanguard's mount's: a bracket that is one of the entry's profile names scopes a rule as "only" does.
 
 ---
 
@@ -97,8 +129,9 @@ The rolls needed and their re-rolls come from shared helpers in `AttackResolver`
 ### 1. Attack Count
 
 - **Rider:** `UnitConfiguration.TotalAttacks()` — base A + the Attacks bonus + Frenzy (+1, +2 from two or more sources) + Devastating Charge (+1 on charge), kept within 0 to 10, + weapon extra attacks. Front rank at full attacks; the models behind it support (`UnitConfiguration.SupportingModels`), up to one rank of the frontage plus one per Fight in Extra Ranks, an incomplete rear rank's models included, each at most the troop type's supporting attacks. A unit in Lance Formation (`InLanceFormation`: the rule, at most three wide) gains Fight in Extra Ranks (1) and up to 2 supporting attacks per rider on the charge. A profile with "–" in WS and A makes no attacks; a "*" in A with a WS (a Giant's) makes one.
+- **Random Attacks:** rolled "separately for each model", fighting and supporting, in place of its A: each roll takes the bonuses above, the 0 to 10 and, behind the fighting rank, the cap on supporting attacks for itself.
 - **Who the rider is:** `UnitConfiguration.FighterProfile` and `FighterRules`. Where the entry names a crew, the second profile fights as it and the priced body's WS and A are "–" (`CrewFightsAsRider`: a Tiranoc Chariot, a Bolt Thrower, most crewed chariots, war machines and shrines), the crew fights in the body's place: its WS, S, I, A and Ld, the unit's weapon, the unit's rules and those the book scopes to the crew. The body keeps T, W, saves, impact hits and Stomp. A body with attacks of its own (Blood Throne, Stegadon) fights as the rider, with its crew as the second attack; a body with no crew named (Beer Cart, War Altar of Sigmar) makes none, and its beasts fight as the second attack.
-- **Mount:** `UnitConfiguration.MountAttacks()`, its A with the whole model's Attacks bonus (none where its A is "–") — only where the second profile fights (`UnitConfiguration.ResolveMountRole`): a mount, or a chariot's or crewed monster's crew, and none where that crew has already fought as the rider. A Monster's or Monstrous Creature's second profile fights when the entry names a `mount` or `crew`, or when either profile has neither T nor W, which makes the two one model (Ku'gath and his Palanquin, Syll riding Esske); otherwise it is a handler or an alternative profile. No supporting attacks: `MountSupportingAttacks` is 0 for every WAR type (core-rules.json `supporting-attacks.mount`), so only front-rank mounts attack.
+- **Mount:** `UnitConfiguration.MountAttacks()`, its A with the whole model's Attacks bonus and a Frenzy scoped to it, "Frenzy (Ripperdactyl only)" (none where its A is "–") — only where the second profile fights (`UnitConfiguration.ResolveMountRole`): a mount, or a chariot's or crewed monster's crew, and none where that crew has already fought as the rider. A Monster's or Monstrous Creature's second profile fights when the entry names a `mount` or `crew`, or when either profile has neither T nor W, which makes the two one model (Ku'gath and his Palanquin, Syll riding Esske); otherwise it is a handler or an alternative profile. No supporting attacks: `MountSupportingAttacks` is 0 for every WAR type (core-rules.json `supporting-attacks.mount`), so only front-rank mounts attack.
 
 ### 2. Effective Strength
 
@@ -108,7 +141,7 @@ The rolls needed and their re-rolls come from shared helpers in `AttackResolver`
 
 ### 3. To-Hit Roll
 
-- Lookup from 10x10 WS vs WS table, the attacker's WS with its bonus
+- Lookup from 10x10 WS vs WS table, the attacker's WS with its bonus; a Daemon of Nurgle takes 1 off the other side's WS, whichever of the two strikes
 - Every modifier (the target's "-1 To Hit", the attacker's `ToHitModifier`) is netted, then the score is clamped to 2-6 once; a `FixedToHit` stands instead
 - Natural 1 always misses, natural 6 always hits
 - **Re-rolls:** one kind for the roll (`RerollKind`), no die twice. A granted re-roll and a forced one of successes "cancel each other out and no re-rolls are made" (RE-ROLL), to wound as well
@@ -146,7 +179,7 @@ On natural 6 to wound, or a 5 that wounds when the rule comes from two or more s
 ### 7. Invulnerable Saves
 
 Magical Ward, Regeneration, Parry and Dodge are all invulnerable saves in WAR, and the usable ones combine in one roll (`InvulnerableSave.Combine`, INVULNERABLE SAVES): each adds 7 minus its value, as armour does, combining never beats 4+, and a single better save stands (a 3+ ward and a 5+ Parry stay 3+; a 6+ Parry and a 6+ Dodge make 5+). Each save's own limits decide whether it is usable against the attack, before combining:
-- Every ward save is a Magical Ward in WAR (`ParsedSpecialRules.MagicalWard`), and a model's wards combine (capped at 4+), as INVULNERABLE SAVES has them (`CombineSaves`: each adds 7 minus its value, combining never beats 4+, a single listed ward keeps its value): its stated wards, Daemonic's 5+ and Hellbound's 6+ among them, Ethereal's 3+, Forest Spirit's 5+ and the Blessing of the Lady's 6+, which The Grail Vow raises to 5+ rather than adding a second ward. Magical Attacks (`HasMagicalAttacks`: Ethereal's, Daemonic's and Hellbound's included; a mount's attacks when its rider is Ethereal; a character's own attacks when it carries a selected magic weapon, `UnitConfiguration.MagicWeaponMakesAttacksMagical`, never its mount's) make the combined ward one worse, a 6+ none at all, in close combat and on Deathblows, before it combines with the other saves
+- Every ward save is a Magical Ward in WAR (`ParsedSpecialRules.MagicalWard`), and a model's wards combine (capped at 4+), as INVULNERABLE SAVES has them (`CombineSaves`: each adds 7 minus its value, combining never beats 4+, a single listed ward keeps its value): its stated wards, Daemonic's 5+, Hellbound's 6+ and the 6+ of Tzeentch's Daemons and Mark among them, Ethereal's 3+, Forest Spirit's 5+ and the Blessing of the Lady's 6+, which The Grail Vow raises to 5+ rather than adding a second ward. Magical Attacks (`HasMagicalAttacks`: Ethereal's, Daemonic's and Hellbound's included; a mount's attacks when its rider is Ethereal; a character's own attacks when it carries a selected magic weapon, `UnitConfiguration.MagicWeaponMakesAttacksMagical`, never its mount's) make the combined ward one worse, a 6+ none at all, in close combat and on Deathblows, before it combines with the other saves
 - Flaming Attacks negate Regeneration, but not against Impact Hits or Stomps, nor on a target with Immunity (Flaming Attacks)
 - KB wounds: no Regeneration
 - Parry doesn't work if attacker S >= defender S + 3 (`UnitConfiguration.OwnStrength`: with its Strength bonus, a magic weapon's excepted), nor for a mounted defender, nor against automatic hits. The engine also gives none against a mount's attacks (`AddMountGroup`), which PARRY's text does not state: a known gap

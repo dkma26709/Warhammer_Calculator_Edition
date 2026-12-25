@@ -47,6 +47,10 @@ public struct RoundResult
 
     /// <summary>Who won the round: a side wiped out loses (WIPEOUT), else the higher combat result.</summary>
     public RoundWinner Winner;
+
+    /// <summary>A rider of the side, not its mount, slew an enemy model this round, which THE RED THIRST asks.</summary>
+    public bool AttackerSlewAModel;
+    public bool DefenderSlewAModel;
 }
 
 /// <summary>The winner of a round of combat.</summary>

@@ -36,6 +36,15 @@ public static class BreakTestResolver
         int opponentRanks,
         Random rng)
     {
+        // DAEMONIC INSTABILITY "replaces Unstable where applicable", and Unbreakable does not spare the test
+        if (rules.DaemonicInstability)
+        {
+            int failedBy = RollLeadership(rules, rng) - Target(crDifference, leadership, rules, unitRanks, opponentRanks);
+            return failedBy > 0
+                ? new BreakTestResult { Outcome = BreakTestOutcome.UnstableWounds, UnstableWoundsDealt = failedBy }
+                : new BreakTestResult { Outcome = BreakTestOutcome.Passed };
+        }
+
         // Unbreakable (but not Unstable): auto-pass, no roll
         if (rules.Unbreakable && !rules.IsUnstable)
             return new BreakTestResult { Outcome = BreakTestOutcome.Unbreakable };
@@ -63,28 +72,28 @@ public static class BreakTestResolver
             };
         }
 
-        // Determine effective Ld target
-        bool isSteadfast = rules.Stubborn || unitRanks > opponentRanks;
-        int target = isSteadfast ? leadership : leadership - crDifference;
-
-        // Roll dice
-        int roll;
-        if (rules.ColdBlooded)
-        {
-            // Roll 3d6, drop highest
-            int d1 = rng.Next(1, 7);
-            int d2 = rng.Next(1, 7);
-            int d3 = rng.Next(1, 7);
-            roll = d1 + d2 + d3 - Math.Max(d1, Math.Max(d2, d3));
-        }
-        else
-        {
-            roll = rng.Next(1, 7) + rng.Next(1, 7);
-        }
-
+        int target = Target(crDifference, leadership, rules, unitRanks, opponentRanks);
         return new BreakTestResult
         {
-            Outcome = roll <= target ? BreakTestOutcome.Passed : BreakTestOutcome.Failed
+            Outcome = RollLeadership(rules, rng) <= target ? BreakTestOutcome.Passed : BreakTestOutcome.Failed
         };
+    }
+
+    // The Leadership to roll against: unmodified when Stubborn or Steadfast; characteristics "cannot go below 0".
+    private static int Target(int crDifference, int leadership, ParsedSpecialRules rules, int unitRanks, int opponentRanks)
+    {
+        bool isSteadfast = rules.Stubborn || unitRanks > opponentRanks;
+        return isSteadfast ? leadership : Math.Max(0, leadership - crDifference);
+    }
+
+    private static int RollLeadership(ParsedSpecialRules rules, Random rng)
+    {
+        if (!rules.ColdBlooded) return rng.Next(1, 7) + rng.Next(1, 7);
+
+        // Roll 3d6, drop highest
+        int d1 = rng.Next(1, 7);
+        int d2 = rng.Next(1, 7);
+        int d3 = rng.Next(1, 7);
+        return d1 + d2 + d3 - Math.Max(d1, Math.Max(d2, d3));
     }
 }

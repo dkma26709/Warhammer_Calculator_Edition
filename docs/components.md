@@ -77,8 +77,8 @@ One side of the Matchup hero band: portrait, name, stat line and special rules, 
 | Part | Description |
 |------|-------------|
 | Base contact | Models in geometric contact |
-| Attacks at S | Including mount, Attacks bonus, Frenzy, weapon bonuses; Strength with weapon + Mighty Blow, as the engine strikes (`AttackResolver.ComputeEffectiveStrength`) |
-| Hits on | Needed roll as the engine makes it (`AttackResolver.ToHitNeeded`: WS vs WS table, every to-hit modifier), with its re-roll in brackets: "(re-roll misses)", "(re-roll 1s)", "(re-roll hits)". Primal Fury's, which needs a test, is not stated; a Hatred is stated only against its foe (the page passes the opponent's faction) |
+| Attacks at S | Including mount, Attacks bonus, Frenzy, weapon bonuses; Random Attacks as the roll with those bonuses, "D6+1 attacks" for one model and "D3+1 attacks per model" for more, a supporting model's cap not stated; Strength with weapon + Mighty Blow, as the engine strikes (`AttackResolver.ComputeEffectiveStrength`) |
+| Hits on | Needed roll as the engine makes it (`AttackResolver.ToHitNeeded`: WS vs WS table, every to-hit modifier), with its re-roll in brackets: "(re-roll misses)", "(re-roll 1s)", "(re-roll hits)". Primal Fury's, which needs a test, is not stated; a Hatred is stated only against its foe, an army or a kind of unit (the page passes the opponent's faction) |
 | Wounds on | Needed roll as the engine makes it (`AttackResolver.ToWoundNeeded`: S vs T table, poison, Vampiric, modifiers), with "(poison)" and "(re-roll failures)", "(re-roll 1s)" or "(re-roll successes)"; "cannot wound" when the chart says n/a |
 | Impact hits | If charging (count shown) |
 | Armour / ward | Vs opponent's strength + AP, none against Ignores Armour Saves and only Natural Armour's against Lightning Attacks; the ward, Regeneration, Parry and Dodge usable against the opponent's attacks, combined (`InvulnerableSave`, never better than 4+ by combining); left out when there is none |

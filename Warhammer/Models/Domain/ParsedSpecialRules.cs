@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Warhammer.Calculator;
+using Warhammer.Models.Enums;
 
 namespace Warhammer.Models.Domain;
 
@@ -53,7 +54,6 @@ public record ParsedSpecialRules
     public bool MurderousProwess { get; init; }
     public bool MartialProwess { get; init; }
     public bool PrimalFury { get; init; }
-    public bool EternalHatred { get; init; }
     public bool FearElves { get; init; }
     public int? Dodge { get; init; }
     public bool ElvenGrace { get; init; }
@@ -89,6 +89,8 @@ public record ParsedSpecialRules
     /// </summary>
     public bool ImmunityFear { get; init; }
     public bool Minus1ToBeHit { get; init; }
+
+    /// <summary>Daemon of Nurgle: "Enemy models in base contact suffer -1 to their Weapon Skill", striking and struck.</summary>
     public bool Minus1WSToAttackers { get; init; }
     public bool RerollSuccessfulWoundsAgainst { get; init; }
     public bool Impale { get; init; }
@@ -123,7 +125,63 @@ public record ParsedSpecialRules
     [JsonIgnore]
     public bool HasFearImmunity => ImmunityFear || Fear || Terror || Frenzy || Unbreakable || IsUnstable;
 
-    // "From two or more different sources": what a second source of a rule adds, which Merge records. Kept out of saved lists.
+    /// <summary>
+    /// The rules a rider defends with, <paramref name="mountsWard"/> counted, the Magical Ward its mount alone has. CAVALRY:
+    /// "If the rider and the mount both have armour saves or invulnerable saves these may be combined as normal", so it saves
+    /// nobody by itself, nor beside a Parry, which a mounted model cannot use.
+    /// </summary>
+    public ParsedSpecialRules WithMountsWard(int? mountsWard) =>
+        mountsWard is not null && (MagicalWard ?? Regeneration ?? Dodge) is not null
+            ? this with { WardSave = CombineSaves(WardSave, mountsWard) }
+            : this;
+
+    // The faction rules below are kept out of saved lists: no modifier grants one.
+
+    /// <summary>DAEMONIC, stated or from an <see cref="Alignment"/>. What it gives beside Magical Attacks and a Magical Ward (5+) differs by army.</summary>
+    [JsonIgnore]
+    public bool Daemonic { get; init; }
+
+    /// <summary>The Chaos God whose Daemon the model is.</summary>
+    [JsonIgnore]
+    public DaemonAlignment Alignment { get; init; }
+
+    /// <summary>DAEMONIC INSTABILITY: a failed Break test costs a Wound for every point it is failed by, never flight.</summary>
+    [JsonIgnore]
+    public bool DaemonicInstability { get; init; }
+
+    /// <summary>Daemon of Slaanesh: "For every close combat Attack that causes an unsaved Wound, the model may make an additional Attack."</summary>
+    [JsonIgnore]
+    public bool AttackPerUnsavedWound { get; init; }
+
+    /// <summary>ANIMATED CONSTRUCT, which UNDEAD includes; <see cref="RedThirst"/> gains nothing from one.</summary>
+    [JsonIgnore]
+    public bool AnimatedConstruct { get; init; }
+
+    /// <summary>THE RED THIRST: a Vampire that slew a model may recover a Wound at the end of the phase.</summary>
+    [JsonIgnore]
+    public bool RedThirst { get; init; }
+
+    /// <summary>CURSE OF THE NECROPOLIS: a model removed from play strikes back with hits.</summary>
+    [JsonIgnore]
+    public bool CurseOfTheNecropolis { get; init; }
+
+    /// <summary>Mark of Slaanesh: the unit "may re-roll the lowest dice" of its pursuit distance.</summary>
+    [JsonIgnore]
+    public bool MarkOfSlaanesh { get; init; }
+
+    /// <summary>ENSORCELLED WEAPONS: Armour Piercing (1) and Magical Attacks "when using hand weapons" (<see cref="UnitConfiguration.FighterRules"/>).</summary>
+    [JsonIgnore]
+    public bool EnsorcelledWeapons { get; init; }
+
+    /// <summary>MIXED UNIT: its Leadership tests "are taken using the unit's highest Leadership value", its handlers' included.</summary>
+    [JsonIgnore]
+    public bool MixedUnit { get; init; }
+
+    /// <summary>VIRTUE OF DISCIPLINE: "Enemies can never claim the Outnumber bonus" against the unit.</summary>
+    [JsonIgnore]
+    public bool VirtueOfDiscipline { get; init; }
+
+    // "From two or more different sources": what a second source of a rule adds, which Merge records, for two rules of one list too. Kept out of saved lists.
 
     /// <summary>FRENZY from a second source: "it gains an additional +1 Attack".</summary>
     [JsonIgnore]
@@ -193,7 +251,6 @@ public record ParsedSpecialRules
             MurderousProwess = MurderousProwess || other.MurderousProwess,
             MartialProwess = MartialProwess || other.MartialProwess,
             PrimalFury = PrimalFury || other.PrimalFury,
-            EternalHatred = EternalHatred || other.EternalHatred,
             FearElves = FearElves || other.FearElves,
             ElvenGrace = ElvenGrace || other.ElvenGrace,
             Deathblow = Deathblow || other.Deathblow,
@@ -220,6 +277,17 @@ public record ParsedSpecialRules
             Impale = Impale || other.Impale,
             BlessingOfTheLady = BlessingOfTheLady || other.BlessingOfTheLady,
             GrailVow = GrailVow || other.GrailVow,
+            Daemonic = Daemonic || other.Daemonic,
+            Alignment = Alignment == DaemonAlignment.None ? other.Alignment : Alignment,
+            DaemonicInstability = DaemonicInstability || other.DaemonicInstability,
+            AttackPerUnsavedWound = AttackPerUnsavedWound || other.AttackPerUnsavedWound,
+            AnimatedConstruct = AnimatedConstruct || other.AnimatedConstruct,
+            RedThirst = RedThirst || other.RedThirst,
+            CurseOfTheNecropolis = CurseOfTheNecropolis || other.CurseOfTheNecropolis,
+            MarkOfSlaanesh = MarkOfSlaanesh || other.MarkOfSlaanesh,
+            VirtueOfDiscipline = VirtueOfDiscipline || other.VirtueOfDiscipline,
+            EnsorcelledWeapons = EnsorcelledWeapons || other.EnsorcelledWeapons,
+            MixedUnit = MixedUnit || other.MixedUnit,
 
             // A second source: the rule in both sets, or already from two in one
             SecondFrenzy = SecondFrenzy || other.SecondFrenzy || (Frenzy && other.Frenzy),
@@ -350,9 +418,53 @@ public record ParsedSpecialRules
         => ParseScoped(specialRulesText).UnitWide;
 
     /// <summary>
-    /// Parse a rule list into unit-wide rules plus the per-model scoped ones.
+    /// The rules a Daemon has by its alignment, without what DAEMONIC gives beside Magical Attacks and the Magical
+    /// Ward (5+), which differs by army; <see cref="DaemonAlignment.None"/> is DAEMONIC alone.
     /// </summary>
-    public static ScopedRuleSets ParseScoped(string? specialRulesText)
+    public static ParsedSpecialRules OfAlignment(DaemonAlignment alignment) =>
+        WithDaemonicSave(AlignmentAlone(alignment));
+
+    // "In addition to the rules above", so an alignment is Daemonic. Its Magic Resistance has no effect in combat.
+    private static ParsedSpecialRules AlignmentAlone(DaemonAlignment alignment)
+    {
+        var rules = new ParsedSpecialRules { Daemonic = true, Alignment = alignment, Hatred = alignment != DaemonAlignment.None };
+        return alignment switch
+        {
+            DaemonAlignment.Khorne => rules with { HatredTarget = "Daemons of Slaanesh", MightyBlow = 1 },
+            DaemonAlignment.Nurgle => rules with { HatredTarget = "Daemons of Tzeentch", PoisonedAttacks = true, Minus1WSToAttackers = true },
+            DaemonAlignment.Slaanesh => rules with { HatredTarget = "Daemons of Khorne", ArmourPiercing = 1, AttackPerUnsavedWound = true },
+            DaemonAlignment.Tzeentch => rules with { HatredTarget = "Daemons of Nurgle", WardSave = 6 },
+            _ => rules,
+        };
+    }
+
+    // DAEMONIC: "Magical Attacks, Magical Ward (5+)", once however many of the rules make the model a Daemon.
+    private static ParsedSpecialRules WithDaemonicSave(ParsedSpecialRules rules) => rules.Daemonic
+        ? rules with { MagicalAttacks = true, WardSave = CombineSaves(rules.WardSave, 5) }
+        : rules;
+
+    /// <summary>
+    /// The rules a differently named rule gives, which is a source of them beside the same rules stated by name; null
+    /// for a rule that is none.
+    /// </summary>
+    private static ParsedSpecialRules? GivenBy(string name, string? param) => name.ToLowerInvariant() switch
+    {
+        "daemon of khorne" => AlignmentAlone(DaemonAlignment.Khorne),
+        "daemon of nurgle" => AlignmentAlone(DaemonAlignment.Nurgle),
+        "daemon of slaanesh" => AlignmentAlone(DaemonAlignment.Slaanesh),
+        "daemon of tzeentch" => AlignmentAlone(DaemonAlignment.Tzeentch),
+        "mark of khorne" => new ParsedSpecialRules { Frenzy = true },
+        // ETERNAL HATRED: "the Hatred special rule in addition to Hatred (High Elves)".
+        "eternal hatred" => new ParsedSpecialRules { Hatred = true, OtherHatredTargets = ["High Elves"] },
+        "ancestral grudge" => new ParsedSpecialRules { Hatred = true, HatredTarget = param ?? "Orcs, Goblins, Skaven" },
+        _ => null,
+    };
+
+    /// <summary>
+    /// Parse a rule list into unit-wide rules plus the per-model scoped ones. A bracket that is one of
+    /// <paramref name="profileNames"/>, the entry's own, names a model without the "only": "Daemonic (Daemonic Steed)".
+    /// </summary>
+    public static ScopedRuleSets ParseScoped(string? specialRulesText, IReadOnlyList<string?>? profileNames = null)
     {
         if (string.IsNullOrWhiteSpace(specialRulesText))
             return new ScopedRuleSets(new ParsedSpecialRules(), []);
@@ -360,7 +472,10 @@ public record ParsedSpecialRules
         var text = Preprocess(specialRulesText);
         var result = new ParsedSpecialRules();
         var allNames = new List<string>();
-        var scoped = new List<ScopedRules>();
+        var scoped = new List<(string Model, string Rule)>();
+        // What differently named rules give, each a source of its own; one written twice is still one source.
+        var given = new ParsedSpecialRules();
+        var givers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         var parts = SplitIntoRuleParts(text);
 
@@ -380,15 +495,15 @@ public record ParsedSpecialRules
             // one model. Peel the scope off and parse what is left on its own, so the rule reaches
             // its arm — the two-parenthetical form used to reach no arm at all, while the
             // one-parenthetical form was applied to the whole unit.
-            if (ScopeOf(name, param) is { } scope)
+            if (ScopeOf(name, param, profileNames) is { } scope)
             {
-                // AllRuleNames is cleared: the outer list already recorded this rule under its
-                // full name including the scope, and Merge concatenates, so keeping the inner
-                // copy would list it twice on whichever model it lands.
-                var inner = scope.Rule.Length > 0
-                    ? Parse(scope.Rule) with { AllRuleNames = [] }
-                    : new ParsedSpecialRules();
-                scoped.Add(new ScopedRules(scope.Model, inner));
+                scoped.Add(scope);
+                continue;
+            }
+
+            if (GivenBy(name, param) is { } rules)
+            {
+                if (givers.Add(name)) given = given.Merge(rules);
                 continue;
             }
 
@@ -404,7 +519,13 @@ public record ParsedSpecialRules
                 "flaming attacks" => result with { FlamingAttacks = true },
                 "flammable" => result with { Flammable = true },
                 "frenzy" => result with { Frenzy = true },
-                "hatred" => result with { Hatred = true, HatredTarget = param },
+                // Stated twice it is one source, against every foe either names.
+                "hatred" => result with
+                {
+                    Hatred = true,
+                    HatredTarget = !result.Hatred ? param
+                        : param is null || result.HatredTarget is null ? null : $"{result.HatredTarget}, {param}"
+                },
                 "ice attacks" => result with { IceAttacks = true },
                 "ignores armour saves" => result with { IgnoresArmourSaves = true },
                 "impact hits" => result with { ImpactHits = ParseIntParam(param), ImpactHitsRoll = ParseDiceParam(param) },
@@ -448,8 +569,6 @@ public record ParsedSpecialRules
                 "martial prowess" => result with { MartialProwess = true },
                 "martial memories" => result with { MartialMemories = true },
                 "primal fury" => result with { PrimalFury = true },
-                "eternal hatred" => result with { EternalHatred = true, Hatred = true },
-                "ancestral grudge" => result with { Hatred = true, HatredTarget = param ?? "Orcs, Goblins, Trolls, Skaven" },
                 "valour of ages" => result,
                 "fear elves" => result with { FearElves = true },
                 "dodge" => result with { Dodge = CombineSaves(result.Dodge, ParseSaveParam(param) ?? 6) },
@@ -472,8 +591,9 @@ public record ParsedSpecialRules
                 "jungle poisons" => result,
                 "khainite" => result,
                 "armed to da teef" => result,
-                "animated construct" => result with { Fear = true, Unstable = true },
-                "undead" => result with { Fear = true, Unstable = true },
+                // ANIMATED CONSTRUCT: Unbreakable. UNDEAD: "the Animated Construct, Fear, and Unstable special rules".
+                "animated construct" => result with { AnimatedConstruct = true, Unbreakable = true },
+                "undead" => result with { AnimatedConstruct = true, Unbreakable = true, Fear = true, Unstable = true },
                 "chill grasp" => result,
                 "strength in numbers" => result,
                 "bloodgreed" => result,
@@ -482,24 +602,21 @@ public record ParsedSpecialRules
                 "scurry away" => result,
                 "verminous valour" => result,
 
-                // Daemon marks (compound rules decomposed into existing fields)
-                "daemon of khorne" => result with { Hatred = true },
-                "daemon of slaanesh" => result with { AlwaysStrikesFirst = true, ArmourPiercing = Math.Max(result.ArmourPiercing ?? 0, 1) },
-                "daemon of nurgle" => result with { Minus1ToBeHit = true },
-                "daemon of tzeentch" => result with { WardSave = CombineSaves(result.WardSave, 6) },
-                // DAEMONIC: Magical Attacks and Magical Ward (5+) in every army; Fear and Unbreakable differ by army, so are left out.
-                "daemonic" => result with { MagicalAttacks = true, WardSave = CombineSaves(result.WardSave, 5) },
+                // Its save and Magical Attacks are added below; UnitConfiguration.ScopeRules adds the army's part.
+                "daemonic" => result with { Daemonic = true },
+                // DAEMONIC INSTABILITY, as the Warriors of Chaos' Daemon Prince has it: Unbreakable, but with a test.
+                "daemonic instability" => result with { DaemonicInstability = true, Unbreakable = true },
                 // HELLBOUND: "the Fear, Magical Attacks and Magical Ward (6+) special rules".
                 "hellbound" => result with { Fear = true, MagicalAttacks = true, WardSave = CombineSaves(result.WardSave, 6) },
 
                 // Chaos marks
-                "mark of khorne" => result with { Frenzy = true },
-                "mark of nurgle" => result with { Minus1WSToAttackers = true },
-                "mark of slaanesh" => result with { RerollSuccessfulWoundsAgainst = true },
+                // Its +1 Toughness is "included in profile".
+                "mark of nurgle" => result,
+                "mark of slaanesh" => ParseImmunity(result with { MarkOfSlaanesh = true }, "Psychology"),
                 "mark of tzeentch" => result with { WardSave = CombineSaves(result.WardSave, 6) },
 
                 // Faction-wide defensive rules
-                "the red thirst" => result with { Frenzy = true },
+                "the red thirst" => result with { RedThirst = true },
                 // Its Magical Ward (6+), 5+ with the Grail Vow, is counted in MagicalWard.
                 "blessing of the lady" => result with { BlessingOfTheLady = true },
                 // THE GRAIL VOW: "the Immunity (Psychology) and Magical Attacks special rules".
@@ -509,32 +626,44 @@ public record ParsedSpecialRules
                 "immunity" => ParseImmunity(result, param),
 
                 // Tomb Kings
-                "curse of the necropolis" => result with { Minus1ToBeHit = true },
+                "curse of the necropolis" => result with { CurseOfTheNecropolis = true },
 
                 // Bretonnia / misc
                 "impale" => result with { Impale = true },
+                "virtue of discipline" => result with { VirtueOfDiscipline = true },
+                "ensorcelled weapons" => result with { EnsorcelledWeapons = true },
+                "mixed unit" => result with { MixedUnit = true },
 
                 _ => result
             };
         }
 
+        if (givers.Count > 0) result = result.Merge(given);
+
+        // One model's rules are one list. The outer list names them already, scope included, so their own names are cleared.
+        var perModel = scoped.GroupBy(s => s.Model, s => s.Rule, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new ScopedRules(g.Key, Parse(string.Join(", ", g)) with { AllRuleNames = [] }))
+            .ToList();
+
         return new ScopedRuleSets(
-            ApplyImplicitImmunities(result) with { AllRuleNames = allNames },
-            scoped);
+            ApplyImplicitImmunities(WithDaemonicSave(result)) with { AllRuleNames = allNames },
+            perModel);
     }
 
     /// <summary>
-    /// Split a "(… only)" scope off a rule, if it has one. Returns the model the book names and
-    /// the rule text without it, or null when the rule applies to the whole unit.
+    /// Split a "(… only)" scope, or one of <paramref name="profileNames"/>, off a rule, if it has one. Returns the
+    /// model the book names and the rule text without it, or null when the rule applies to the whole unit.
     /// </summary>
-    private static (string Model, string Rule)? ScopeOf(string name, string? param)
+    private static (string Model, string Rule)? ScopeOf(string name, string? param, IReadOnlyList<string?>? profileNames)
     {
         // "Mighty Blow (2) (War Boars only)" arrives as name="Mighty Blow (2)", param="War Boars
         // only", because ExtractNameAndParam takes the last parenthetical as the parameter.
-        if (param == null || !IsScopeQualifier(param))
+        if (param == null)
             return null;
+        if (IsScopeQualifier(param))
+            return (ScopeName(param), name.Trim());
 
-        return (ScopeName(param), name.Trim());
+        return profileNames?.Any(p => ModelScope.IsNameOf(param, p)) == true ? (param, name.Trim()) : null;
     }
 
     /// <summary>

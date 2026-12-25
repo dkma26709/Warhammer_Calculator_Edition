@@ -52,6 +52,13 @@ public static class ModelScope
         return 0;
     }
 
+    /// <summary>Whether <paramref name="scope"/> is <paramref name="profileName"/> itself, but for case, spaces and a plural.</summary>
+    public static bool IsNameOf(string? scope, string? profileName)
+    {
+        var named = Normalise(scope).Replace(" ", "");
+        return named.Length > 0 && named == Normalise(profileName).Replace(" ", "");
+    }
+
     /// <summary>Index of the candidate the scope names best, or null when it names none.</summary>
     public static int? BestMatch(string? scope, IReadOnlyList<string?> candidates)
     {

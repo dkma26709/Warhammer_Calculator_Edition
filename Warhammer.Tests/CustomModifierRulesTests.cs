@@ -239,7 +239,8 @@ public class CustomModifierRulesTests
         Assert.Equal(opponent == "dwarfs" ? 2 : 1, FactionRaces.HatredSources(unit.EffectiveSpecialRules, opponent));
     }
 
-    // "From two or more different sources": a list that repeats a rule is one source, and no unit's own rules make two.
+    // "From two or more different sources": a list that repeats a rule is one source; the units whose differently named rules make two are these
+    // (Ku'gath and N'Kari with a second Hatred, of another foe; by foe, and with the mounts, in WarFactionRulesTests).
     [Fact]
     public async Task OneListOfRules_IsOneSource()
     {
@@ -255,7 +256,10 @@ public class CustomModifierRulesTests
                 var picked = new UnitConfiguration(unit);
                 if (HasASecondSource(picked.EffectiveSpecialRules) || HasASecondSource(picked.FighterRules)) doubled.Add(unit.Name);
             }
-        Assert.Empty(doubled);
+        Assert.Equal(
+            ["Black Guard of Naggarond", "Karanak", "Kouran Darkhand", "Ku'gath Plaguefather", "Longbeards", "Malekith", "Malus Darkblade",
+                "N'Kari", "Rot Fly of Nurgle", "Skarbrand"],
+            doubled.Order(StringComparer.Ordinal));
     }
 
     // ─── 10–13: rules that clash ─────────────────────────────────

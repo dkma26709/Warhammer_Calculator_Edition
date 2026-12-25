@@ -134,7 +134,8 @@ public static class TestHelpers
         string? mount = null,
         string? crew = null,
         string? drawnBy = null,
-        string systemKey = GameSystems.War)
+        string systemKey = GameSystems.War,
+        FactionKey faction = FactionKey.TheEmpire)
     {
         // Everything — weapons, armour and the troop type figures — comes from the one system,
         // so a unit can't end up with one edition's troop type wearing another's weapon rules.
@@ -190,7 +191,7 @@ public static class TestHelpers
         var mountRole = UnitConfiguration.ResolveMountRole(rawEntry, primaryProfile, parsedTroopType, mountProfile);
 
         // As the repository scopes them: the mount gets only the rules the book scopes to it by name.
-        var (parsedRules, mountRules) = UnitConfiguration.ScopeRules(rawEntry, primaryProfile, mountProfile, mountRole);
+        var (parsedRules, mountRules) = UnitConfiguration.ScopeRules(rawEntry, primaryProfile, mountProfile, mountRole, faction);
 
         var baseModel = new Model
         {
@@ -230,7 +231,7 @@ public static class TestHelpers
         return new Unit
         {
             Name = name,
-            Faction = FactionKey.TheEmpire,
+            Faction = faction,
             Category = UnitCategory.Core,
             BaseModel = baseModel,
             Mount = mountModel,

@@ -92,6 +92,11 @@ public class CombatResolver
     {
         int attackerWoundsDealt = 0;
         int defenderWoundsDealt = 0;
+        int attModelsAtStart = attackerState.CurrentModelCount;
+        int defModelsAtStart = defenderState.CurrentModelCount;
+
+        // THE RED THIRST counts the models a side's riders slew, a body's blows only where the rider is that body.
+        bool attackerSlew = false, defenderSlew = false;
 
         // Phase 1: Impact Hits, from whichever side charged. On a counter-charge both sides
         // deliver them, and they land together — one side's casualties must not thin the
@@ -113,8 +118,8 @@ public class CombatResolver
             int cappedFromAttacker = Math.Min(fromAttacker, defenderState.TotalRemainingHP);
             int cappedFromDefender = Math.Min(fromDefender, attackerState.TotalRemainingHP);
 
-            defenderState.ApplyCasualties(cappedFromAttacker);
-            attackerState.ApplyCasualties(cappedFromDefender);
+            attackerSlew |= defenderState.ApplyCasualties(cappedFromAttacker) > 0 && !attacker.BodyIsTheMount;
+            defenderSlew |= attackerState.ApplyCasualties(cappedFromDefender) > 0 && !defender.BodyIsTheMount;
 
             attackerWoundsDealt += cappedFromAttacker;
             defenderWoundsDealt += cappedFromDefender;
@@ -160,6 +165,7 @@ public class CombatResolver
                 if (!group.IsAttackerSide && attackerState.CurrentModelCount <= 0) continue;
 
                 ref var targetCursor = ref group.IsAttackerSide ? ref defenderCursor : ref attackerCursor;
+                int targetModels = targetCursor.CurrentModelCount;
                 var weapon = group.Weapon ?? _repo.GetHandWeapon();
                 var result = _attackResolver.ResolveAttacks(
                     group.Unit, group.Opponent, weapon, context,
@@ -167,6 +173,12 @@ public class CombatResolver
                     group.CachedWeaponRules, group.CachedDefenderParry,
                     rng, ref targetCursor,
                     group.CachedDefenderBaseArmour, group.CachedEffectiveDefenderI, group.Initiative);
+
+                if (!group.IsMountAttack && targetCursor.CurrentModelCount < targetModels)
+                {
+                    if (group.IsAttackerSide) attackerSlew = true;
+                    else defenderSlew = true;
+                }
 
                 if (group.IsAttackerSide)
                     stepAttackerWounds += result.UnsavedWounds;
@@ -190,26 +202,8 @@ public class CombatResolver
         int attModelsKilledInMelee = attModelsBeforeMelee - attackerState.CurrentModelCount;
         int defModelsKilledInMelee = defModelsBeforeMelee - defenderState.CurrentModelCount;
 
-        attacker.ModelCount = attackerState.CurrentModelCount;
-        defender.ModelCount = defenderState.CurrentModelCount;
-
-        if (attacker.FighterRules.Deathblow && attModelsKilledInMelee > 0)
-        {
-            int deathblowWounds = ResolveDeathblows(groups.Find(g => g.IsAttackerSide && !g.IsMountAttack)!, attModelsKilledInMelee, context, rng);
-            int capped = Math.Min(deathblowWounds, defenderState.TotalRemainingHP);
-            defenderState.ApplyCasualties(capped);
-            attackerWoundsDealt += capped;
-            defender.ModelCount = defenderState.CurrentModelCount;
-        }
-
-        if (defender.FighterRules.Deathblow && defModelsKilledInMelee > 0)
-        {
-            int deathblowWounds = ResolveDeathblows(groups.Find(g => !g.IsAttackerSide && !g.IsMountAttack)!, defModelsKilledInMelee, context, rng);
-            int capped = Math.Min(deathblowWounds, attackerState.TotalRemainingHP);
-            attackerState.ApplyCasualties(capped);
-            defenderWoundsDealt += capped;
-            attacker.ModelCount = attackerState.CurrentModelCount;
-        }
+        attackerWoundsDealt += ResolveDeathblows(groups, true, attModelsKilledInMelee, context, rng, ref defenderState);
+        defenderWoundsDealt += ResolveDeathblows(groups, false, defModelsKilledInMelee, context, rng, ref attackerState);
 
         // Phase 4: Stomps
         attacker.ModelCount = attackerState.CurrentModelCount;
@@ -221,11 +215,18 @@ public class CombatResolver
         int cappedStompAtt = Math.Min(stompAttWounds, defenderState.TotalRemainingHP);
         int cappedStompDef = Math.Min(stompDefWounds, attackerState.TotalRemainingHP);
 
-        defenderState.ApplyCasualties(cappedStompAtt);
-        attackerState.ApplyCasualties(cappedStompDef);
+        attackerSlew |= defenderState.ApplyCasualties(cappedStompAtt) > 0 && !attacker.BodyIsTheMount;
+        defenderSlew |= attackerState.ApplyCasualties(cappedStompDef) > 0 && !defender.BodyIsTheMount;
 
         attackerWoundsDealt += cappedStompAtt;
         defenderWoundsDealt += cappedStompDef;
+
+        // Phase 4.5: the Curse of the Necropolis, for every model lost this round
+        var (attackerCurse, defenderCurse) = ResolveCurses(
+            attacker, attModelsAtStart - attackerState.CurrentModelCount, ref attackerState,
+            defender, defModelsAtStart - defenderState.CurrentModelCount, ref defenderState, rng);
+        attackerWoundsDealt += attackerCurse;
+        defenderWoundsDealt += defenderCurse;
 
         // Sync final model counts for CR calculation (rank bonus, fear US)
         attacker.ModelCount = attackerState.CurrentModelCount;
@@ -265,6 +266,8 @@ public class CombatResolver
             DefenderCombatRes = defenderCR,
             AttackerBreakdown = attackerBreakdown,
             DefenderBreakdown = defenderBreakdown,
+            AttackerSlewAModel = attackerSlew,
+            DefenderSlewAModel = defenderSlew,
             Winner = RoundWinnerOf(attackerWipedOut, defenderWipedOut, attackerCR, defenderCR)
         };
     }
@@ -414,51 +417,78 @@ public class CombatResolver
 
     // ─── Deathblow ─────────────────────────────────────────────────
 
-    // The deathblower is the rider of its side's attack group, whose Initiatives the re-rolls compare.
-    private int ResolveDeathblows(AttackGroup group, int slainCount, CombatContext context, Random rng)
+    /// <summary>
+    /// DEATHBLOW: each model slain by close combat attacks makes "a single Attack back", as its side's riders strike.
+    /// Causes the unsaved wounds on <paramref name="targetState"/> and returns them.
+    /// </summary>
+    private int ResolveDeathblows(List<AttackGroup> groups, bool isAttackerSide, int slain,
+        CombatContext context, Random rng, ref CombatUnitState targetState)
     {
-        var (deathblower, target) = (group.Unit, group.Opponent);
-        var targetRules = target.EffectiveSpecialRules;
-        var deathblowerRules = deathblower.FighterRules;
-        var modifier = deathblower.AggregateModifier;
-        bool strikesFirst = deathblowerRules.AlwaysStrikesFirst && !deathblowerRules.AlwaysStrikesLast;
-        bool strikesLast = deathblowerRules.AlwaysStrikesLast && !deathblowerRules.AlwaysStrikesFirst;
+        if (slain <= 0 || targetState.CurrentModelCount <= 0) return 0;
 
-        // DEATHBLOW: "a single Attack back", an ordinary close combat attack, so it hits, wounds and is saved as melee's.
-        bool magical = deathblowerRules.HasMagicalAttacks || deathblower.MagicWeaponMakesAttacksMagical;
-        int toHitNeeded = AttackResolver.ToHitNeeded(_repo, deathblower.FighterProfile, modifier, target, targetRules);
-        bool hatred = AttackResolver.HatredRerolls(deathblowerRules,
-            context.GetOpponentFactionKey(group.IsAttackerSide), isFirstRound: context.CombatRound == 1);
-        var hitReroll = AttackResolver.ToHitReroll(deathblowerRules, modifier, hatred,
-            strikesFirst, strikesLast, group.Initiative, group.CachedEffectiveDefenderI);
+        foreach (var group in groups)
+        {
+            if (group.IsMountAttack || group.IsAttackerSide != isAttackerSide) continue;
+            if (!group.Unit.FighterRules.Deathblow) return 0;
 
-        int strength = UnitModifier.Modified(deathblower.FighterProfile.S ?? 3, modifier.StrengthBonus);
-        var toWoundNeeded = AttackResolver.ToWoundNeeded(_repo, strength, deathblowerRules, modifier, magical, target, targetRules);
+            return _attackResolver.ResolveAttacks(
+                group.Unit, group.Opponent, group.Weapon ?? _repo.GetHandWeapon(), context,
+                isMountAttack: false, isAttackerSide, group.CachedWeaponRules, group.CachedDefenderParry,
+                rng, ref targetState,
+                group.CachedDefenderBaseArmour, group.CachedEffectiveDefenderI, group.Initiative,
+                deathblows: slain).UnsavedWounds;
+        }
+
+        return 0;
+    }
+
+    // ─── Curse of the Necropolis ───────────────────────────────────
+
+    /// <summary>
+    /// CURSE OF THE NECROPOLIS: each cursed model removed from play causes its hits on the enemy unit, both sides'
+    /// at once; a curse that slays a cursed enemy sets off that one's. Causes the unsaved wounds on both states and
+    /// returns what each side caused.
+    /// </summary>
+    internal (int FromFirst, int FromSecond) ResolveCurses(
+        UnitConfiguration first, int firstLost, ref CombatUnitState firstState,
+        UnitConfiguration second, int secondLost, ref CombatUnitState secondState, Random rng)
+    {
+        int fromFirst = 0, fromSecond = 0;
+        while (firstLost > 0 || secondLost > 0)
+        {
+            int onSecond = Math.Min(CurseWounds(first, firstLost, second, rng), secondState.TotalRemainingHP);
+            int onFirst = Math.Min(CurseWounds(second, secondLost, first, rng), firstState.TotalRemainingHP);
+
+            secondLost = secondState.ApplyCasualties(onSecond);
+            firstLost = firstState.ApplyCasualties(onFirst);
+
+            fromFirst += onSecond;
+            fromSecond += onFirst;
+        }
+
+        return (fromFirst, fromSecond);
+    }
+
+    private int CurseWounds(UnitConfiguration cursed, int lost, UnitConfiguration target, Random rng)
+    {
+        if (lost <= 0 || cursed.NecropolisCurse is not { } curse) return 0;
+
+        int hits = 0;
+        for (int m = 0; m < lost; m++)
+            hits += DiceRoller.Roll(curse.Hits, rng);
+
+        var toWoundNeeded = _repo.GetToWoundRequirement(curse.Strength, target.BestT);
         if (!toWoundNeeded.CanSucceed) return 0;
-        var woundReroll = AttackResolver.ToWoundReroll(deathblowerRules, modifier, targetRules);
 
-        int armourSave = AttackResolver.ArmourSaveNeeded(deathblowerRules, armourPiercing: 0,
-            _repo.GetArmourSaveModifier(strength), target, targetRules, _attackResolver.ComputeBaseArmour(target));
-
-        int wardVal = AttackResolver.MagicalWardAgainst(targetRules, magical);
-        bool flamingNegatesRegen = deathblowerRules.FlamingAttacks && !targetRules.ImmunityFlamingAttacks;
-        int regenVal = flamingNegatesRegen ? 7 : targetRules.Regeneration ?? 7;
-        int parryVal = _attackResolver.ComputeDefenderParry(target, strength);
-        // Struck as the model is slain, never before the target: Elven Grace's Dodge (6+) applies, as against a Stomp.
-        int dodgeVal = AttackResolver.DodgeAgainst(targetRules, strikesFirst, afterTheTargetStrikes: true);
-        int ward = InvulnerableSave.Combine(wardVal, regenVal, parryVal, dodgeVal);
+        // Its Wounds "have the Ignores Armour Saves special rule"; a curse is no attack to parry or dodge, nor magical.
+        var targetRules = target.EffectiveSpecialRules;
+        int save = InvulnerableSave.Combine(targetRules.MagicalWard ?? 7, targetRules.Regeneration ?? 7);
 
         int wounds = 0;
-        for (int i = 0; i < slainCount; i++)
+        for (int i = 0; i < hits; i++)
         {
-            if (!AttackResolver.RollHit(toHitNeeded, hitReroll, rng).Hit) continue;
-
-            if (!AttackResolver.RollWound(toWoundNeeded, woundReroll, rng).Wounded) continue;
-
-            if (armourSave <= 6 && rng.Next(1, 7) >= armourSave) continue;
-
-            if (ward <= 6 && rng.Next(1, 7) >= ward) continue;
-
+            if (!toWoundNeeded.Roll(rng).Success) continue;
+            if (save <= 6 && rng.Next(1, 7) >= save) continue;
             wounds++;
         }
 
@@ -570,8 +600,8 @@ public class CombatResolver
             StandardBearer = unit.HasStandardBearer ? 1 : 0,
             ChargeBonus = isCharging ? 1 : 0,
             FearBonus = fearBonus,
-            // OUTNUMBER: "+1 combat result for having more Unit Strength than your enemy".
-            OutnumberBonus = unitUS > oppUS ? 1 : 0
+            // OUTNUMBER: "+1 combat result for having more Unit Strength than your enemy", never claimed against the Virtue of Discipline.
+            OutnumberBonus = unitUS > oppUS && !opponentRules.VirtueOfDiscipline ? 1 : 0
         };
     }
 

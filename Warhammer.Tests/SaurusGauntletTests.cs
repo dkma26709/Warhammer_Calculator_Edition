@@ -346,7 +346,7 @@ public class SaurusGauntletTests
             var rulesSummary = new List<string>();
             if (rules.KillingBlow) rulesSummary.Add("KB");
             if (rules.HeroicKillingBlow) rulesSummary.Add("HKB");
-            if (rules.Hatred || rules.EternalHatred) rulesSummary.Add("Hatred");
+            if (rules.Hatred) rulesSummary.Add("Hatred");
             if (rules.Frenzy) rulesSummary.Add("Frenzy");
             if (rules.Stubborn) rulesSummary.Add("Stub");
             if (rules.PoisonedAttacks) rulesSummary.Add("Poison");
