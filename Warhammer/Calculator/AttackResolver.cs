@@ -72,7 +72,8 @@ public class AttackResolver
         // that used to read `isRider && attackerRules.X` reads `ownRules.X` instead, which is the
         // same answer whenever the mount has no scoped rules of its own.
         var ownRules = isMountAttack ? attacker.MountSpecialRules : attackerRules;
-        var aggMod = isRider ? attacker.AggregateModifier : null;
+        // WAR's Cavalry notes: magic items are the rider's alone, every other modifier the mount's too.
+        var modifier = isRider ? attacker.AggregateModifier : attacker.WholeModelModifier;
         bool isCharging = context.IsCharging(isAttackerSide);
         bool isBeingCharged = context.IsHoldingAgainstCharge(isAttackerSide);
         bool isFirstRound = context.CombatRound == 1;
@@ -84,9 +85,9 @@ public class AttackResolver
         // The Initiative the group strikes at: a rider's by RiderInitiative (a Swordmaster keeps its profile's), a mount's own.
         int effectiveAttackerI = cachedAttackerI >= 0
             ? cachedAttackerI
-            : isRider && weaponRules != null
-                ? CombatResolver.RiderInitiative(attacker, weaponRules, isCharging, isBeingCharged, context.CombatRound)
-                : profile.I ?? 1;
+            : isRider
+                ? CombatResolver.RiderInitiative(attacker, weaponRules ?? weapon.Rules, isCharging, isBeingCharged, context.CombatRound)
+                : CombatResolver.MountInitiative(attacker, isCharging);
         int effectiveDefenderI = cachedEffectiveDefenderI >= 0
             ? cachedEffectiveDefenderI
             : ComputeEffectiveI(defender, context, !isAttackerSide);
@@ -125,9 +126,9 @@ public class AttackResolver
         }
 
         // ── Count attacks ──────────────────────────────────────────
-        // Primal Fury's Frenzy: +1 Attack, a second one on a Frenzied model (FRENZY), supporting models only to their type's cap.
+        // Primal Fury's Frenzy: +1 Attack, a second one on a Frenzied model (FRENZY) but never a third, supporting models only to their type's cap.
         int totalAttacks = CountAttacks(attacker, attackerRules, weaponRules,
-            isCharging, context.CombatRound, isMountAttack, rng, primalFuryFrenzy ? 1 : 0);
+            isCharging, context.CombatRound, isMountAttack, rng, primalFuryFrenzy);
         if (totalAttacks <= 0) return default;
 
         // ── Effective strength ─────────────────────────────────────
@@ -136,84 +137,40 @@ public class AttackResolver
             isMountAttack, isCharging, isBeingCharged, context.CombatRound);
 
         // ── Roll to hit ────────────────────────────────────────────
-        int defenderEffWS = defender.BestWS;
-        if (defenderRules.Minus1WSToAttackers)
-            defenderEffWS = Math.Max(1, defenderEffWS + 1);
-
-        // To-hit charts are plain scores in every system, enforced when the chart is loaded,
-        // so the existing clamp-at-6 arithmetic stays correct here.
-        int toHitNeeded = _repo.GetToHitRequirement(profile.WS ?? 1, defenderEffWS).FirstRoll ?? 6;
-
-        if (defenderRules.Minus1ToBeHit)
-            toHitNeeded = Math.Min(toHitNeeded + 1, 6);
-
-        string? opponentFaction = context.GetOpponentFactionKey(isAttackerSide);
-        bool hatredApplies = ownRules.Hatred
-            && FactionRaces.HatredApplies(ownRules.HatredTarget, opponentFaction);
-        bool rerollMisses = (hatredApplies && (isFirstRound || ownRules.EternalHatred))
-            || primalFuryHatred
-            || (strikesFirst && effectiveAttackerI > effectiveDefenderI);
-        bool rerollHits = strikesLast && effectiveAttackerI < effectiveDefenderI;
+        int toHitNeeded = ToHitNeeded(_repo, profile, modifier, defender, defenderRules);
+        bool hatred = primalFuryHatred
+            || HatredRerolls(ownRules, context.GetOpponentFactionKey(isAttackerSide), isFirstRound);
+        var hitReroll = ToHitReroll(ownRules, modifier, hatred,
+            strikesFirst, strikesLast, effectiveAttackerI, effectiveDefenderI);
 
         // Ethereal is the whole model's, so its mount's attacks are magical too (attackerRules is the unit's for a mount).
         // A character's magic weapon is the rider's alone: magic items apply to the rider (WAR's Cavalry notes).
         bool magicalAttack = ownRules.HasMagicalAttacks || (isMountAttack && attackerRules.Ethereal)
             || (isRider && attacker.MagicWeaponMakesAttacksMagical);
 
-        // ── Tier 3 roll modifiers (to-hit) ──────────────────────────
-        if (aggMod?.FixedToHit is { } fixedHit)
-            toHitNeeded = fixedHit;
-        else if (aggMod?.ToHitModifier is { } hitMod)
-            toHitNeeded = Math.Clamp(toHitNeeded + hitMod, 2, 6);
-        if (aggMod is { RerollFailedToHit: true })
-            rerollMisses = true;
-
-        bool predatoryFighter = ownRules.PredatoryFighter;
-        bool rerollOnesToHit = ownRules.MartialProwess || ownRules.MartialMemories;
-        int hits = RollToHit(totalAttacks, toHitNeeded, rerollMisses, rerollHits, predatoryFighter, rerollOnesToHit, rng);
+        int hits = RollToHit(totalAttacks, toHitNeeded, hitReroll, ownRules.PredatoryFighter, rng);
         if (hits == 0) return new AttackResult { TotalHits = 0 };
 
         // ── Roll to wound ──────────────────────────────────────────
-        var toWound = _repo.GetToWoundRequirement(effectiveStrength, defender.BestT);
-        int poisonMod = (ownRules.PoisonedAttacks && !defenderRules.ImmunityPoisonedAttacks) ? 1 : 0;
-        int vampiricPenalty = defenderRules.Vampiric
-            && !magicalAttack
-            && !ownRules.FlamingAttacks ? 1 : 0;
-        var effectiveToWound = toWound.Step(vampiricPenalty - poisonMod);
-
-        // ── Tier 3 roll modifiers (to-wound) ─────────────────────────
-        // A fixed requirement is a plain score by definition; a modifier is a step along the
-        // chart's ladder, which spends a compound result's second roll first.
-        if (aggMod?.FixedToWound is { } fixedWound)
-            effectiveToWound = RollRequirement.Plain(fixedWound);
-        else if (aggMod?.ToWoundModifier is { } woundMod)
-            effectiveToWound = effectiveToWound.Step(woundMod);
-
-        bool flamingReroll = ownRules.FlamingAttacks && defenderRules.Flammable && !defenderRules.ImmunityFlamingAttacks;
-        if (aggMod is { RerollFailedToWound: true })
-            flamingReroll = true;
-        bool murderousProwess = ownRules.MurderousProwess || ownRules.MartialMemories;
+        var toWoundNeeded = ToWoundNeeded(_repo, effectiveStrength, ownRules, modifier, magicalAttack, defender, defenderRules);
+        var woundReroll = ToWoundReroll(ownRules, modifier, defenderRules);
 
         bool defenderImmuneKB = defenderRules.ImmunityKillingBlow;
-        bool rerollSuccessfulWounds = defenderRules.RerollSuccessfulWoundsAgainst;
+        // KILLING BLOW: on a 6 To Wound, or "a 5+ rather than a 6" from two or more sources; the heroic one apart.
+        int killingBlowFrom = !ownRules.KillingBlow || defenderImmuneKB ? 7 : ownRules.SecondKillingBlow ? 5 : 6;
+        int heroicKillingBlowFrom = !ownRules.HeroicKillingBlow || defenderImmuneKB ? 7 : ownRules.SecondHeroicKillingBlow ? 5 : 6;
 
         var (totalWoundsRolled, killingBlows, nonEligibleKBWounds, normalWounds) =
-            RollToWound(hits, effectiveToWound, flamingReroll, murderousProwess,
-                ownRules.KillingBlow && !defenderImmuneKB,
-                ownRules.HeroicKillingBlow && !defenderImmuneKB,
-                defender.TroopType, rerollSuccessfulWounds, rng);
+            RollToWound(hits, toWoundNeeded, woundReroll, killingBlowFrom, heroicKillingBlowFrom,
+                defender.TroopType, rng);
 
         // ── Armour saves (normal wounds only) ──────────────────────
-        int ap = ownRules.ArmourPiercing ?? 0;
-        int strengthMod = _repo.GetArmourSaveModifier(effectiveStrength);
-        bool ignoresArmour = ownRules.IgnoresArmourSaves;
-        bool lightningAttacks = ownRules.LightningAttacks;
-
         int defBaseArmour = cachedDefenderBaseArmour >= 0
             ? cachedDefenderBaseArmour
             : ComputeBaseArmour(defender);
-        int unsavedNormal = RollArmourSaves(normalWounds, defender, defenderRules,
-            ap, strengthMod, ignoresArmour, lightningAttacks, rng, defBaseArmour);
+        int armourSave = ArmourSaveNeeded(ownRules, ownRules.ArmourPiercing ?? 0,
+            _repo.GetArmourSaveModifier(effectiveStrength), defender, defenderRules, defBaseArmour);
+        int unsavedNormal = RollSaves(normalWounds, armourSave, rng);
 
         // ── Invulnerable saves ─────────────────────────────────────
         // INVULNERABLE SAVES: the usable ones combine, never better than 4+ by combining (dodgeValue is by strike order, above).
@@ -224,13 +181,13 @@ public class AttackResolver
 
         // KILLING BLOW: no armour or Regeneration save, but the other invulnerable saves as normal.
         int nonRegenSave = InvulnerableSave.Combine(wardValue, parryValue, dodgeValue);
-        int kbUnsaved = RollWardSaves(killingBlows, nonRegenSave, rng);
-        int nonEligKBUnsaved = RollWardSaves(nonEligibleKBWounds, nonRegenSave, rng);
+        int kbUnsaved = RollSaves(killingBlows, nonRegenSave, rng);
+        int nonEligKBUnsaved = RollSaves(nonEligibleKBWounds, nonRegenSave, rng);
 
         int effectiveWard = flamingNegatesRegen
             ? nonRegenSave
             : InvulnerableSave.Combine(nonRegenSave, regenValue);
-        int normalUnsaved = RollWardSaves(unsavedNormal, effectiveWard, rng);
+        int normalUnsaved = RollSaves(unsavedNormal, effectiveWard, rng);
 
         // ── Wound allocation ───────────────────────────────────────
         int mwValue = ownRules.MultipleWounds ?? 1;
@@ -266,7 +223,7 @@ public class AttackResolver
         var chargerRules = charger.BodyRules;
         var targetRules = target.EffectiveSpecialRules;
 
-        int strength = charger.BodyProfile.S ?? charger.PrimaryProfile.S ?? 3;
+        int strength = charger.BodyStrength;
         if (context.CombatRound == 1 && chargerRules.MightyBlow.HasValue)
             strength += chargerRules.MightyBlow.Value;
 
@@ -334,8 +291,7 @@ public class AttackResolver
             ?? _repo.GetWeapon(defender.SelectedWeapon);
         int parryValue = defender.BaseParry(defenderWeapon) ?? 7;
 
-        int defenderS = defender.FighterProfile.S ?? 3;
-        if (attackerStrength >= defenderS + 3 || defender.HasMount)
+        if (attackerStrength >= defender.OwnStrength + 3 || defender.HasMount)
             parryValue = 7;
 
         return parryValue;
@@ -347,6 +303,122 @@ public class AttackResolver
         return unit.ComputeBaseArmourModifier();
     }
 
+    // ─── What a roll needs ─────────────────────────────────────────
+    // Shared by the rider's and the mount's attacks, the Deathblow and the Matchup band, so they cannot disagree.
+
+    /// <summary>
+    /// The D6 score <paramref name="striker"/> needs to hit: its WS with the modifier's bonus against the target's on the chart,
+    /// then every To Hit modifier netted before the one clamp to 2-6. A fixed value stands instead.
+    /// </summary>
+    internal static int ToHitNeeded(IGameDataRepository repo, ProfileEntry striker, UnitModifier modifier,
+        UnitConfiguration target, ParsedSpecialRules targetRules)
+    {
+        if (modifier.FixedToHit is { } fixedHit) return fixedHit;
+
+        int targetWS = target.BestWS + (targetRules.Minus1WSToAttackers ? 1 : 0);
+        // To-hit charts are plain scores, enforced when the chart is loaded.
+        int chart = repo.GetToHitRequirement(
+            UnitModifier.Modified(striker.WS ?? 1, modifier.WeaponSkillBonus), targetWS).FirstRoll ?? 6;
+        return Math.Clamp(chart + (targetRules.Minus1ToBeHit ? 1 : 0) + (modifier.ToHitModifier ?? 0), 2, 6);
+    }
+
+    /// <summary>
+    /// What an attack needs to wound: the chart's requirement, then POISONED ATTACKS, VAMPIRIC and the modifier netted into
+    /// one step along its ladder, which spends a compound result's second roll first. A fixed value stands instead.
+    /// </summary>
+    internal static RollRequirement ToWoundNeeded(IGameDataRepository repo, int strength, ParsedSpecialRules attackRules,
+        UnitModifier modifier, bool magicalAttack, UnitConfiguration target, ParsedSpecialRules targetRules)
+    {
+        if (modifier.FixedToWound is { } fixedWound) return RollRequirement.Plain(fixedWound);
+
+        int steps = modifier.ToWoundModifier ?? 0;
+        if (PoisonApplies(attackRules, targetRules)) steps--;
+        // VAMPIRIC: "-1 To Wound rolls against them, unless they are using Magical Attacks or Flaming Attacks".
+        if (targetRules.Vampiric && !magicalAttack && !attackRules.FlamingAttacks) steps++;
+        return repo.GetToWoundRequirement(strength, target.BestT).Step(steps);
+    }
+
+    /// <summary>POISONED ATTACKS, against a target without Immunity (Poisoned Attacks).</summary>
+    internal static bool PoisonApplies(ParsedSpecialRules attackRules, ParsedSpecialRules targetRules) =>
+        attackRules.PoisonedAttacks && !targetRules.ImmunityPoisonedAttacks;
+
+    /// <summary>HATRED re-rolls misses against its foe in the first round, and in every round from two or more sources.</summary>
+    internal static bool HatredRerolls(ParsedSpecialRules attackRules, string? opponentFaction, bool isFirstRound)
+    {
+        int sources = FactionRaces.HatredSources(attackRules, opponentFaction);
+        return sources > 1 || (sources == 1 && (isFirstRound || attackRules.EternalHatred));
+    }
+
+    /// <summary>
+    /// The To Hit re-roll: misses for Hatred (<paramref name="hatred"/>), a modifier or Always Strikes First at the higher
+    /// Initiative, 1s for Martial Prowess, against the hits Always Strikes Last re-rolls at the lower Initiative.
+    /// </summary>
+    internal static RerollKind ToHitReroll(ParsedSpecialRules attackRules, UnitModifier modifier, bool hatred,
+        bool strikesFirst, bool strikesLast, int attackerI, int targetI) => Reroll(
+            failures: hatred || modifier.RerollFailedToHit || (strikesFirst && attackerI > targetI),
+            ones: attackRules.MartialProwess || attackRules.MartialMemories,
+            forcedSuccesses: strikesLast && attackerI < targetI);
+
+    /// <summary>
+    /// The To Wound re-roll: failures for Flaming Attacks on a Flammable target, Poisoned Attacks from two sources or a
+    /// modifier, 1s for Murderous Prowess, against the successes the target forces to be re-rolled.
+    /// </summary>
+    internal static RerollKind ToWoundReroll(ParsedSpecialRules attackRules, UnitModifier modifier, ParsedSpecialRules targetRules) => Reroll(
+        failures: modifier.RerollFailedToWound
+            || (attackRules.FlamingAttacks && targetRules.Flammable && !targetRules.ImmunityFlamingAttacks)
+            || (attackRules.SecondPoisonedAttacks && !targetRules.ImmunityPoisonedAttacks),
+        ones: attackRules.MurderousProwess || attackRules.MartialMemories,
+        forcedSuccesses: targetRules.RerollSuccessfulWoundsAgainst);
+
+    // RE-ROLL: a granted re-roll and one of successful rolls "cancel each other out and no re-rolls are made".
+    private static RerollKind Reroll(bool failures, bool ones, bool forcedSuccesses)
+    {
+        var granted = failures ? RerollKind.Failures : ones ? RerollKind.Ones : RerollKind.None;
+        if (!forcedSuccesses) return granted;
+        return granted == RerollKind.None ? RerollKind.Successes : RerollKind.None;
+    }
+
+    /// <summary>
+    /// The armour save <paramref name="target"/> needs, 7 or more for none. IGNORES ARMOUR SAVES leaves none "regardless of
+    /// value", so not the Natural Armour that LIGHTNING ATTACKS alone still allow.
+    /// </summary>
+    internal static int ArmourSaveNeeded(ParsedSpecialRules attackRules, int armourPiercing, int strengthModifier,
+        UnitConfiguration target, ParsedSpecialRules targetRules, int targetBaseArmour)
+    {
+        if (attackRules.IgnoresArmourSaves) return 7;
+        int armour = !attackRules.LightningAttacks ? targetBaseArmour
+            : targetRules.NaturalArmour is { } natural ? 7 - natural : 0;
+        return target.EffectiveArmourSaveFast(armour, armourPiercing, strengthModifier);
+    }
+
+    // ─── Rolling ───────────────────────────────────────────────────
+
+    /// <summary>Rolls one attack to hit, re-rolled at most once; the die returned is the one that stands.</summary>
+    internal static (bool Hit, int Roll) RollHit(int needed, RerollKind reroll, Random rng)
+    {
+        int roll = rng.Next(1, 7);
+        if (IsRerolled(reroll, IsHit(roll, needed), roll))
+            roll = rng.Next(1, 7);
+        return (IsHit(roll, needed), roll);
+    }
+
+    /// <summary>Rolls one hit to wound, re-rolled at most once; the die returned is the one that stands.</summary>
+    internal static (bool Wounded, int Roll) RollWound(RollRequirement needed, RerollKind reroll, Random rng)
+    {
+        var (wounded, roll) = needed.Roll(rng);
+        return IsRerolled(reroll, wounded, roll) ? needed.Roll(rng) : (wounded, roll);
+    }
+
+    private static bool IsHit(int roll, int needed) => roll == 6 || (roll != 1 && roll >= needed);
+
+    private static bool IsRerolled(RerollKind reroll, bool success, int roll) => reroll switch
+    {
+        RerollKind.Failures => !success,
+        RerollKind.Ones => roll == 1,
+        RerollKind.Successes => success,
+        _ => false,
+    };
+
     // ─── Private helpers ───────────────────────────────────────────
 
     private int ComputeEffectiveI(UnitConfiguration unit, CombatContext context, bool isAttackerSide) =>
@@ -357,7 +429,7 @@ public class AttackResolver
     private static int CountAttacks(
         UnitConfiguration attacker, ParsedSpecialRules rules,
         ParsedWeaponRules? weaponRules, bool isCharging, int combatRound,
-        bool isMountAttack, Random rng, int extraAttacks)
+        bool isMountAttack, Random rng, bool temporaryFrenzy)
     {
         if (isMountAttack) return attacker.MountAttacks();
 
@@ -368,9 +440,9 @@ public class AttackResolver
             attacksOverride = rules.RandomAttacks.Value;
 
         return attacker.TotalAttacks(isCharging, combatRound,
-            (weaponRules?.ExtraAttacks ?? 0) + extraAttacks,
+            weaponRules?.ExtraAttacks ?? 0,
             weaponRules?.FightInExtraRanks ?? 0,
-            attacksOverride);
+            attacksOverride, temporaryFrenzy);
     }
 
     /// <summary>The Strength a group's attacks strike at against <paramref name="defender"/>, which the Matchup band states too.</summary>
@@ -393,7 +465,7 @@ public class AttackResolver
             if (isCharging && mountRules.ThunderousCharge) mountBonus += 2;
             if (isCharging && mountRules.TuskerCharge) mountBonus += 1;
 
-            return (profile.S ?? 3) + mountBonus;
+            return UnitModifier.Modified(profile.S ?? 3, attacker.WholeModelModifier.StrengthBonus) + mountBonus;
         }
 
         int weaponMB = 0;
@@ -417,78 +489,33 @@ public class AttackResolver
         return attacker.EffectiveStrength(weapon, isCharging, combatRound, weaponMB);
     }
 
-    private static int RollToHit(int attacks, int needed, bool rerollMisses, bool rerollHits,
-        bool predatoryFighter, bool rerollOnesToHit, Random rng)
+    private static int RollToHit(int attacks, int needed, RerollKind reroll, bool predatoryFighter, Random rng)
     {
         int hits = 0;
         int bonusAttacks = 0;
 
         for (int i = 0; i < attacks; i++)
         {
-            int roll = rng.Next(1, 7);
-            bool hit = roll == 6 || (roll != 1 && roll >= needed);
-            bool wasNatural6 = roll == 6;
+            var (hit, roll) = RollHit(needed, reroll, rng);
+            if (!hit) continue;
 
-            if (!hit && rerollMisses)
-            {
-                roll = rng.Next(1, 7);
-                hit = roll == 6 || (roll != 1 && roll >= needed);
-                wasNatural6 = roll == 6;
-            }
-            else if (!hit && roll == 1 && rerollOnesToHit)
-            {
-                roll = rng.Next(1, 7);
-                hit = roll == 6 || (roll != 1 && roll >= needed);
-                wasNatural6 = roll == 6;
-            }
-            else if (hit && rerollHits)
-            {
-                roll = rng.Next(1, 7);
-                hit = roll == 6 || (roll != 1 && roll >= needed);
-                wasNatural6 = roll == 6;
-            }
-
-            if (hit)
-            {
-                hits++;
-                // wasNatural6 is refreshed in every re-roll branch above: the effect depends
-                // on the roll that stands, not the one originally thrown.
-                if (predatoryFighter && wasNatural6)
-                    bonusAttacks++;
-            }
+            hits++;
+            // The effect depends on the roll that stands, not the one originally thrown.
+            if (predatoryFighter && roll == 6)
+                bonusAttacks++;
         }
 
         for (int i = 0; i < bonusAttacks; i++)
         {
-            int roll = rng.Next(1, 7);
-            bool hit = roll == 6 || (roll != 1 && roll >= needed);
-
-            if (!hit && rerollMisses)
-            {
-                roll = rng.Next(1, 7);
-                hit = roll == 6 || (roll != 1 && roll >= needed);
-            }
-            else if (!hit && roll == 1 && rerollOnesToHit)
-            {
-                roll = rng.Next(1, 7);
-                hit = roll == 6 || (roll != 1 && roll >= needed);
-            }
-            else if (hit && rerollHits)
-            {
-                roll = rng.Next(1, 7);
-                hit = roll == 6 || (roll != 1 && roll >= needed);
-            }
-
-            if (hit) hits++;
+            if (RollHit(needed, reroll, rng).Hit) hits++;
         }
 
         return hits;
     }
 
     private static (int TotalWounds, int KillingBlows, int NonEligibleKB, int NormalWounds) RollToWound(
-        int hits, RollRequirement toWoundNeeded, bool flamingReroll, bool rerollOnes,
-        bool hasKB, bool hasHKB, TroopTypeInfo defenderType,
-        bool rerollSuccessfulWounds, Random rng)
+        int hits, RollRequirement toWoundNeeded, RerollKind reroll,
+        int killingBlowFrom, int heroicKillingBlowFrom, TroopTypeInfo defenderType, Random rng)
     {
         int totalWounds = 0, killingBlows = 0, nonEligKB = 0, normalWounds = 0;
 
@@ -497,31 +524,15 @@ public class AttackResolver
 
         for (int i = 0; i < hits; i++)
         {
-            var (wounded, roll) = toWoundNeeded.Roll(rng);
-
-            if (!wounded && roll == 1 && rerollOnes)
-            {
-                (wounded, roll) = toWoundNeeded.Roll(rng);
-            }
-            else if (!wounded && flamingReroll)
-            {
-                (wounded, roll) = toWoundNeeded.Roll(rng);
-            }
-
+            var (wounded, roll) = RollWound(toWoundNeeded, reroll, rng);
             if (!wounded) continue;
-
-            if (rerollSuccessfulWounds)
-            {
-                (wounded, roll) = toWoundNeeded.Roll(rng);
-                if (!wounded) continue;
-            }
 
             totalWounds++;
 
             // Any effect that depends on a roll reads the result after re-rolls, never the
-            // die originally thrown — so `roll` must stay the reassigned value above.
-            bool isKB = hasKB && roll == 6;
-            bool isHKB = hasHKB && roll == 6;
+            // die originally thrown.
+            bool isKB = roll >= killingBlowFrom;
+            bool isHKB = roll >= heroicKillingBlowFrom;
 
             if (isKB || isHKB)
             {
@@ -539,44 +550,13 @@ public class AttackResolver
         return (totalWounds, killingBlows, nonEligKB, normalWounds);
     }
 
-    private static int RollArmourSaves(
-        int wounds, UnitConfiguration defender, ParsedSpecialRules defenderRules,
-        int ap, int strengthMod,
-        bool ignoresArmour, bool lightningAttacks, Random rng,
-        int defenderBaseArmour)
+    private static int RollSaves(int wounds, int saveNeeded, Random rng)
     {
-        int unsaved = 0;
-        int armourSave = ignoresArmour ? 7 : defender.EffectiveArmourSaveFast(defenderBaseArmour, ap, strengthMod);
-
-        for (int i = 0; i < wounds; i++)
-        {
-            if (ignoresArmour || lightningAttacks)
-            {
-                if (lightningAttacks && defenderRules.NaturalArmour.HasValue)
-                {
-                    int modNatSave = defenderRules.NaturalArmour.Value - strengthMod;
-                    if (modNatSave >= 2 && rng.Next(1, 7) >= modNatSave)
-                        continue;
-                }
-                unsaved++;
-            }
-            else
-            {
-                if (armourSave <= 6 && rng.Next(1, 7) >= armourSave)
-                    continue;
-                unsaved++;
-            }
-        }
-        return unsaved;
-    }
-
-    private static int RollWardSaves(int wounds, int wardNeeded, Random rng)
-    {
-        if (wardNeeded > 6) return wounds;
+        if (saveNeeded > 6) return wounds;
         int unsaved = 0;
         for (int i = 0; i < wounds; i++)
         {
-            if (rng.Next(1, 7) >= wardNeeded) continue;
+            if (rng.Next(1, 7) >= saveNeeded) continue;
             unsaved++;
         }
         return unsaved;

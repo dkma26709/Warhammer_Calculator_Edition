@@ -97,6 +97,10 @@
                         {
                             <tr><th scope="row" class="fw-normal">Fear</th><td class="text-end">@($"{Result.AvgAttackerBreakdown.FearBonus:F1}")</td><td class="text-end">@($"{Result.AvgDefenderBreakdown.FearBonus:F1}")</td></tr>
                         }
+                        @if (Result.AvgAttackerBreakdown.OutnumberBonus > 0 || Result.AvgDefenderBreakdown.OutnumberBonus > 0)
+                        {
+                            <tr><th scope="row" class="fw-normal">Outnumber</th><td class="text-end">@($"{Result.AvgAttackerBreakdown.OutnumberBonus:F1}")</td><td class="text-end">@($"{Result.AvgDefenderBreakdown.OutnumberBonus:F1}")</td></tr>
+                        }
                         @if (Result.AvgAttackerBreakdown.MusicianBonus > 0 || Result.AvgDefenderBreakdown.MusicianBonus > 0)
                         {
                             <tr><th scope="row" class="fw-normal">Musician</th><td class="text-end">@($"{Result.AvgAttackerBreakdown.MusicianBonus:F1}")</td><td class="text-end">@($"{Result.AvgDefenderBreakdown.MusicianBonus:F1}")</td></tr>

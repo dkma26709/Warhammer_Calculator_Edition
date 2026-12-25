@@ -208,7 +208,7 @@ public class MultiRoundCombatTests
     }
 
     // UNSTABLE: the wounds for losing a round stay lost, so the next round starts with that many fewer models.
-    // A0 on both sides: four ranks (+3) and a standard (+1) beat one rank by 4 every round, and Ethereal is Unstable.
+    // A0 on both sides: four ranks (+3) and outnumbering (+1) beat one rank by 4 every round, and Ethereal is Unstable.
     [Theory]
     [InlineData("Unstable")]
     [InlineData("Ethereal")]
@@ -216,7 +216,7 @@ public class MultiRoundCombatTests
     {
         var engine = new CombatEngine(TestHelpers.CreateRepository());
         var attacker = new UnitConfiguration(TestHelpers.MakeUnit(a: 0, unitSize: "20+"))
-            { ModelCount = 20, Frontage = 5, HasStandardBearer = true };
+            { ModelCount = 20, Frontage = 5 };
         var unstable = new UnitConfiguration(TestHelpers.MakeUnit(a: 0, specialRules: rules, unitSize: "10+"))
             { ModelCount = 10, Frontage = 10 };
 
@@ -277,11 +277,12 @@ public class MultiRoundCombatTests
         var engine = new CombatEngine(repo);
 
         // A0 on both sides and S1 impact hits that cannot wound T10, so the result is 4 to 2 with or without Ogre Charge.
+        // Eight Ogres of Unit Strength 2 against sixteen: neither side outnumbers.
         UnitConfiguration Bulls(string? rules) =>
             new(TestHelpers.MakeUnit(troopType: "Monstrous Infantry", s: 1, a: 0, specialRules: rules,
-                unitSize: "3+", baseSize: "40x40")) { ModelCount = 6, Frontage = 3, HasStandardBearer = true };
+                unitSize: "3+", baseSize: "40x40")) { ModelCount = 8, Frontage = 3, HasStandardBearer = true };
         UnitConfiguration Infantry() =>
-            new(TestHelpers.MakeUnit(t: 10, a: 0, ld: 7, unitSize: "15+")) { ModelCount = 15, Frontage = 5 };
+            new(TestHelpers.MakeUnit(t: 10, a: 0, ld: 7, unitSize: "15+")) { ModelCount = 16, Frontage = 5 };
         var charge = new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 };
 
         var withOgreCharge = engine.SimulateMultiRound(Bulls("Ogre Charge"), Infantry(), charge,
@@ -308,13 +309,13 @@ public class MultiRoundCombatTests
         var repo = TestHelpers.CreateRepository();
         var engine = new CombatEngine(repo);
 
-        // A0 riders on A0 horses against A0 Infantry: only ranks, standard and charge decide.
+        // A0 riders on A0 horses against A0 Infantry: only ranks, outnumbering and charge decide.
         var horse = new ProfileEntry { Name = "Warhorse", M = 8, WS = 3, S = 3, T = 3, W = 1, I = 3, A = 0 };
         UnitConfiguration Knights() =>
             new(TestHelpers.MakeUnit(troopType: "Cavalry", a: 0, ld: 7, specialRules: "Lance Formation",
                 unitSize: "3+", baseSize: "25x50", mountProfile: horse)) { ModelCount = 9, Frontage = 3 };
         UnitConfiguration Infantry() =>
-            new(TestHelpers.MakeUnit(a: 0, unitSize: "20+")) { ModelCount = 20, Frontage = 5, HasStandardBearer = true };
+            new(TestHelpers.MakeUnit(a: 0, unitSize: "20+")) { ModelCount = 20, Frontage = 5 };
 
         var charging = engine.SimulateMultiRound(Knights(), Infantry(),
             new CombatContext { Charge = ChargeState.AttackerCharged, CombatRound = 1 },
@@ -323,7 +324,7 @@ public class MultiRoundCombatTests
             new CombatContext { Charge = ChargeState.Neither, CombatRound = 1 },
             maxRounds: 1, iterations: 2_000, seed: 1).RoundSummaries[0];
 
-        // Charging: ranks +2 (three ranks three wide, capped at +2) and charge +1 = 3, against ranks +3 and standard +1 = 4.
+        // Charging: ranks +2 (three ranks three wide, capped at +2) and charge +1 = 3, against ranks +3 and outnumbering +1 (Unit Strength 20 to 18) = 4.
         Assert.Equal(3, charging.AvgAttackerCombatRes);
         Assert.Equal(4, charging.AvgDefenderCombatRes);
         Assert.Equal(100, charging.AttackerTestedPct);

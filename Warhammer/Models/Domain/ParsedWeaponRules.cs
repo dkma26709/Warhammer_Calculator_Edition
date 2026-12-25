@@ -38,14 +38,15 @@ public record ParsedWeaponRules
 
     /// <summary>
     /// Apply this weapon's Initiative modifier to a base Initiative value, when its condition
-    /// holds (lance: when charging; spear, pike, polearm: in the first round).
+    /// holds (lance: when charging; spear, pike, polearm: in the first round). The weapon takes no
+    /// model below 1, but one a modifier already took to 0 stays there.
     /// </summary>
     public int ApplyToInitiative(int baseI, bool isCharging, bool isBeingCharged, int combatRound)
     {
         int effective = baseI;
         if (Holds(InitiativeModCondition, isCharging, isBeingCharged, combatRound))
             effective += InitiativeMod;
-        return Math.Max(1, effective);
+        return Math.Max(Math.Min(1, baseI), effective);
     }
 
     /// <summary>Does a condition hold for this attack?</summary>

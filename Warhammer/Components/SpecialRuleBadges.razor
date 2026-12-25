@@ -1,9 +1,9 @@
 @using Warhammer.Models.Domain
 
-@if (Rules?.AllRuleNames?.Count > 0)
+@if (Names.Any())
 {
     <div class="d-flex flex-wrap gap-1 mt-2">
-        @foreach (var rule in Rules.AllRuleNames)
+        @foreach (var rule in Names)
         {
             var category = Category(rule);
             <span class="rule-chip rule-@category" title="@rule · @category rule">@rule</span>
@@ -13,6 +13,11 @@
 
 @code {
     [Parameter] public ParsedSpecialRules? Rules { get; set; }
+
+    /// <summary>Rules a modifier grants (<see cref="UnitConfiguration.GrantedRuleNames"/>), shown after the unit's own, repeats included.</summary>
+    [Parameter] public IReadOnlyList<string> Granted { get; set; } = [];
+
+    private IEnumerable<string> Names => (Rules?.AllRuleNames ?? []).Concat(Granted);
 
     // The category is a class hook and tooltip text; the chips all look alike.
     private static string Category(string ruleName)

@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Warhammer.Calculator;
 
 namespace Warhammer.Models.Domain;
 
@@ -115,15 +116,53 @@ public record ParsedSpecialRules
     public int? MagicalWard => CombineSaves(CombineSaves(CombineSaves(WardSave, Ethereal ? 3 : null),
         ForestSpirit ? 5 : null), GrailVow ? 5 : BlessingOfTheLady ? 6 : null);
 
+    /// <summary>
+    /// The model ignores a Fear-causing enemy's Combat Resolution bonus: from <see cref="ImmunityFear"/>, from causing
+    /// Fear or Terror itself, or from the Immunity (Psychology) that Frenzy and Unbreakable give ("Unstable units are Unbreakable").
+    /// </summary>
+    [JsonIgnore]
+    public bool HasFearImmunity => ImmunityFear || Fear || Terror || Frenzy || Unbreakable || IsUnstable;
+
+    // "From two or more different sources": what a second source of a rule adds, which Merge records. Kept out of saved lists.
+
+    /// <summary>FRENZY from a second source: "it gains an additional +1 Attack".</summary>
+    [JsonIgnore]
+    public bool SecondFrenzy { get; init; }
+
+    /// <summary>POISONED ATTACKS from a second source: "it may also re-roll failed To Wound rolls".</summary>
+    [JsonIgnore]
+    public bool SecondPoisonedAttacks { get; init; }
+
+    /// <summary>KILLING BLOW from a second source: it takes effect "on the To Wound roll of a 5+ rather than a 6".</summary>
+    [JsonIgnore]
+    public bool SecondKillingBlow { get; init; }
+
+    /// <summary>Heroic Killing Blow from a second source, as <see cref="SecondKillingBlow"/>.</summary>
+    [JsonIgnore]
+    public bool SecondHeroicKillingBlow { get; init; }
+
+    /// <summary>
+    /// HATRED: the target of each source after the first (<see cref="HatredTarget"/>), null for everyone. Two or more
+    /// against one foe re-roll "in every turn against that foe, not just the first".
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyList<string?> OtherHatredTargets { get; init; } = [];
+
+    /// <summary>The Attacks FRENZY adds: +1, and another from a second source.</summary>
+    [JsonIgnore]
+    public int FrenzyAttacks => !Frenzy ? 0 : SecondFrenzy ? 2 : 1;
+
     public List<string> AllRuleNames { get; init; } = [];
 
     /// <summary>
-    /// Merge another set of special rules into this one.
+    /// Merge another set of special rules into this one, as a different source of its rules: Frenzy, Hatred,
+    /// Poisoned Attacks and Killing Blow in both sets have a second source.
     /// Booleans OR, invulnerable saves combine (capped at 4+ by combining), Natural Armour takes best (lowest), bonus-type values take best (highest),
     /// strings prefer non-null (this wins ties), AllRuleNames concatenate with each name once.
     /// </summary>
     public ParsedSpecialRules Merge(ParsedSpecialRules other)
     {
+        var (multipleWounds, multipleWoundsRoll) = HighestMultipleWounds(this, other);
         return this with
         {
             // Booleans: OR
@@ -182,6 +221,18 @@ public record ParsedSpecialRules
             BlessingOfTheLady = BlessingOfTheLady || other.BlessingOfTheLady,
             GrailVow = GrailVow || other.GrailVow,
 
+            // A second source: the rule in both sets, or already from two in one
+            SecondFrenzy = SecondFrenzy || other.SecondFrenzy || (Frenzy && other.Frenzy),
+            SecondPoisonedAttacks = SecondPoisonedAttacks || other.SecondPoisonedAttacks || (PoisonedAttacks && other.PoisonedAttacks),
+            SecondKillingBlow = SecondKillingBlow || other.SecondKillingBlow || (KillingBlow && other.KillingBlow),
+            SecondHeroicKillingBlow = SecondHeroicKillingBlow || other.SecondHeroicKillingBlow || (HeroicKillingBlow && other.HeroicKillingBlow),
+
+            // Hatred: each source keeps its own target, the first of them in HatredTarget
+            HatredTarget = Hatred ? HatredTarget : other.Hatred ? other.HatredTarget : HatredTarget ?? other.HatredTarget,
+            OtherHatredTargets = Hatred && other.Hatred
+                ? [.. OtherHatredTargets, other.HatredTarget, .. other.OtherHatredTargets]
+                : Hatred ? OtherHatredTargets : other.OtherHatredTargets,
+
             // Invulnerable saves: two sources of one kind combine (CombineSaves), as PARRY, DODGE and REGENERATION say: "This is cumulative with other sources of …".
             WardSave = CombineSaves(WardSave, other.WardSave),
             Regeneration = CombineSaves(Regeneration, other.Regeneration),
@@ -198,17 +249,18 @@ public record ParsedSpecialRules
             ArmourPiercing = SumNullable(ArmourPiercing, other.ArmourPiercing),
             MightyBlow = SumNullable(MightyBlow, other.MightyBlow),
 
+            // MULTIPLE WOUNDS: of two sets "use only the highest possible set before rolling"
+            MultipleWounds = multipleWounds,
+            MultipleWoundsRoll = multipleWoundsRoll,
+
             // Bonus-type: take best (higher is better)
-            MultipleWounds = MaxNullable(MultipleWounds, other.MultipleWounds),
             FightInExtraRanks = MaxNullable(FightInExtraRanks, other.FightInExtraRanks),
             ImpactHits = MaxNullable(ImpactHits, other.ImpactHits),
             Stomp = MaxNullable(Stomp, other.Stomp),
             RandomAttacks = MaxNullable(RandomAttacks, other.RandomAttacks),
 
             // Strings: prefer non-null, this wins ties
-            HatredTarget = HatredTarget ?? other.HatredTarget,
             ImpactHitsRoll = ImpactHitsRoll ?? other.ImpactHitsRoll,
-            MultipleWoundsRoll = MultipleWoundsRoll ?? other.MultipleWoundsRoll,
             StompRoll = StompRoll ?? other.StompRoll,
             RandomAttacksRoll = RandomAttacksRoll ?? other.RandomAttacksRoll,
 
@@ -260,6 +312,15 @@ public record ParsedSpecialRules
     private static int? MaxNullable(int? a, int? b) =>
         a.HasValue && b.HasValue ? Math.Max(a.Value, b.Value) :
         a ?? b;
+
+    // The set with the highest maximum, a fixed value over a roll that can do no better; the other is left null.
+    private static (int? Fixed, string? Roll) HighestMultipleWounds(ParsedSpecialRules a, ParsedSpecialRules b)
+    {
+        var highest = MaxNullable(a.MultipleWounds, b.MultipleWounds);
+        var roll = DiceRoller.Maximum(b.MultipleWoundsRoll) > DiceRoller.Maximum(a.MultipleWoundsRoll)
+            ? b.MultipleWoundsRoll : a.MultipleWoundsRoll;
+        return roll is null || highest >= DiceRoller.Maximum(roll) ? (highest, null) : (null, roll);
+    }
 
     private static int? SumNullable(int? a, int? b) =>
         a.HasValue && b.HasValue ? a.Value + b.Value :

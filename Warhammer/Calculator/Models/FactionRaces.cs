@@ -1,3 +1,5 @@
+using Warhammer.Models.Domain;
+
 namespace Warhammer.Calculator.Models;
 
 /// <summary>
@@ -8,22 +10,29 @@ public static class FactionRaces
 {
     private static readonly Dictionary<string, HashSet<string>> RaceKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["beastmen"] = ["Beastmen", "Beastman"],
-        ["bretonnia"] = ["Bretonnia", "Bretonnians", "Human"],
-        ["daemons-of-chaos"] = ["Daemons", "Daemon", "Daemons of Chaos"],
-        ["dark-elves"] = ["Dark Elves", "Dark Elf", "Elves", "Elf"],
-        ["dwarfs"] = ["Dwarfs", "Dwarf", "Dwarves"],
-        ["high-elves"] = ["High Elves", "High Elf", "Elves", "Elf"],
-        ["lizardmen"] = ["Lizardmen", "Lizardman"],
+        ["beastmen"] = ["Beastmen", "Beastman", Destruction],
+        ["bretonnia"] = ["Bretonnia", "Bretonnians", "Human", Order],
+        ["chaos-dwarfs"] = ["Chaos Dwarfs", "Chaos Dwarf", Destruction],
+        ["daemons-of-chaos"] = ["Daemons", "Daemon", "Daemons of Chaos", Destruction],
+        ["dark-elves"] = ["Dark Elves", "Dark Elf", "Elves", "Elf", Destruction],
+        ["dogs-of-war"] = ["Dogs of War"],
+        ["dwarfs"] = ["Dwarfs", "Dwarf", "Dwarves", Order],
+        ["grand-cathay"] = ["Grand Cathay", "Cathay", Order],
+        ["high-elves"] = ["High Elves", "High Elf", "Elves", "Elf", Order],
+        ["lizardmen"] = ["Lizardmen", "Lizardman", Order],
         ["ogre-kingdoms"] = ["Ogres", "Ogre", "Ogre Kingdoms"],
-        ["orcs-and-goblins"] = ["Orcs", "Orc", "Goblins", "Goblin", "Greenskins", "Trolls", "Troll"],
-        ["skaven"] = ["Skaven"],
-        ["the-empire"] = ["Empire", "The Empire", "Human"],
+        ["orcs-and-goblins"] = ["Orcs & Goblins", "Orcs", "Orc", "Goblins", "Goblin", "Greenskins", "Trolls", "Troll", Destruction],
+        ["skaven"] = ["Skaven", Destruction],
+        ["the-empire"] = ["Empire", "The Empire", "Human", Order],
         ["tomb-kings"] = ["Tomb Kings", "Undead"],
-        ["vampire-counts"] = ["Vampire Counts", "Undead", "Vampires"],
-        ["warriors-of-chaos"] = ["Warriors of Chaos", "Chaos"],
-        ["wood-elves"] = ["Wood Elves", "Wood Elf", "Elves", "Elf"],
+        ["vampire-counts"] = ["Vampire Counts", "Undead", "Vampires", Destruction],
+        ["warriors-of-chaos"] = ["Warriors of Chaos", "Chaos", Destruction],
+        ["wood-elves"] = ["Wood Elves", "Wood Elf", "Elves", "Elf", Order],
     };
+
+    // ALLIANCE & ALIGNMENT: the armies the rulebook lists under each; the rest are non-aligned.
+    private const string Order = "Forces of Order";
+    private const string Destruction = "Forces of Destruction";
 
     private static readonly HashSet<string> ElfFactions =
         ["dark-elves", "high-elves", "wood-elves"];
@@ -49,13 +58,20 @@ public static class FactionRaces
                 if (string.Equals(target, race, StringComparison.OrdinalIgnoreCase))
                     return true;
             }
-
-            // Also check direct faction key match (e.g., "Forces of Destruction")
-            if (target.Equals("Forces of Destruction", StringComparison.OrdinalIgnoreCase))
-                return true;
         }
 
         return false;
+    }
+
+    /// <summary>How many of the sources of Hatred in <paramref name="rules"/> name the opponent; one naming no foe counts against all.</summary>
+    public static int HatredSources(ParsedSpecialRules rules, string? opponentFactionKey)
+    {
+        if (!rules.Hatred) return 0;
+        int sources = HatredApplies(rules.HatredTarget, opponentFactionKey) ? 1 : 0;
+        foreach (var target in rules.OtherHatredTargets)
+            if (HatredApplies(target, opponentFactionKey))
+                sources++;
+        return sources;
     }
 
     /// <summary>

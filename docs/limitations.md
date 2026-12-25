@@ -23,9 +23,17 @@
   its mount, rolled for each front-rank model) and Stomps (one for each fighting-rank model) vs
   eligible targets
 - **Random Attacks are rolled**, not approximated — `DiceRoller.Roll(rules.RandomAttacksRoll)`
-- Strike order: ASF / ASL / Initiative priority
+- Strike order: ASF / ASL / Initiative priority, with +1 Initiative for a unit in the turn it charges
 - Re-rolls: Hatred (round 1), ASF (if I > opponent), Flaming vs Flammable; a mount's only by the rules
-  scoped to it, Always Strikes Last being the whole model's
+  scoped to it and by modifiers that are not magic items, Always Strikes Last being the whole model's.
+  No die is re-rolled twice, and a granted re-roll cancels against a forced one of successes
+- **A rule from a second source** (`ParsedSpecialRules.Merge`): Frenzy's further Attack, Hatred's
+  re-rolls in every round, Poisoned Attacks' re-roll of failures to wound, Killing Blow on a 5+
+- **Modifiers as WAR has them**: magic items on the rider alone, other modifiers on rider and mount;
+  characteristics kept within 0 to 10; roll modifiers netted before the roll is clamped
+- **Losing Frenzy**: a unit beaten in a round has none in later rounds, but for Skarbrand, Durthu
+  Oakheart and the bearers of Basha's Bloodaxe, the Faithless Charm and the common Berserker Sword,
+  which "can never lose" it: no parsed rule or modifier says so, so the engine names them
 - Primal Fury: a Leadership test every round on the fighter's Leadership, never the mount's (SPLIT
   PROFILE), a "-" always failing; passed, Hatred's re-rolls that round, and on a double Frenzy's +1
   Attack (supporting models only to their type's cap). Each attack
@@ -53,14 +61,18 @@
   Magical Attacks make the Magical Ward one worse in close combat and on Deathblows, not against Impact
   Hits, Stomps or Tree Whack, and Flaming Attacks do not stop Regeneration against Impact Hits or Stomps,
   nor on a target with Immunity (Flaming Attacks)
-- Initiative and Wounds bonuses from items and modifiers: the Initiative bonus raises the rider's
-  striking Initiative (strike order, the Always Strikes First / Last re-rolls, Elven Grace) and its
-  Initiative tests, a magic weapon's excepted from tests; the Wounds bonus raises the rider's Wounds,
-  so the wound pool and Unit Strength per Wound follow
-- Combat Resolution: wounds + rank bonus + standard + charge + fear + musician; a side wiped out scores
-  only its wounds and loses the round (WIPEOUT)
-- Wound pool capping: can't deal more wounds than models × W, the higher of rider's (with its Wounds
-  bonus) and mount's
+- Initiative and Wounds bonuses from items and modifiers: the Initiative bonus raises the
+  striking Initiative (strike order, the Always Strikes First / Last re-rolls, Elven Grace) and the
+  Initiative tests, a magic weapon's excepted from tests; the Wounds bonus raises the model's Wounds,
+  so the wound pool and Unit Strength per Wound follow. An item's are the rider's alone
+- Strength bonuses also raise the Strength of impact hits and Stomps and the one Parry compares with, a
+  magic weapon's excepted
+- Combat Resolution: wounds + rank bonus + standard + charge + fear + outnumber + musician; a side wiped
+  out scores only its wounds and loses the round (WIPEOUT)
+- Fear: caused by the rule, by Terror, and by Flaming Attacks in War Beasts, Cavalry, Chariots and
+  Flammable units; ignored by units immune to it, Frenzied, Unbreakable and Unstable ones among them
+- Wound pool capping: can't deal more wounds than models × W, the higher of rider's and mount's, each
+  with its Wounds bonus
 - Some faction rules are parsed into effects (e.g. Predatory Fighter)
 
 ### UI
@@ -90,6 +102,16 @@
 - **Fear / Terror psychology tests** — the Fear combat-resolution bonus is modelled; the Leadership
   tests to charge or to hold are not
 - **Frenzy restraint** — Frenzy gives +1A but post-combat restraint tests are not modelled
+- **Characteristics reduced to 0** — a penalty can take one to 0, but not what the rulebook adds: a
+  model at S, T or W 0 is not slain (W stays at least 1), and one at WS 0 rolls on the chart
+- **Frenzy a banner or an upgrade keeps** — the Banner of Rage, Witchbrew and Blood Fever also say a unit
+  "can never lose" it, but banners and faction upgrades are builder state, which the engine does not read
+- **Frenzy the book scopes to a mount** (Ripperdactyl, Grimhorn and Iron Rhinox) — its mount gets no Attack from it
+- **Exceptions to outnumbering** — the Eagle Banner, the Knights of the Black Bear, the Virtue of Discipline
+  and the Neckwringer deny the enemy its bonus, and the Banner of the Swarm makes it +2
+- **What arms a Deathblow** — it strikes without its weapon's Strength, and without Armour Piercing, Killing
+  Blow or Multiple Wounds, which the rule's "a single Attack back" does not rule out
+- **Charging a War Machine** — the charger keeps its charge bonuses, which the rulebook takes away
 - **Magic Resistance** — named by 39 wap-v2 and 88 wap-v3 units, no typed property, no effect
 - **~25 further named rules have no typed property**, so they reach the badges and the roster sheet
   but the engine cannot act on them. The ones the data names most often: Strider (68/74 units),

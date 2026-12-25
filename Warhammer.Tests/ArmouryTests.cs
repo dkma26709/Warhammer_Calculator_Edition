@@ -1133,7 +1133,7 @@ public class ArmouryTests
             RerollFailedToHit = true, RuleOverrides = ParsedSpecialRules.Parse("Hatred"),
         };
 
-        Assert.Equal("+1 WS · +2 S · −1 I · +1 armour save · −1 to hit · wounds on 4+ · re-roll failed hits · special rules",
+        Assert.Equal("+1 WS · +2 S · −1 I · +1 armour save · +1 to hit · wounds on 4+ · re-roll failed hits · special rules",
             Armoury.EffectText(modifier));
     }
 

@@ -16,6 +16,10 @@ public static class DiceRoller
         // the data costs the unit its roll, not the simulation.
         Parsed.GetOrAdd(expr, Parse) is { } dice ? dice.Roll(rng) : 1;
 
+    /// <summary>The most <see cref="Roll"/> can give: 1 for an expression the grammar cannot read, 0 for none.</summary>
+    public static int Maximum(string? expr) =>
+        expr is null ? 0 : Parsed.GetOrAdd(expr, Parse) is { } dice ? dice.Maximum : 1;
+
     private static DiceExpression? Parse(string expr) =>
         DiceExpression.TryParse(expr, out var dice) ? dice : null;
 }
